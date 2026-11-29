@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" width="600" height="300">
+<defs>
+  <linearGradient id="hide" x1="0" x2="0" y1="0" y2="1">
+    <stop offset="0" stop-color="#7E8794"/><stop offset="0.22" stop-color="#C5CCD6"/><stop offset="0.4" stop-color="#9AA2AE"/>
+    <stop offset="1" stop-color="#B9C0CA"/>
+  </linearGradient>
+  <linearGradient id="fin" x1="0" x2="1" y1="0" y2="1">
+    <stop offset="0" stop-color="#A9B1BD"/><stop offset="1" stop-color="#7C8592"/>
+  </linearGradient>
+  <linearGradient id="flipper" x1="0" x2="1" y1="0" y2="0">
+    <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE6F2"/>
+  </linearGradient>
+  <radialGradient id="star" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.9"/>
+    <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+
+<clipPath id="body"><path d="M594 140 C556 94 450 66 330 66 C210 68 130 112 78 164 C130 232 230 288 350 288 C440 288 520 262 566 226 L512 178 Z"/></clipPath>
+<clipPath id="patch"><polygon points="40,172 150,58 322,62 392,172 322,292 140,292"/></clipPath>
+<path d="M92 168 L8 36 L50 162 L10 292 L96 180 Z" fill="url(#fin)" stroke="#262B38" stroke-width="7" stroke-linejoin="round"/>
+<path d="M372 76 Q304 44 262 4 Q264 46 240 80 Z" fill="url(#fin)" stroke="#262B38" stroke-width="7" stroke-linejoin="round"/>
+<path d="M594 140 C556 94 450 66 330 66 C210 68 130 112 78 164 C130 232 230 288 350 288 C440 288 520 262 566 226 L512 178 Z" fill="url(#hide)"/>
+<g clip-path="url(#body)">
+  <g clip-path="url(#patch)"><path d="M190 174 L520 174 L508.756 259.41 Z" fill="#FFFAD6"/><path d="M190 174 L508.756 259.41 L475.788 339 Z" fill="#FFF4B0"/><path d="M190 174 L475.788 339 L423.345 407.345 Z" fill="#FFFAD6"/><path d="M190 174 L423.345 407.345 L355 459.788 Z" fill="#FFF4B0"/><path d="M190 174 L355 459.788 L275.41 492.756 Z" fill="#FFFAD6"/><path d="M190 174 L275.41 492.756 L190 504 Z" fill="#FFF4B0"/><path d="M190 174 L190 504 L104.59 492.756 Z" fill="#FFFAD6"/><path d="M190 174 L104.59 492.756 L25 459.788 Z" fill="#FFF4B0"/><path d="M190 174 L25 459.788 L-43.3452 407.345 Z" fill="#FFFAD6"/><path d="M190 174 L-43.3452 407.345 L-95.7884 339 Z" fill="#FFF4B0"/><path d="M190 174 L-95.7884 339 L-128.756 259.41 Z" fill="#FFFAD6"/><path d="M190 174 L-128.756 259.41 L-140 174 Z" fill="#FFF4B0"/><path d="M190 174 L-140 174 L-128.756 88.5897 Z" fill="#FFFAD6"/><path d="M190 174 L-128.756 88.5897 L-95.7884 9 Z" fill="#FFF4B0"/><path d="M190 174 L-95.7884 9 L-43.3452 -59.3452 Z" fill="#FFFAD6"/><path d="M190 174 L-43.3452 -59.3452 L25 -111.788 Z" fill="#FFF4B0"/><path d="M190 174 L25 -111.788 L104.59 -144.756 Z" fill="#FFFAD6"/><path d="M190 174 L104.59 -144.756 L190 -156 Z" fill="#FFF4B0"/><path d="M190 174 L190 -156 L275.41 -144.756 Z" fill="#FFFAD6"/><path d="M190 174 L275.41 -144.756 L355 -111.788 Z" fill="#FFF4B0"/><path d="M190 174 L355 -111.788 L423.345 -59.3452 Z" fill="#FFFAD6"/><path d="M190 174 L423.345 -59.3452 L475.788 9 Z" fill="#FFF4B0"/><path d="M190 174 L475.788 9 L508.756 88.5897 Z" fill="#FFFAD6"/><path d="M190 174 L508.756 88.5897 L520 174 Z" fill="#FFF4B0"/><circle cx="190" cy="174" r="64" fill="url(#star)"/></g>
+  <polygon points="40,172 150,58 322,62 392,172 322,292 140,292" fill="none" stroke="#E9DE9A" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M80 276 Q330 330 594 214 L594 300 L80 300 Z" fill="#FFFFFF" opacity="0.3"/>
+</g>
+<path d="M594 140 C556 94 450 66 330 66 C210 68 130 112 78 164 C130 232 230 288 350 288 C440 288 520 262 566 226 L512 178 Z" fill="none" stroke="#262B38" stroke-width="7" stroke-linejoin="round"/>
+<path d="M378 184 Q324 148 282 130 Q268 188 294 242 Q340 214 378 184 Z" fill="url(#flipper)" stroke="#262B38" stroke-width="8" stroke-linejoin="round"/>
+<path d="M406 170 q-8 20 0 40 M424 168 q-8 20 0 40 M442 166 q-8 20 0 40" fill="none" stroke="#262B38" stroke-width="5" stroke-linecap="round"/>
+<circle cx="482" cy="124" r="31" fill="#FFFFFF" stroke="#262B38" stroke-width="5"/>
+<circle cx="486" cy="126" r="24" fill="#15161C"/>
+<circle cx="494" cy="116" r="9" fill="#FFFFFF"/><circle cx="477" cy="135" r="4.5" fill="#FFFFFF" opacity="0.85"/>
+<path d="M594 140 L512 178 L566 226" fill="none" stroke="#262B38" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M586 143.7 l-1.8 14 l-11.8 -7.7 Z M569 151.6 l-1.8 14 l-11.8 -7.7 Z M552 159.5 l-1.8 14 l-11.8 -7.7 Z M535 167.4 l-1.8 14 l-11.8 -7.7 Z M520 186 l13.5 -4.2 l-2.5 13.9 Z M532 196.6 l13.5 -4.2 l-2.5 13.9 Z M544 207.2 l13.5 -4.2 l-2.5 13.9 Z M556 217.8 l13.5 -4.2 l-2.5 13.9 Z " fill="#FFFFFF" stroke="#262B38" stroke-width="3" stroke-linejoin="round"/>
+</svg>

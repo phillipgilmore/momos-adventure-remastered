@@ -1,0 +1,453 @@
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: #140e0a;
+  color: #fff6e4;
+  font-family: Georgia, "Palatino Linotype", serif;
+}
+
+#stage {
+  position: relative;
+  width: min(1080px, 100vw, 160vh);   /* never taller than the window, so the ground is always in view */
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #2468f2;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.hidden {
+  display: none;
+}
+
+@keyframes rainbow {
+  0%   { color: red; }
+  25%  { color: yellow; }
+  50%  { color: blue; }
+  75%  { color: green; }
+  100% { color: red; }
+}
+
+.rainbow {
+  animation: rainbow 4s infinite;
+}
+
+/* Title screen: the family drawing, with the play face in the corner. */
+
+#title {
+  background: url("../../momos_adventure/momo_title_screen.jpg") center / 100% 100% no-repeat;
+}
+
+#title h1 {
+  margin: 12px 0 0 16px;
+  font-size: clamp(18px, 3.2vw, 34px);
+  line-height: 1.2;
+}
+
+.face-tile {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 18.5%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: rgb(255, 0, 0);
+  box-shadow: 0 0 20px 10px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.face-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.music-tile {
+  top: 33.3%;
+  background: rgb(140, 0, 255);
+}
+
+.back-tile {
+  background: aqua;
+}
+
+/* Dev mode only: Dad's face opens the level picker. */
+
+.level-tile {
+  top: 66.6%;
+  background: rgb(255, 150, 0);
+}
+
+.level-tile span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 3px 0;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font: bold clamp(11px, 1.8vw, 18px) sans-serif;
+}
+
+/* Soundtrack page, as in the original: black, with purple track buttons. The level picker borrows its look. */
+
+#soundtrack,
+#levels {
+  overflow-y: auto;
+  padding: 8px;
+  background: #000;
+  color: #fff;
+  font-family: sans-serif;
+}
+
+#soundtrack h1,
+#levels h1 {
+  margin: 0 0 16px;
+  font-size: clamp(24px, 4.4vw, 48px);
+}
+
+#visualizer {
+  width: 66%;
+  height: 100px;
+  padding: 10px;
+  background: #000;
+}
+
+.tracks {
+  margin: 0;
+  padding: 0 0 0 40px;
+  list-style: none;
+}
+
+.tracks li {
+  width: 50%;
+  margin: 10px;
+  border: 1px solid #ccc;
+  background: #9505f5;
+  transition: 0.2s;
+}
+
+.tracks li:hover {
+  background: #fefff5;
+  transform: scale(1.05);
+}
+
+.tracks button {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: white;
+  font: inherit;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.tracks button:hover {
+  color: rgb(28, 9, 172);
+}
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  padding: 0 21% 0 12px;
+}
+
+.level-grid li {
+  width: auto;
+  margin: 0;
+}
+
+/* The ending: full-screen pictures with a speech bubble that types itself out. */
+
+#ending {
+  background: #000 center / cover no-repeat;
+  cursor: pointer;
+  transition: opacity 0.28s ease;
+}
+
+#ending.ending-fade {
+  opacity: 0;
+}
+
+#ending-bubble {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 14px 18px;
+  border: 3px solid #33334A;
+  border-radius: 18px;
+  background: #FFFDF6;
+  color: #2A2438;
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  font-size: clamp(15px, 2.1vw, 22px);
+  line-height: 1.35;
+  box-shadow: 0 10px 28px rgba(20, 16, 40, 0.22);
+}
+
+#ending-bubble.hidden {
+  display: none;
+}
+
+/* A gentle "click to continue" once the words are in. */
+#ending.ending-ready::before {
+  content: "click to continue";
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(20, 16, 40, 0.55);
+  color: #FFF8E8;
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  animation: ending-nudge 1.4s ease-in-out infinite;
+}
+
+@keyframes ending-nudge {
+  0%, 100% { opacity: 0.55; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2px); }
+}
+
+#ending-bubble::after {
+  content: "";
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+#ending-bubble.tail-right::after {
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  border-top: 14px solid transparent;
+  border-bottom: 14px solid transparent;
+  border-left: 16px solid #FFFDF6;
+}
+
+#ending-bubble.tail-down-left::after,
+#ending-bubble.tail-down-right::after {
+  top: 100%;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 16px solid #FFFDF6;
+}
+
+#ending-bubble.tail-down-left::after {
+  left: 34px;
+}
+
+#ending-bubble.tail-down-right::after {
+  right: 34px;
+}
+
+/* The music button: in the bottom left corner of every screen but the soundtrack page, which is for listening. */
+
+#music-off {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 5;
+  width: 36px;
+  height: 36px;
+  padding: 6px;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+  background: rgba(20, 16, 40, 0.65);
+  color: #fff;
+  cursor: pointer;
+}
+
+#music-off svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#music-off circle {
+  fill: currentColor;
+}
+
+#music-off .slash {
+  display: none;
+  stroke: #ff5a4e;
+  stroke-width: 3;
+}
+
+#music-off.off {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+#music-off.off .slash {
+  display: inline;
+}
+
+#soundtrack:not(.hidden) ~ #music-off {
+  display: none;
+}
+
+.hint {
+  position: absolute;
+  left: 60px;
+  bottom: 12px;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(20, 10, 6, 0.6);
+  font-size: 15px;
+}
+
+/* End of level screens, as in the original pages. */
+
+.modal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+
+.modal.hidden {
+  display: none;
+}
+
+@keyframes zoom {
+  from { transform: scale(0); }
+  to   { transform: scale(1); }
+}
+
+.modal-card {
+  width: 80%;
+  padding: 10px;
+  border-radius: 20px;
+  background: #fefefe;
+  text-align: center;
+  animation: zoom 0.6s;
+}
+
+.modal-card h1,
+.modal-card h2 {
+  margin: 0;
+  padding: 0.5em 0;
+}
+
+.modal-card h1 {
+  font-size: clamp(20px, 3.4vw, 34px);
+}
+
+.modal-card h2 {
+  font-size: clamp(16px, 2.6vw, 26px);
+}
+
+.modal-art img {
+  display: block;
+  width: min(200px, 30vw);
+  height: min(200px, 30vw);
+  margin: 0 auto;
+}
+
+.bar-black header,
+.bar-black footer {
+  background: black;
+  color: white;
+}
+
+.bar-black header h1 {
+  animation: rainbow 4s infinite;
+}
+
+.bar-yellow header,
+.bar-yellow footer {
+  background: yellow;
+  color: black;
+}
+
+.bar-red header,
+.bar-red footer {
+  background: red;
+  color: black;
+}
+
+.bar-ice header,
+.bar-ice footer {
+  background: #aad4e5;
+  color: black;
+}
+
+.bar-purple header,
+.bar-purple footer {
+  background: purple;
+  color: white;
+}
+
+.bar-sea header,
+.bar-sea footer {
+  background: #1f62ea;
+  color: white;
+}
+
+.bar-storm header,
+.bar-storm footer {
+  background: #33335e;
+  color: #ffe45c;
+}
+
+/* Plain notice, used only when the game cannot start. */
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+  text-align: center;
+  background: rgba(20, 10, 6, 0.8);
+}
+
+.notice.hidden {
+  display: none;
+}
+
+.notice h2 {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 4vw, 40px);
+}
+
+.notice p {
+  max-width: 34em;
+  margin: 0 0 12px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.notice button {
+  padding: 10px 26px;
+  border: 3px solid #fff6e4;
+  border-radius: 999px;
+  background: #c4491d;
+  color: #fff6e4;
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}

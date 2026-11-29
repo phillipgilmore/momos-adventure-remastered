@@ -1,0 +1,3504 @@
+// The game engine. Level data lives in levels.js. The soundtrack page and the
+// ending live in extras.js.
+
+const ASSET_ROOT = new URL("../momos_adventure/", location.href);
+const VIEW_W = 1080;
+const VIEW_H = 675;
+const STEP = 1000 / 60;
+const EMPTY = 0, SOLID = 1, PIT = 2, EXIT = 3, BLUE_EXIT = 4, ICE = 5;
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+ctx.imageSmoothingQuality = "high"; // sprites are drawn much smaller than their files
+const titleEl = document.getElementById("title");
+const playButton = document.getElementById("play");
+const modalEl = document.getElementById("modal");
+const modalTitle = document.getElementById("modal-title");
+const modalFace = document.getElementById("modal-face");
+const modalAction = document.getElementById("modal-action");
+const bannerEl = document.getElementById("banner");
+const bannerTitle = document.getElementById("banner-title");
+const bannerText = document.getElementById("banner-text");
+const bannerAction = document.getElementById("banner-action");
+
+const keys = { left: false, right: false, up: false, down: false };
+let jumpHeld = false;
+let levelId = null;
+let level = null;
+let artImage = null;
+let collision = null;
+let player = null;
+let enemies = [];
+let shared = {};      // per-level state that several enemies use together
+let running = false;
+let tickCount = 0;
+let endState = null;
+let loadId = 0;
+let loopId = 0;
+
+// ---------------------------------------------------------------- files and sound
+
+// Remastered files live in this folder. Everything else is the original game's file next door.
+function asset(path) {
+  const own = path.startsWith("art/") || path.startsWith("maps/");
+  return new URL(path, own ? location.href : ASSET_ROOT).href;
+}
+
+function loadImage(path) {
+  return new Promise(function (resolve, reject) {
+    const image = new Image();
+    image.onload = function () { resolve(image); };
+    image.onerror = function () { reject(new Error("Missing " + path)); };
+    image.src = asset(path);
+  });
+}
+
+const spriteImages = {};
+
+function spriteFrames(paths) {
+  return paths.map(function (path) {
+    if (!spriteImages[path]) {
+      spriteImages[path] = new Image();
+      spriteImages[path].src = asset(path);
+    }
+    return spriteImages[path];
+  });
+}
+
+const TITLE_MUSIC = "sound/Momo title.m4a";
+const music = new Audio();
+const stinger = new Audio();
+music.loop = true;
+let musicPath = "";
+
+function playMusic(path) {
+  stinger.pause();
+  stinger.removeAttribute("src");
+  if (musicPath !== path) {
+    music.pause();
+    musicPath = path;
+    music.src = asset(path);
+  }
+  startMusic();
+}
+
+function startMusic() {
+  if (document.hidden) {
+    musicWaiting = true;   // nobody is looking: it starts when they do
+    return;
+  }
+  const pending = music.play();
+  if (pending) pending.catch(function () {});
+}
+
+// A tab that is out of sight stops its music, and picks it up again when it is looked at. Left to itself it
+// would play on behind whatever else is open, and the title theme never ends.
+let musicWaiting = false;
+window.addEventListener("visibilitychange", function () {
+  if (document.hidden) {
+    musicWaiting = musicWaiting || !music.paused;
+    music.pause();
+  } else if (musicWaiting) {
+    musicWaiting = false;
+    startMusic();
+  }
+});
+
+// Only one copy of the game makes music at a time. A second tab or window of it, left open on the title
+// screen, would go on playing its theme over this one's level. Whichever copy starts a tune hushes the rest.
+const otherCopies = window.BroadcastChannel ? new BroadcastChannel("momo-music") : null;
+
+function hushOtherCopies() {
+  if (otherCopies) otherCopies.postMessage("hush");
+}
+
+music.onplay = hushOtherCopies;
+if (otherCopies) {
+  otherCopies.onmessage = function () {
+    music.pause();
+    stopTrack();   // the soundtrack page's player, in extras.js
+  };
+}
+
+// The music can be turned off and on with the button in the corner, or the M key. It stays as it was left the
+// next time the game is opened. Sound effects still play.
+const musicButton = document.getElementById("music-off");
+
+function setMusicOff(off) {
+  music.muted = off;
+  if (off) musicButton.classList.add("off");
+  else musicButton.classList.remove("off");
+  musicButton.title = off ? "Music is off. Click, or press M, to turn it on." : "Music is on. Click, or press M, to turn it off.";
+  try {
+    localStorage.setItem("momo-music-off", off ? "1" : "");
+  } catch (error) { /* a browser that will not remember: it still works until the page is closed */ }
+}
+
+function musicWasOff() {
+  try {
+    return localStorage.getItem("momo-music-off") === "1";
+  } catch (error) {
+    return false;
+  }
+}
+
+setMusicOff(musicWasOff());
+musicButton.addEventListener("click", function () {
+  setMusicOff(!music.muted);
+  musicButton.blur();   // or the next press of space, to jump, would click it again
+});
+
+function playEffect(path) {
+  stinger.pause();
+  stinger.src = asset(path);
+  const pending = stinger.play();
+  if (pending) pending.catch(function () {});
+}
+
+// ---------------------------------------------------------------- collision map
+
+// Black is solid, red is a pit, green is the exit, blue is the secret exit.
+// Pale blue is bare ice: solid, and slippery. See slideMomo.
+function readCollision(image) {
+  const hidden = document.createElement("canvas");
+  hidden.width = image.width;
+  hidden.height = image.height;
+  const hiddenCtx = hidden.getContext("2d", { willReadFrequently: true });
+  hiddenCtx.drawImage(image, 0, 0);
+  const data = hiddenCtx.getImageData(0, 0, image.width, image.height).data;
+  const cells = new Uint8Array(image.width * image.height);
+  for (let i = 0, p = 0; i < cells.length; i += 1, p += 4) {
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    if (data[p + 3] < 250) continue;
+    if (r < 40 && g < 40 && b < 40) cells[i] = SOLID;
+    else if (r > 180 && g < 80 && b < 80) cells[i] = PIT;
+    else if (g > 180 && r < 80 && b < 80) cells[i] = EXIT;
+    else if (b > 180 && r < 90 && g < 60) cells[i] = BLUE_EXIT;
+    else if (b > 180 && g > 180 && r < 80) cells[i] = ICE;
+  }
+  return { width: image.width, height: image.height, cells: cells };
+}
+
+function cellAt(x, y) {
+  x = Math.floor(x);
+  y = Math.floor(y);
+  if (upsideDown) y = collision.height - 1 - y;   // while a lift beam has Momo: see turnOver
+  if (x < 0 || x >= collision.width || y < 0) return EMPTY;
+  if (y >= collision.height) return PIT;
+  return collision.cells[y * collision.width + x];
+}
+
+function solidAt(x, y) {
+  const cell = cellAt(x, y);
+  if (cell === SOLID || cell === ICE) return true;
+  return softSolidAt(x, y);
+}
+
+// ---------------------------------------------------------------- bodies
+
+// Anything that moves through the level: a box with a speed. Its pictures are added by makeEnemy or makeMomo.
+function makeBody(x, y, w, h) {
+  return { x: x, y: y, w: w, h: h, speed: 0, downwardForce: 0, jumpHeight: 0, jumpGain: 0.5, jumpLimit: 3 };
+}
+
+function leading(b) {
+  return b.speed < 0 ? b.x : b.x + b.w;
+}
+
+function trailing(b) {
+  return b.speed < 0 ? b.x + b.w : b.x;
+}
+
+// Sample points across the feet, close enough together that nothing slips between them.
+function footXs(b) {
+  const xs = [];
+  const count = Math.max(1, Math.ceil((b.w - 12) / 28));
+  for (let i = 0; i <= count; i += 1) xs.push(b.x + 6 + ((b.w - 12) * i) / count);
+  return xs;
+}
+
+function feetInSolid(b) {
+  return footXs(b).some(function (x) { return solidAt(x, b.y + b.h - 1); });
+}
+
+function liftOutOfGround(b) {
+  let step = 0;
+  while (step < 36 && feetInSolid(b)) {
+    b.y -= 1;
+    step += 1;
+  }
+  return step;
+}
+
+// How far below the feet the ground is, or -1 when there is none within reach.
+function groundGap(b) {
+  let corners = [b.x, b.x + b.w];
+  // Where she slides, or rides lift beams, she is often in the air beside a wall. A corner of her that is in
+  // the wall is not standing on anything, or she would hang there on the face of it.
+  if (level.slide || level.fields) corners = corners.filter(function (x) { return !solidAt(x, b.y + b.h - 1); });
+  const xs = footXs(b).concat(corners);
+  for (let gap = 0; gap <= level.standOffset; gap += 1) {
+    for (let i = 0; i < xs.length; i += 1) {
+      if (solidAt(xs[i], b.y + b.h + gap)) return gap;
+    }
+  }
+  return -1;
+}
+
+function onGround(b) {
+  return groundGap(b) >= 0;
+}
+
+function blockedAhead(b) {
+  if (solidAt(b.x + 6, b.y + 8) || solidAt(b.x + b.w - 6, b.y + 8)) return true;
+  const front = b.speed > 0 ? b.x + b.w - 6 : b.x + 6;
+  for (let dy = 24; dy <= b.h - 24; dy += 16) {
+    if (solidAt(front, b.y + dy)) return true;
+  }
+  return false;
+}
+
+// A few enemies start deeper in the ground than they are tall.
+function startsBuried(b) {
+  for (let up = 0; up <= b.h; up += 1) {
+    const y = b.y + b.h - 1 - up;
+    if (!footXs(b).some(function (x) { return solidAt(x, y); })) return false;
+  }
+  return true;
+}
+
+// How fast a body falls: the level's gravity, unless something has given it a pull of its own.
+function pullOn(b) {
+  return b.pull || level.gravity;
+}
+
+// Movement for anything with feet: gravity, jumping, walking up slopes, stopping at walls.
+function walk(b) {
+  // As in the original, whatever starts buried stays stuck where it is.
+  if (b.buried === undefined) b.buried = startsBuried(b);
+  if (b.buried) {
+    if (b === player && level && level.tubeLight && !tubeScripted()) clearPlayerBuried();
+    else {
+      b.speed = 0;
+      return;
+    }
+  }
+  if (b.downwardForce < 0) {
+    b.jumpHeight += -b.downwardForce * b.jumpGain;
+    if (b.jumpHeight >= b.h * b.jumpLimit) {
+      b.downwardForce = pullOn(b);
+      b.jumpHeight = 0;
+    }
+  } else {
+    const gap = groundGap(b);
+    b.downwardForce = gap >= 0 ? 0 : pullOn(b);
+    if (gap > 0) b.y += gap;
+  }
+
+  if (b.speed !== 0) {
+    const fromX = b.x;
+    const fromY = b.y;
+    b.x += b.speed;
+    const climbed = liftOutOfGround(b);
+    const offMap = b.x < 0 || b.x + b.w > collision.width;
+    if (offMap || feetInSolid(b) || blockedAhead(b) || climbed > 20) {
+      b.x = fromX;
+      b.y = fromY;
+      b.speed = 0;
+    }
+  }
+  if (b.downwardForce < 0 && (solidAt(leading(b), b.y) || solidAt(trailing(b), b.y))) {
+    b.downwardForce = pullOn(b);
+    b.jumpHeight = 0;
+  }
+  b.y += b.downwardForce;
+  liftOutOfGround(b);
+}
+
+// The original game's movement, kept for the lava ball. It is bigger than its tunnel,
+// so it cannot stand on the floor. It rolls along sunk into the rock, as it always did.
+function sink(b) {
+  const standing = solidAt(leading(b), b.y + b.h - 1) || solidAt(trailing(b), b.y + b.h - 1);
+  b.downwardForce = standing ? 0 : level.gravity;
+  if (b.speed !== 0 && solidAt(leading(b) + b.speed, b.y + b.h * 0.66)) b.speed = 0;
+  b.x += b.speed;
+  b.y += b.downwardForce;
+}
+
+// Small magma hazards: race downhill and launch off the spike ramps.
+function rollBounce(e) {
+  if (e.downwardForce < 0) {
+    e.jumpHeight += -e.downwardForce * e.jumpGain;
+    if (e.jumpHeight >= e.h * e.jumpLimit) {
+      e.downwardForce = level.gravity;
+      e.jumpHeight = 0;
+    }
+  } else {
+    const gap = groundGap(e);
+    e.downwardForce = gap >= 0 ? 0 : level.gravity;
+    if (gap > 0) e.y += gap;
+  }
+
+  const fromX = e.x;
+  const fromY = e.y;
+  e.x += e.speed;
+  const climbed = liftOutOfGround(e);
+  const offMap = e.x < 0 || e.x + e.w > collision.width;
+  if (climbed > 5 && e.downwardForce >= 0) {
+    e.downwardForce = e.bounce;
+    e.jumpHeight = 0;
+    e.speed = Math.min(e.speed * 1.08, e.maxSpeed || e.speed);
+    addEffect("sparkle", e.x + e.w * 0.5, e.y + e.h * 0.4,
+      (Math.random() - 0.5) * 2, -1.5 - Math.random(), 4 + Math.random() * 3, "#ffb14a");
+  } else if (offMap || feetInSolid(e) || blockedAhead(e) || climbed > 30) {
+    e.x = fromX;
+    e.y = fromY;
+    if (e.downwardForce >= 0) {
+      e.downwardForce = e.bounce * 0.85;
+      e.jumpHeight = 0;
+    }
+  }
+  if (e.downwardForce < 0 && (solidAt(leading(e), e.y) || solidAt(trailing(e), e.y))) {
+    e.downwardForce = level.gravity;
+    e.jumpHeight = 0;
+  }
+  e.y += e.downwardForce;
+  liftOutOfGround(e);
+}
+
+// Movement for anything that flies or swims: no gravity, and it stops for good at a wall.
+function drift(b) {
+  if (b.speed !== 0 && solidAt(leading(b) + b.speed, b.y + b.h * 0.66)) b.speed = 0;
+  b.x += b.speed;
+}
+
+// Enemies have two to four pictures each way, stretched over their box.
+// Standing still, an enemy keeps looking the way it last faced.
+function picturesOf(b) {
+  return b.speed < 0 || (b.speed === 0 && b.facing < 0) ? b.left : b.right;
+}
+
+function animate(b) {
+  const frames = picturesOf(b);
+  let mode = "animate";
+  if (!b.always) {
+    if (b.downwardForce !== 0) mode = level.air;
+    else if (b.speed === 0) mode = level.idle;
+  }
+  if (mode === "animate") {
+    if (tickCount % b.rate === 0 && !b.held) {
+      const next = b.frame + 1;
+      // loopTo: keep cycling a prefix (Mum waiting). holdAt: freeze on a picture once the strip ends (reunion).
+      if (next >= frames.length && b.holdAt != null) { b.frame = b.holdAt; b.held = true; }
+      else if (b.loopTo != null && next >= b.loopTo) b.frame = 0;
+      else b.frame = next % frames.length;
+    }
+    b.shown = b.frame % frames.length;
+  } else {
+    b.shown = mode === "second" ? 1 : 0;
+  }
+}
+
+// Most pictures are stretched over the body's box. A body with a `pad` has pictures bigger than its box,
+// by that much on each side, so that hats and tails can poke out of it.
+const NO_PAD = { side: 0, top: 0, bottom: 0 };
+
+function drawBody(b, view) {
+  const pad = b.pad || NO_PAD;
+  const x = b.x - pad.side;
+  const y = b.y - pad.top;
+  const w = b.w + 2 * pad.side;
+  const h = b.h + pad.top + pad.bottom;
+  if (x + w < view.x || x > view.x + view.w || y + h < view.y || y > view.y + view.h) return;
+  const sprite = picturesOf(b)[b.shown];
+  if (sprite && sprite.naturalWidth) ctx.drawImage(sprite, Math.round(x - view.x), Math.round(y - view.y), w, h);
+}
+
+function touchesKind(b, kind) {
+  const xs = [b.x + 6, b.x + b.w - 6];
+  const ys = [b.y + 4, b.y + b.h * 0.5, b.y + b.h - 2];
+  for (let i = 0; i < xs.length; i += 1) {
+    for (let j = 0; j < ys.length; j += 1) {
+      if (cellAt(xs[i], ys[j]) === kind) return true;
+    }
+  }
+  return false;
+}
+
+// The original pit test: one point under her front foot. Some levels count on it,
+// like Moon Base, where she drops in right beside a fireball.
+function overPit(b) {
+  return cellAt(leading(b), b.y + b.h) === PIT;
+}
+
+// The original catch test: boxes overlap, and the bottom quarter of the enemy is forgiven.
+// `full` ignores that forgiveness — used for the lava-run timer boulder you cannot hop.
+function touching(enemy, other, full) {
+  const top = full ? enemy.y : enemy.y + enemy.h * 0.25;
+  return enemy.x + enemy.w >= other.x && enemy.x <= other.x + other.w &&
+    enemy.y + enemy.h >= other.y && top <= other.y + other.h;
+}
+
+// ---------------------------------------------------------------- enemies
+
+function near(e, screens) {
+  return Math.abs(player.x - e.x) <= VIEW_W * screens;
+}
+
+// How the enemies that chase Momo decide where to go:
+//  - She is hiding: they have lost her, and stroll about where they are, turning back at walls and drops.
+//  - They can get to her: they head straight for her.
+//  - They are right under or over her and cannot reach her: they stop, and after a moment each goes to a
+//    post, a spot a little way to one side of her. Enemies stuck in the same place pick different posts, so
+//    they spread out and cut her off instead of crowding together. The one at the middle post jumps up at
+//    her. Every few seconds they swap posts.
+const POSTS = [0, -150, 150, -330, 330, -520, 520];   // how far to the side of Momo each post is, nearest first
+
+// Is there ground to step onto on that side, or only a drop?
+function groundOn(e, side) {
+  const x = e.x + e.w / 2 + side * (e.w / 2 + 6);
+  for (let y = e.y + e.h - 20; y <= e.y + e.h + 40; y += 4) {
+    if (solidAt(x, y)) return true;
+  }
+  return false;
+}
+
+// Which way a strolling enemy goes this tick: -1 left, 1 right, 0 standing a while.
+function stroll(e, blocked) {
+  e.strollTicks -= 1;
+  if (e.strollTicks <= 0) {
+    e.strollWay = [-1, 1, -1, 1, 0][Math.floor(Math.random() * 5)];
+    e.strollTicks = 60 + Math.random() * 150;
+    e.strollTurned = false;
+  }
+  const walker = onGround(e);   // swimmers are not: they have no drops to mind
+  if (e.strollWay !== 0 && (blocked || (walker && !groundOn(e, e.strollWay)))) {
+    // It turns back once. Turned back a second time, it has no room to stroll here, and stands for now.
+    const canTurn = !e.strollTurned && (!walker || groundOn(e, -e.strollWay));
+    e.strollWay = canTurn ? -e.strollWay : 0;
+    e.strollTurned = true;
+  }
+  return e.strollWay;
+}
+
+// One of the three nearest posts that no other enemy has taken, so a crowd fills in from the middle outward.
+function pickPost(e) {
+  const mine = e.plan ? e.plan.post : null;
+  const taken = enemies.filter(function (other) { return other !== e && other.plan; })
+    .map(function (other) { return other.plan.post; });
+  let free = POSTS.filter(function (post) { return post !== mine && taken.indexOf(post) < 0; });
+  if (!free.length) free = POSTS;
+  const post = free[Math.floor(Math.random() * Math.min(3, free.length))];
+  return { post: post, shift: (Math.random() - 0.5) * 50, ticks: 180 + Math.random() * 180 };
+}
+
+function chaseMomo(e, speed) {
+  if (e.buried) return;                                   // stuck in the ground for good: see walk
+  const dx = player.x + player.w / 2 - (e.x + e.w / 2);   // how far to the side Momo is
+  const blocked = e.going !== 0 && e.x === e.wasX;        // it tried to move last tick and could not
+  // The same up-and-down test as `touching`: when this passes, walking up to her catches her.
+  const inReach = e.y + e.h * 0.75 >= player.y && e.y <= player.y + player.h;
+  let go = dx < 0 ? -1 : 1;
+  e.wantsJump = false;
+  if (player.hidden) {
+    e.plan = null;
+    e.stumped = 0;
+    go = stroll(e, blocked);
+    speed *= 0.6;
+  } else if (inReach) {
+    e.plan = null;
+    e.stumped = 0;
+  } else if (e.plan) {
+    e.plan.ticks -= 1;
+    if (e.plan.ticks <= 0 || blocked) e.plan = pickPost(e);   // time for a change, or it cannot get to that post
+    const toPost = dx + e.plan.post + e.plan.shift;
+    go = Math.abs(toPost) <= speed * 2 ? 0 : (toPost < 0 ? -1 : 1);
+    if (go === 0) {
+      // At its post, watching her. The one right under her jumps up at her now and then.
+      e.facing = dx < 0 ? -1 : 1;
+      e.wantsJump = e.plan.post === 0 && player.y < e.y && e.downwardForce === 0 && Math.random() < 0.008;
+    }
+  } else if (Math.abs(dx) < (e.w + player.w) * 0.3) {
+    // Right under or over her, and out of reach. Stop, and if she stays there, go to a post.
+    e.stumped += 1;
+    go = 0;
+    if (e.stumped > 20) e.plan = pickPost(e);
+  } else {
+    e.stumped = 0;
+  }
+  if (go !== 0) e.facing = go;
+  e.going = go;
+  e.wasX = e.x;
+  e.speed = go * speed;
+}
+
+function onSunCarpet(e) {
+  // Standing on / just above a rideable sun creature's back.
+  if (!e.kind.ride || e.gone || !player) return false;
+  const feet = player.y + player.h;
+  return feet >= e.y - 8 && feet <= e.y + e.h * 0.45 &&
+    player.x + player.w > e.x + 6 && player.x < e.x + e.w - 6;
+}
+
+function catchMomo(e) {
+  if (sunScripted()) return;
+  // Rideables only burn if she hits their belly from below — not when landing on the back.
+  if (e.kind.ride && onSunCarpet(e)) return;
+  if (touching(e, player, e.catchFull || e.kind.catchFull)) finish("caught");
+}
+
+// One tick of a catcher who is after Momo. `how` is his speed, his grip on bare ice if the level has any,
+// and how often he hops.
+function runCatcher(e, how) {
+  const was = e.speed;
+  chaseMomo(e, how.speed);
+  // On bare ice he cannot start, stop or turn at once, so he overshoots, and can be led off an edge.
+  if (how.grip && standingOn(e) === ICE) e.speed = toward(was, e.speed, how.grip);
+  if (how.hop && (e.wantsJump || Math.random() * how.hop < 1)) e.downwardForce = -1;
+  catchMomo(e);
+  walk(e);
+}
+
+// A sleeper hears Momo when she is within `hears` of him to either side, and no more than half that above
+// or below him, and makes a noise: 1 for every tick her hooves trot, and enough to wake him at once for the
+// thump of a jump or a landing. Gliding makes no noise at all.
+// What he has heard adds up, and drains away again while it is quiet. At `wakeAt` he wakes.
+function listen(e) {
+  const s = level.sleeper;
+  const inEarshot = Math.abs(player.x - e.x) < s.hears && Math.abs(player.y - e.y) < s.hears / 2;
+  const heard = inEarshot ? player.loud : 0;
+  e.noise = heard ? e.noise + heard : Math.max(0, e.noise - 0.5);
+  if (e.noise < s.wakeAt) return;
+  e.asleep = false;
+  e.wokeAt = tickCount;
+  e.right = spriteFrames(SPRITES.catcher.right);
+  e.left = spriteFrames(SPRITES.catcher.left);
+}
+
+// Over a sleeper's head: a string of z's while he sleeps, a question mark that grows as he stirs, and an
+// exclamation mark when he wakes.
+function drawSleeper(e, view) {
+  const x = e.x + e.w / 2 - view.x;
+  const y = e.y - view.y;
+  const write = function (text, size, dx, dy, alpha) {
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.font = "bold " + Math.round(size) + "px Georgia";
+    ctx.lineWidth = size / 5;
+    ctx.strokeText(text, x + dx, y + dy);
+    ctx.fillText(text, x + dx, y + dy);
+  };
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#33334a";
+  ctx.fillStyle = "#ffffff";
+  if (!e.asleep) {
+    const age = tickCount - e.wokeAt;
+    if (age < 50) write("!", 34, 0, -8 - Math.min(age, 8), 1 - (age - 35) / 15);
+  } else if (e.noise > 0) {
+    write("?", 16 + 18 * e.noise / level.sleeper.wakeAt, 0, -8, 1);
+  } else {
+    for (let i = 0; i < 3; i += 1) {
+      const t = (tickCount / 90 + i / 3) % 1;    // each z drifts up and away, growing, and fades
+      write("z", 11 + 13 * t, -8 - 22 * t, -4 - 34 * t, Math.sin(Math.PI * t));
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "start";
+}
+
+// Top of the solid ground at x, or -1 when there is none.
+function surfaceAt(x) {
+  const max = collision.height - 2;
+  for (let y = 8; y < max; y += 1) {
+    if (solidAt(x, y) && !solidAt(x, y - 1)) return y;
+  }
+  return -1;
+}
+
+// Walkable crest for the timer boulder (skips the low cave roof band).
+function runSurfaceAt(x) {
+  const max = collision.height - 2;
+  for (let y = 40; y < max; y += 1) {
+    if (solidAt(x, y) && !solidAt(x, y - 1)) return y;
+  }
+  return -1;
+}
+
+// Underside of the cave ceiling at x, or -1 when there is no low roof.
+function ceilingAt(x) {
+  let y = 0;
+  while (y < 170 && solidAt(x, y)) y += 1;
+  if (y < 10 || y >= 170) return -1;
+  return y - 1;
+}
+
+function magmaPoolX() {
+  return level.magmaPoolX || 4810;
+}
+
+// Top of a magma pit column, or -1.
+function pitSurfaceAt(x) {
+  for (let y = 300; y < collision.height - 4; y += 1) {
+    if (cellAt(x, y) === PIT) return y;
+  }
+  return -1;
+}
+
+// Roiling end pool: bubbles and heat blips while Momo is near (or during eruption telegraph).
+function tickMagmaPool() {
+  if (!level.magmaPoolX) return;
+  const pool = magmaPoolX();
+  const nearPool = player.x + VIEW_W >= pool - 200 && player.x <= pool + VIEW_W;
+  if (!nearPool && !shared.eruptWarn && !(shared.eruptFlash > 0)) return;
+  const bursts = (shared.eruptWarn ? 8 : 4) + (tickCount % 11 === 0 ? 3 : 0);
+  for (let n = 0; n < bursts; n += 1) {
+    if (Math.random() > (shared.eruptWarn ? 0.45 : 0.7)) continue;
+    const x = pool - 40 + Math.random() * 260;
+    const y = pitSurfaceAt(x);
+    if (y < 0) continue;
+    addEffect("lavaBubble", x, y + 2 + Math.random() * 10,
+      (Math.random() - 0.5) * 1.1, -1.6 - Math.random() * (shared.eruptWarn ? 3.5 : 2.4),
+      3 + Math.random() * 9, Math.random() > 0.45 ? "#ff9a28" : "#ffe45c");
+  }
+}
+
+function drawMagmaPool(view) {
+  if (!level.magmaPoolX) return;
+  const pool = magmaPoolX();
+  if (pool + 280 < view.x || pool - 50 > view.x + view.w) return;
+  // Soft heat shimmer / swell across the pool mouth.
+  for (let i = 0; i < 8; i += 1) {
+    const x = pool - 30 + i * 36 + Math.sin(tickCount / 8 + i * 0.9) * 14;
+    const y = pitSurfaceAt(x);
+    if (y < 0) continue;
+    const swell = 12 + Math.sin(tickCount / 6 + i * 1.4) * 7;
+    ctx.globalAlpha = 0.28 + 0.14 * Math.sin(tickCount / 4 + i);
+    ctx.fillStyle = i % 2 ? "#ffb14a" : "#ff5a12";
+    ctx.beginPath();
+    ctx.ellipse(x - view.x, y - view.y + 5, swell, 6 + swell * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Melt and sink into the end magma pool — the leap past it is Momo's alone.
+function sinkIntoMagmaPool(e) {
+  e.sinking = true;
+  e.melt = (e.melt || 0) + 1;
+  e.speed = 0;
+  e.downwardForce = 0;
+  const cx = e.x + e.w * 0.5;
+  const t = Math.min(1, e.melt / 95);
+  const size = Math.max(36, (e.baseSize || e.w) * (1 - t * 0.72));
+  e.w = size;
+  e.h = Math.max(20, size * (1 - t * 0.55));
+  e.x = cx - e.w * 0.5;
+  e.y += 1.2 + t * 2.2;
+  if (e.melt % 3 === 0) {
+    addEffect("lavaBubble", e.x + Math.random() * e.w, e.y + e.h * 0.55,
+      (Math.random() - 0.5) * 1.5, -1.5 - Math.random() * 2,
+      4 + Math.random() * 6, "#ffb14a");
+  }
+  if (e.melt > 100 || e.h < 24) e.gone = true;
+}
+
+function timerBoulder() {
+  for (let i = 0; i < enemies.length; i += 1) {
+    if (enemies[i].timerBoulder) return enemies[i];
+  }
+  return null;
+}
+
+// Chase start: boulder on the run slope, clearly behind Momo (never overlapping her feet).
+function placeChaseBoulderBehind(b) {
+  if (!b || !player) return;
+  b.intro = false;
+  b.speed = 0;
+  b.downwardForce = 0;
+  b.w = b.baseSize;
+  b.h = b.baseSize;
+  const behind = Math.max(260, b.w + 80);
+  const feetX = player.x - behind;
+  b.x = feetX - b.w * 0.5;
+  const probe = b.x + b.w * 0.55;
+  let surf = runSurfaceAt(probe);
+  if (surf < 0) surf = runSurfaceAt(probe + 20);
+  if (surf < 0) surf = runSurfaceAt(probe - 20);
+  if (surf >= 0) b.y = surf - b.h + (b.sunk || 0);
+}
+
+function tubeScripted() {
+  return !!(shared.intro && shared.intro.phase !== "run");
+}
+
+function sunScripted() {
+  return !!(shared.sunIntro && shared.sunIntro.phase !== "run");
+}
+
+function anyScripted() {
+  return tubeScripted() || sunScripted();
+}
+
+function clearPlayerBuried() {
+  if (!player) return;
+  const sx = player.x + player.w * 0.5;
+  let surf = surfaceAt(sx);
+  if (surf < 0) surf = runSurfaceAt(sx);
+  if (surf >= 0) player.y = surf - player.h;
+  liftOutOfGround(player);
+  player.buried = false;
+}
+
+function seatBoulderOnFloor(b) {
+  if (!b) return;
+  const probe = b.x + b.w * 0.55;
+  let surf = runSurfaceAt(probe);
+  if (surf < 0) surf = runSurfaceAt(probe + 20);
+  if (surf < 0) surf = runSurfaceAt(probe - 20);
+  if (surf >= 0) b.y = surf - b.h + (b.sunk || 0);
+}
+
+// The opening plays itself and hands over the controls at the end, with a "!" over Momo's head.
+function endTubeIntro() {
+  const intro = shared.intro;
+  const b = timerBoulder();
+  intro.phase = "run";
+  intro.glow = 1;
+  intro.bangUntil = tickCount + 75;   // the "!" stays up for the first moments of play
+  player.scripted = false;
+  player.speed = 0;
+  player.downwardForce = 0;
+  clearPlayerBuried();
+  b.intro = false;
+  b.speed = 0;
+  b.x = Math.min(b.x, player.x - b.w - 100);   // never hand over with the boulder on top of her
+  seatBoulderOnFloor(b);
+  b.rollAt = tickCount + 40;          // it settles for a beat before it starts to roll
+}
+
+function prepareLavaRunPlayer() {
+  if (!level.tubeLight) return;
+  player.buried = false;
+  clearPlayerBuried();
+  player.speed = 0;
+  player.downwardForce = 0;
+  if (level.tubeIntro) beginTubeIntro();
+  else {
+    shared.intro = { phase: "run", glow: 1 };
+    player.scripted = false;
+    placeChaseBoulderBehind(timerBoulder());
+  }
+}
+
+// The opening, before the player has control: Momo stands in the dark, the boulder's light pours in
+// from above, and she leaps clear to the right of where it comes down.
+const TUBE_INTRO = {
+  dark: 55,        // ticks of darkness before any light
+  glow: 80,        // ticks the light takes to build, while the boulder is still above the screen
+  hang: 320,       // how far above the screen the boulder starts
+  leapSpeed: 8,    // how fast Momo leaps sideways
+  leapRise: 13,    // ticks she rises for
+  plungeWait: 8,   // ticks after she takes off before the boulder drops in
+  plunge: 12       // how fast it drops
+};
+
+function beginTubeIntro() {
+  const b = timerBoulder();
+  shared.intro = { phase: "dark", t: 0, age: 0, glow: 0, slammed: false };
+  player.scripted = true;
+  player.facing = 1;
+  b.intro = true;
+  b.w = b.baseSize;
+  b.h = b.baseSize;
+  b.speed = 0;
+  // It comes down right where she is standing.
+  b.x = player.x + player.w * 0.5 - b.w * 0.5;
+  seatBoulderOnFloor(b);
+  shared.intro.restY = b.y;
+  b.y = -b.h - TUBE_INTRO.hang;
+}
+
+function tickTubeIntro() {
+  const intro = shared.intro;
+  const b = timerBoulder();
+  intro.t += 1;
+  intro.age += 1;
+  // Whatever happens, the controls are never locked for long.
+  if (intro.age > 360) {
+    endTubeIntro();
+    return;
+  }
+
+  if (intro.phase === "dark") {
+    if (intro.t > TUBE_INTRO.dark) {
+      intro.phase = "glow";
+      intro.t = 0;
+    }
+  } else if (intro.phase === "glow") {
+    // The light arrives before the boulder does: it sinks toward the top of the screen, brightening.
+    intro.glow = intro.t / TUBE_INTRO.glow;
+    b.y = -b.h - TUBE_INTRO.hang * (1 - intro.glow);
+    if (intro.glow >= 1) {
+      intro.phase = "leap";
+      intro.t = 0;
+      player.downwardForce = level.player.jump;
+      player.jumpHeight = 0;
+      player.squash = -1;
+      kickDust([-0.8, 0.8]);
+      if (level.jumpSound) playEffect(level.jumpSound);
+    }
+  } else {
+    // She leaps to the right, and the boulder slams down where she stood.
+    const landed = intro.t > TUBE_INTRO.leapRise && onGround(player);
+    player.speed = landed ? 0 : TUBE_INTRO.leapSpeed;
+    if (intro.t === TUBE_INTRO.leapRise) {
+      player.downwardForce = level.gravity;
+      player.jumpHeight = 0;
+    }
+    if (!intro.slammed && intro.t > TUBE_INTRO.plungeWait) {
+      b.y = Math.min(intro.restY, b.y + TUBE_INTRO.plunge);
+      if (b.y === intro.restY) {
+        intro.slammed = true;
+        for (let i = 0; i < 8; i += 1) {
+          addEffect("lavaBubble", b.x + Math.random() * b.w, b.y + b.h * 0.65,
+            (Math.random() - 0.5) * 3, -2 - Math.random() * 2.5, 4 + Math.random() * 5, "#ffb14a");
+          addEffect("puff", b.x + Math.random() * b.w, b.y + b.h - 4,
+            (Math.random() - 0.5) * 2, -0.4, 5 + Math.random() * 4);
+        }
+      }
+    }
+    if (landed && intro.slammed) endTubeIntro();
+  }
+}
+
+// The "!" over Momo's head as the opening ends: time to run.
+function drawIntroBang(view) {
+  const until = (shared.intro && shared.intro.bangUntil) || (shared.sunIntro && shared.sunIntro.bangUntil) || 0;
+  const left = until - tickCount;
+  if (!(left > 0)) return;
+  const x = Math.round(player.x + player.w * 0.5 - view.x);
+  const y = Math.round(player.y - 20 - view.y + Math.sin(tickCount / 3.5) * 3);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, left / 12);
+  ctx.font = "bold 40px Georgia";
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "#1a0608";
+  ctx.fillStyle = "#ffe45c";
+  ctx.strokeText("!", x, y);
+  ctx.fillText("!", x, y);
+  ctx.restore();
+}
+
+// Lava Run timer boulder: stays on Momo's slope, grows, melts in the pool.
+function chaseTimerBoulder(e) {
+  if (e.intro) return;
+  if (e.sinking || e.gone) {
+    if (!e.gone) sinkIntoMagmaPool(e);
+    return;
+  }
+  // Fresh from the opening it sits a beat, then picks up speed, so the "!" leaves time to react.
+  const rolling = tickCount - (e.rollAt || 0);
+  if (rolling < 0) return;
+  const sprint = level.player.speed;
+  const pool = magmaPoolX();
+  const chaseGap = e.w * 0.52 + 48;
+  const heel = Math.min(player.x - chaseGap, pool - e.w * 0.55);
+  e.speed = (sprint / 1.18) * clamp(rolling / 60, 0.3, 1);
+  e.facing = 1;
+  e.x += e.speed;
+  if (e.x > heel) e.x = heel;
+
+  const grow = clamp(e.x / 4200, 0, 1);
+  const size = e.baseSize + (e.maxSize - e.baseSize) * grow;
+  const feetX = e.x + e.w * 0.5;
+  e.w = size;
+  e.h = size;
+  e.x = feetX - e.w * 0.5;
+  if (e.x > heel) e.x = heel;
+  // At the bottom of the run it comes to rest against the lip of the pool, and stops turning.
+  e.held = e.x >= pool - e.w * 0.55 - 0.5;
+  if (e.held) e.speed = 0;
+
+  if (e.x + e.w * 0.45 >= pool) {
+    sinkIntoMagmaPool(e);
+    return;
+  }
+
+  const probe = e.x + e.w * 0.55;
+  let surf = runSurfaceAt(probe);
+  if (surf < 0) surf = runSurfaceAt(probe - 16);
+  if (surf < 0) surf = runSurfaceAt(probe + 12);
+  if (surf >= 0) {
+    const targetY = surf - e.h + e.sunk;
+    if (targetY < e.y - 2) e.y = Math.max(targetY, e.y - 22);
+    else if (targetY > e.y + 2) e.y = Math.min(targetY, e.y + level.gravity + 4);
+    else e.y = targetY;
+    e.downwardForce = 0;
+  } else {
+    sinkIntoMagmaPool(e);
+  }
+}
+
+// The magma pool erupts on a steady beat. Each blast throws rocks up out of the pool and, a moment later,
+// showers the whole tunnel with them: they come down through the roof and punch on through the floor.
+function tickPoolErupt() {
+  const cfg = level.poolErupt;
+  if (!cfg || tubeScripted()) return;
+  const pool = magmaPoolX();
+  enemies = enemies.filter(function (e) {
+    if (e.timerBoulder && e.gone) return false;
+    if (!e.hazard) return true;
+    if (e.gone) return false;
+    if (e.y > collision.height + 80) return false;
+    return true;
+  });
+  if (shared.eruptFlash > 0) shared.eruptFlash -= 1;
+  if (shared.eruptAt == null) shared.eruptAt = tickCount + cfg.period;
+  const until = shared.eruptAt - tickCount;
+  shared.eruptWarn = until > 0 && until <= 50;
+  if (shared.eruptWarn && tickCount % 4 === 0) {
+    const y = pitSurfaceAt(pool + 60);
+    if (y >= 0) {
+      addEffect("lavaBubble", pool - 20 + Math.random() * 180, y,
+        (Math.random() - 0.5) * 1.4, -2 - Math.random() * 3, 5 + Math.random() * 8, "#ff8a20");
+    }
+  }
+  if (tickCount < shared.eruptAt) return;
+  shared.eruptAt = tickCount + cfg.period;
+  shared.eruptWarn = false;
+  shared.eruptFlash = 22;
+  // The blast itself: rocks shoot up out of the pool and away through the roof.
+  const mouth = pitSurfaceAt(pool + 70);
+  const baseY = mouth >= 0 ? mouth - 10 : 520;
+  for (let i = 0; i < 6; i += 1) {
+    const e = makeEnemy(["magmaChunk", pool + 20 + Math.random() * 120, baseY - Math.random() * 30]);
+    e.erupt = "up";
+    e.vx = -0.5 - Math.random() * 3.5;
+    e.vy = -20 - Math.random() * 7;
+    enemies.push(e);
+  }
+  // The shower: one rock for every stretch of the tunnel, each coming down in its own time.
+  let x = 60 + Math.random() * cfg.spacing;
+  while (x < pool - 60) {
+    const e = makeEnemy(["magmaChunk", x, 0]);
+    e.w = 44 + Math.floor(Math.random() * 18);
+    e.h = e.w;
+    e.y = -e.h - 60;                              // waiting just above the screen
+    e.erupt = "wait";
+    e.wait = 30 + Math.floor(Math.random() * 70);
+    e.vx = (Math.random() - 0.5) * 1.2;
+    e.vy = 4.2 + Math.random() * 0.8;
+    enemies.push(e);
+    x += cfg.spacing * (0.6 + Math.random() * 0.8);
+  }
+}
+
+// A rock from the pool: "up" out of the blast, "wait" above the screen, then "fall" through the tunnel.
+// It fades away as it sinks into the floor: `punched` counts the ticks since it broke through.
+const ROCK_SINK = 12;
+
+function fallMagmaChunk(e) {
+  if (e.erupt === "wait") {
+    e.wait -= 1;
+    if (e.wait <= 0) e.erupt = "fall";
+    return;
+  }
+  e.x += e.vx;
+  e.y += e.vy;
+  if (e.erupt === "up") {
+    e.vy += 0.3;
+    catchMomo(e);
+    if (e.y + e.h < -40) e.gone = true;
+    return;
+  }
+  e.vy += 0.03;
+  if (e.punched) {
+    e.punched += 1;
+    if (e.punched > ROCK_SINK) e.gone = true;
+  }
+  if (!(e.punched > ROCK_SINK / 2)) catchMomo(e);   // spent once it is mostly under the floor
+  const ground = surfaceAt(e.x + e.w * 0.5);
+  if (!e.punched && ground >= 0 && e.y + e.h >= ground) {
+    e.punched = 1;
+    if (!near(e, 1)) return;
+    for (let i = 0; i < 3; i += 1) {
+      addEffect("puff", e.x + Math.random() * e.w, ground,
+        (Math.random() - 0.5) * 1.5, -0.5, 4 + Math.random() * 3);
+      addEffect("lavaBubble", e.x + Math.random() * e.w, ground,
+        (Math.random() - 0.5) * 1, -1, 3, "#ff9a28");
+    }
+  }
+  if (e.y > collision.height + 60) e.gone = true;
+}
+
+// The villagers' pictures come from tools/make_villagers.py. With the box 136 units wide, as Momo's is,
+// each picture has this much room around the box for hats, tails, and balloons.
+const VILLAGER_ART = { box: 136, side: 44, top: 60, bottom: 12 };
+
+function villager(sprite, w, h, speed) {
+  return {
+    sprite: sprite, w: w, h: h,
+    setup: function (e) {
+      const unit = w / VILLAGER_ART.box;
+      e.direction = 1;
+      e.pad = { side: VILLAGER_ART.side * unit, top: VILLAGER_ART.top * unit, bottom: VILLAGER_ART.bottom * unit };
+      e.rate = Math.max(4, Math.min(12, Math.round(7 / speed)));  // quick ones gallop, slow ones amble
+      e.frame = Math.floor(Math.random() * 6);                    // out of step with each other
+    },
+    tick: function (e) {
+      e.speed = speed * e.direction;
+      if (e.x <= 100 || e.x >= collision.width - 1600) {
+        e.direction *= -1;
+        e.speed = e.direction;
+      }
+      // It is a stampede: hooves kick up dust.
+      if (level.dust && e.downwardForce === 0 && near(e, 1) && (tickCount + e.frame * 7) % 22 === 0) {
+        addEffect("puff", e.x + e.w / 2 - e.direction * e.w * 0.3, e.y + e.h - 3, -e.direction * 0.3, -0.15, e.w / 14);
+      }
+      catchMomo(e);
+      walk(e);
+    }
+  };
+}
+
+function drawSunAura(e, view) {
+  if (!e.aura) return;
+  const x = e.x - view.x + e.w / 2;
+  const y = e.y - view.y + e.h / 2;
+  const g = ctx.createRadialGradient(x, y, 4, x, y, e.w * 0.55);
+  g.addColorStop(0, e.aura);
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(x, y, e.w * 0.5, e.h * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+// Sun creatures: some are rideable carpets, some toast on touch. `wave` sets the path shape.
+// Turn bounds use turnL/turnR — never e.left/e.right, those hold the sprite frames.
+function sunWave(wave, opts) {
+  opts = opts || {};
+  return {
+    sprite: opts.sprite || "sunray", w: opts.w || 200, h: opts.h || 56,
+    ride: !!opts.ride, catchFull: !!opts.catchFull,
+    setup: function (e) {
+      e.speed = opts.speed != null ? opts.speed : -3.4;
+      e.amp = opts.amp != null ? opts.amp : 130;
+      e.mid = opts.mid != null ? opts.mid : 300;
+      e.period = opts.period || 190;
+      e.turnL = opts.turnL != null ? opts.turnL : 80;
+      e.turnR = opts.turnR != null ? opts.turnR : 9000;
+      e.rate = opts.rate || 4;
+      e.always = true;
+      e.aura = opts.aura || null;
+      e.pad = opts.pad || { side: 10, top: 8, bottom: 4 };
+    },
+    tick: function (e) {
+      e.wasX = e.x;
+      const riding = e.kind.ride && onSunCarpet(e);
+      drift(e);
+      e.y = wave(e.x / e.period) * e.amp + e.mid;
+      if (e.x <= e.turnL || e.x >= e.turnR) e.speed *= -1;
+      if (riding) {
+        player.y = e.y - player.h + 4;
+        player.x += e.x - e.wasX;
+        player.downwardForce = 0;
+        shared.ridingCarpet = true;
+      } else {
+        catchMomo(e);
+      }
+    },
+    drawBehind: drawSunAura
+  };
+}
+
+// Exit guardians: share one angle and orbit the planar tear. Not rideable.
+function sunCircle(quarterTurn, opts) {
+  opts = opts || {};
+  const cx = opts.cx != null ? opts.cx : 9000;
+  const cy = opts.cy != null ? opts.cy : 280;
+  const r = opts.r != null ? opts.r : 170;
+  return {
+    sprite: opts.sprite || "sunray", w: opts.w || 210, h: opts.h || 60, catchFull: true,
+    setup: function (e) {
+      e.speed = -4; e.rate = 3; e.always = true;
+      e.aura = opts.aura || "rgba(255,80,40,0.4)";
+      e.pad = { side: 12, top: 10, bottom: 6 };
+    },
+    tick: function (e) {
+      e.wasX = e.x;
+      shared.angle = ((shared.angle === undefined ? 90 : shared.angle) + (opts.spin || 0.012)) % 360;
+      const a = shared.angle + (opts.phase || 0);
+      e.y = (quarterTurn ? Math.cos(a) : Math.sin(a)) * r + cy;
+      e.x = -(quarterTurn ? Math.sin(a) : Math.cos(a)) * r + cx;
+      catchMomo(e);
+    },
+    drawBehind: drawSunAura
+  };
+}
+
+// Parrots sink and flutter, bats rise. Both bounce between the two sides.
+function flyer(sprite, speed, rise, flutter) {
+  return {
+    sprite: sprite, w: 40, h: 40,
+    setup: function (e) { e.speed = speed; },
+    tick: function (e) {
+      drift(e);
+      e.x += e.speed;
+      e.y -= rise;
+      if (e.x === collision.width * 0.10 || e.x === collision.width * 0.90) e.speed *= -1;
+      if (flutter) {
+        if (Math.floor(Math.random() * 5) === 1) e.y -= 6;
+      } else if (Math.floor(Math.random() * 100) === 1) {
+        e.speed *= -1;
+      }
+      catchMomo(e);
+    }
+  };
+}
+
+// Big bats that guard the pools at the bottom of the fall.
+function guard(low, high) {
+  return {
+    sprite: "bat", w: 70, h: 70,
+    setup: function (e) { e.speed = 2; },
+    tick: function (e) {
+      drift(e);
+      e.x += e.speed;
+      if (e.x <= low || e.x >= high) e.speed *= -1;
+      catchMomo(e);
+    }
+  };
+}
+
+const ENEMIES = {
+  catcher: {
+    sprite: "catcher", w: 40, h: 40, bonk: true,
+    setup: function (e) {
+      e.jumpGain = level.catcher.jumpGain;
+      e.jumpLimit = level.catcher.jumpLimit;
+    },
+    tick: function (e) {
+      if (e.gone || !near(e, 2)) return;
+      // Where he has a `sight`, he stands about until Momo comes that close, and only then goes after her.
+      if (level.catcher.sight && !e.seen) {
+        if (Math.abs(player.x - e.x) > level.catcher.sight) return walk(e);
+        e.seen = true;
+      }
+      runCatcher(e, level.catcher);
+    }
+  },
+  // Mr. Catcher having a nap. He wakes if he hears Momo, and then he is after her: see `listen`.
+  sleeper: {
+    sprite: "sleeper", w: 40, h: 40, bonk: true,
+    setup: function (e) {
+      e.jumpGain = level.sleeper.jumpGain;
+      e.jumpLimit = level.sleeper.jumpLimit;
+      e.facing = -1;
+      e.asleep = true;
+      e.noise = 0;       // how much he has heard lately. Quiet lets it drain away again
+      e.wokeAt = 0;
+    },
+    tick: function (e) {
+      if (e.gone || !near(e, 2)) return;
+      if (!e.asleep) return runCatcher(e, level.sleeper);
+      walk(e);           // he only settles onto his perch
+      listen(e);
+      catchMomo(e);
+    },
+    draw: drawSleeper
+  },
+  // Mr. Catcher on his beat with a torch: see runPatrol.
+  patrol: {
+    sprite: "catcher", w: 40, h: 40,
+    setup: function (e, spot) {
+      e.jumpGain = level.patrol.jumpGain;
+      e.jumpLimit = level.patrol.jumpLimit;
+      e.beat = [spot[3], spot[4]];
+      e.phase = spot[5] || 0;
+      e.post = spot[6] || 1;
+      e.state = "beat";      // "beat", "after" her, or on his way "back"
+      e.since = 0;           // the tick he last went after her, or gave up
+      e.lost = 0;            // ticks since he last had sight of her
+      e.stuck = 0;
+    },
+    tick: function (e) {
+      if (near(e, 2)) runPatrol(e);
+    },
+    draw: drawPatrol
+  },
+  lavaBall: {
+    sprite: "lavaBall", w: 180, h: 180,
+    setup: function (e) {
+      e.timerBoulder = true;
+      e.always = true;
+      e.rate = 4;
+      e.baseSize = 180;
+      e.maxSize = 320;
+      e.sunk = 18;
+      e.catchFull = true;
+      e.intro = !!level.tubeIntro;
+    },
+    tick: function (e) {
+      if (e.gone || e.intro) return;
+      if (!near(e, 3) && !e.sinking) return;
+      chaseTimerBoulder(e);
+      if (!e.sinking && touching(e, player, true)) finish("caught");
+    }
+  },
+  // Ceiling-fall rocks from the end pool's eruptions.
+  magmaChunk: {
+    sprite: "magmaChunk", w: 52, h: 52,
+    setup: function (e) {
+      e.hazard = true;
+      e.always = true;
+      e.rate = 3;
+      e.pad = { side: 5, top: 5, bottom: 4 };
+    },
+    tick: function (e) {
+      if (e.gone) return;
+      fallMagmaChunk(e);
+    }
+  },
+  stingray: {
+    sprite: "stingray", w: 260, h: 83,
+    setup: function (e) { e.jumpGain = 1; e.jumpLimit = 0.5; },
+    tick: function (e) {
+      if (!near(e, 2)) return;
+      chaseMomo(e, 1);
+      if (e.wantsJump || Math.random() * 100 < 1) e.downwardForce = -1;
+      catchMomo(e);
+      walk(e);
+    }
+  },
+  shark: {
+    sprite: "shark", w: 300, h: 150,
+    tick: function (e) {
+      const distance = Math.abs(player.x - e.x);
+      if (distance > VIEW_W) return;
+      chaseMomo(e, distance < e.w * 2 ? 1 : 0.1);
+      catchMomo(e);
+      drift(e);
+    }
+  },
+  crab: {
+    sprite: "crab", w: 90, h: 80,
+    tick: function (e) {
+      if (!near(e, 2)) return;
+      chaseMomo(e, 0.5);
+      if (Math.random() < 0.29) e.speed *= -0.9;
+      catchMomo(e);
+      walk(e);
+    }
+  },
+  tiger: {
+    sprite: "tiger", w: 190, h: 180,
+    setup: function (e) {
+      e.prowl = Math.random() > 0.5 ? 1 : -1;
+      e.prowlTicks = Math.floor(Math.random() * 100) + 50;
+      e.chaseTicks = 0;
+    },
+    tick: function (e) {
+      if (player.hidden) e.chaseTicks = 0;  // lost her: back to prowling
+      else if (Math.random() < 0.01) e.chaseTicks = 50;
+      if (e.chaseTicks > 0) {
+        chaseMomo(e, 1.5);
+        e.chaseTicks -= 1;
+      } else {
+        e.speed = 0.5 * e.prowl;
+        e.prowlTicks -= 1;
+        if (e.prowlTicks <= 0) {
+          e.prowl *= -1;
+          e.prowlTicks = Math.floor(Math.random() * 100) + 50;
+        }
+      }
+      catchMomo(e);
+      walk(e);
+    }
+  },
+  bigTiger: {
+    sprite: "bigTiger", w: 480, h: 460,
+    setup: function (e) { e.rate = 50; e.always = true; },  // the big tiger just sleeps
+    tick: catchMomo
+  },
+  sunWave: sunWave(Math.cos, { ride: true, sprite: "suncarpet", aura: "rgba(255,220,80,0.35)" }),
+  sunWaveLow: sunWave(Math.sin, { ride: true, sprite: "suncarpet", mid: 360, amp: 100, aura: "rgba(255,160,60,0.3)" }),
+  sunCircle: sunCircle(false, { cx: 9000, cy: 280, r: 180, sprite: "sunray" }),
+  sunCircle2: sunCircle(true, { cx: 9000, cy: 280, r: 180, phase: 1.2, sprite: "sunray" }),
+  // Rideable magic carpets — hop on top, cool off the crust.
+  sunCarpet: sunWave(Math.cos, { ride: true, sprite: "suncarpet", w: 230, h: 70, speed: -3.0, amp: 100, mid: 290, period: 210,
+    turnL: 380, turnR: 9000, aura: "rgba(255,230,120,0.35)" }),
+  sunRibbon: sunWave(Math.sin, { ride: true, sprite: "sunribbon", w: 250, h: 68, speed: -2.6, amp: 140, mid: 250, period: 240,
+    turnL: 1200, turnR: 9000, aura: "rgba(255,120,200,0.3)" }),
+  sunSail: sunWave(Math.cos, { ride: true, sprite: "sunsail", w: 270, h: 74, speed: 2.8, amp: 90, mid: 330, period: 260,
+    turnL: 2000, turnR: 8800, aura: "rgba(120,200,255,0.3)" }),
+  // Hazards: toast on any touch.
+  sunSpark: sunWave(Math.sin, { sprite: "sunspark", w: 100, h: 40, speed: -5.2, amp: 160, mid: 280, period: 140, catchFull: true,
+    turnL: 2800, turnR: 9200, aura: "rgba(255,60,20,0.35)" }),
+  sunEmber: sunWave(Math.cos, { sprite: "sunspark", w: 120, h: 44, speed: 4.6, amp: 120, mid: 360, period: 160, catchFull: true,
+    turnL: 3000, turnR: 9000, aura: "rgba(255,140,40,0.3)" }),
+  // Exit guardians around the planar tear.
+  sunGuard: sunCircle(false, { cx: 9000, cy: 270, r: 200, w: 230, h: 70, spin: 0.014, sprite: "sunray",
+    aura: "rgba(255,40,20,0.35)" }),
+  sunGuard2: sunCircle(true, { cx: 9000, cy: 270, r: 200, w: 230, h: 70, spin: 0.014, phase: 1.6, sprite: "sunray",
+    aura: "rgba(255,90,40,0.3)" }),
+  sunGuard3: sunCircle(false, { cx: 9000, cy: 270, r: 110, w: 170, h: 56, spin: 0.02, phase: 0.7, sprite: "sunspark",
+    aura: "rgba(255,200,80,0.3)" }),
+  parrotRight: flyer("parrot", 1, -2.5, true),
+  parrotLeft: flyer("parrot", -1, -2.5, true),
+  batRight: flyer("bat", 1, 2.5, false),
+  batLeft: flyer("bat", -1, 1.5, false),
+  guardLeft: guard(1080 * 0.06, 1080 * 0.27),
+  guardRight: guard(1080 * 0.62, 1080 * 0.90),
+  guardMiddle: guard(396, 604),  // one 4-pixel step past 400 and 600, as in the original
+  // The original's eight villagers, and five more who share a size and speed with one of them.
+  villagerBow: villager("villagerBow", 90, 100, 1),
+  villagerBlower: villager("villagerBlower", 90, 100, 1),
+  villagerBeanie: villager("villagerBeanie", 90, 100, 1),
+  villagerCap: villager("villagerCap", 130, 140, 1.2),
+  villagerLeaf: villager("villagerLeaf", 130, 160, 0.8),
+  villagerGranny: villager("villagerGranny", 130, 160, 0.8),
+  villagerShades: villager("villagerShades", 130, 160, 1.5),
+  villagerUncle: villager("villagerUncle", 180, 180, 0.2),
+  villagerMohawk: villager("villagerMohawk", 100, 100, 1.4),
+  villagerBowtie: villager("villagerBowtie", 110, 110, 1.1),
+  villagerBalloon: villager("villagerBalloon", 110, 110, 1.1),
+  villagerPartyhat: villager("villagerPartyhat", 170, 170, 0.75),
+  villagerPiggyback: villager("villagerPiggyback", 170, 170, 0.75),
+  // Momo's mum, on the balcony of the hall at the end of the street, and the balcony's railing. Nothing can
+  // touch either of them. They are in this list to be drawn with everybody else: the railing after her, so
+  // that it is in front of her. Her pictures (tools/make_villagers.py): 48 of waiting for Leaf Day, then 12 of
+  // the reunion. She starts looping the wait; when Momo reaches the zebra float she spots her and the reunion
+  // plays once, then holds on her proud smile.
+  mum: {
+    sprite: "mum", w: 500, h: 540,
+    setup: function (e) { e.rate = 8; e.always = true; e.loopTo = 48; e.reunion = false; },
+    tick: function (e) {
+      if (e.reunion || player.x + player.w < 7400) return;
+      e.reunion = true;
+      e.loopTo = null;
+      e.holdAt = 56;   // a proud, joyful picture near the end of the reunion
+      e.frame = 48;    // first reunion picture (0-based)
+      e.held = false;
+    }
+  },
+  balconyRail: { sprite: "balconyRail", w: 340, h: 112, setup: function (e) { e.always = true; }, tick: function () {} }
+};
+
+function makeEnemy(spot) {
+  const kind = ENEMIES[spot[0]];
+  const e = makeBody(spot[1], spot[2], kind.w, kind.h);
+  e.kind = kind;
+  e.right = spriteFrames(SPRITES[kind.sprite].right);
+  e.left = spriteFrames(SPRITES[kind.sprite].left);
+  e.frame = 0;
+  e.shown = 0;
+  e.rate = 5;          // ticks between animation frames
+  e.always = false;    // keep animating even when still
+  // What an enemy that chases Momo is up to: see chaseMomo.
+  e.facing = 1;        // which way it looks when it stands still: 1 right, -1 left
+  e.going = 0;         // which way it tried to go last tick, and where it was then
+  e.wasX = e.x;
+  e.stumped = 0;       // ticks spent right under or over Momo, unable to reach her
+  e.plan = null;       // the post it has gone to: { post, shift, ticks }
+  e.strollWay = 0;     // strolling while she hides: -1, 0 or 1, and for how many more ticks
+  e.strollTicks = 0;
+  e.strollTurned = false;   // has it already turned back once on this stroll?
+  e.wantsJump = false;
+  if (kind.setup) kind.setup(e, spot);
+  return e;
+}
+
+// ---------------------------------------------------------------- little effects
+
+// Dust puffs, bubbles, sparkles, and gusts of wind. The game draws them itself instead of having them painted
+// into Momo's pictures, so they only show up when something happens: a step, a landing, a breath.
+const EFFECT_LIFE = { puff: 24, bubble: 80, sparkle: 28, gust: 16, lavaBubble: 36 };  // in ticks
+let effects = [];
+
+// `color` is for sparkles / lava bubbles. Without one they are gold.
+function addEffect(kind, x, y, vx, vy, size, color) {
+  if (effects.length < 100) effects.push({ kind: kind, x: x, y: y, vx: vx, vy: vy, size: size, color: color, age: 0 });
+}
+
+function tickEffects() {
+  effects = effects.filter(function (e) {
+    e.age += 1;
+    e.x += e.vx;
+    e.y += e.vy;
+    if (e.kind === "bubble") {
+      e.x += Math.sin(e.age / 7) * 0.3;
+      if (solidAt(e.x, e.y - e.size)) return false;  // bubbles pop on the cave roof
+    }
+    if (e.kind === "lavaBubble") {
+      e.x += Math.sin(e.age / 5) * 0.45;
+      e.vy += 0.04;  // slow arc back down into the pool
+    }
+    return e.age < EFFECT_LIFE[e.kind];
+  });
+}
+
+function drawEffects(view) {
+  effects.forEach(function (e) {
+    const t = e.age / EFFECT_LIFE[e.kind];  // 0 when new, 1 when gone
+    const x = e.x - view.x;
+    const y = e.y - view.y;
+    ctx.globalAlpha = Math.min(1, 2.5 * (1 - t));
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (e.kind === "sparkle") {
+      const r = e.size * Math.sin(Math.PI * t);
+      ctx.moveTo(x, y - r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.quadraticCurveTo(x, y, x, y + r);
+      ctx.quadraticCurveTo(x, y, x - r, y);
+      ctx.quadraticCurveTo(x, y, x, y - r);
+      ctx.fillStyle = e.color || "#fff6b0";
+      ctx.strokeStyle = e.color ? "#ffffff" : "#f0b429";
+    } else if (e.kind === "gust") {
+      ctx.ellipse(x, y, e.size, 1, 0, 0, Math.PI * 2);
+      ctx.fillStyle = ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+    } else if (e.kind === "bubble") {
+      ctx.arc(x, y, e.size, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.strokeStyle = "#ffffff";
+    } else if (e.kind === "lavaBubble") {
+      const r = e.size * (0.7 + 0.5 * Math.sin(Math.PI * (1 - t)));
+      ctx.ellipse(x, y, r * 1.1, r * 0.85, 0, 0, Math.PI * 2);
+      ctx.fillStyle = e.color || "#ff8a20";
+      ctx.strokeStyle = "#ffe45c";
+    } else {
+      ctx.arc(x, y, e.size * (0.6 + 0.9 * t), 0, Math.PI * 2);
+      ctx.fillStyle = level.dust;
+      ctx.strokeStyle = "rgba(51, 51, 74, 0.3)";
+    }
+    ctx.fill();
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- Momo
+
+// Momo's pictures come from tools/make_momo.py: one sheet per outfit, one row per action.
+// She is drawn a little bigger than her collision box, standing on the middle of its bottom edge.
+const MOMO = {
+  frame: 224,    // each picture on the sheet is 224 x 224
+  box: 136,      // the square of the picture that matches her collision box
+  ground: 192,   // where her hooves meet the ground in the picture
+  rows: { stand: 0, run: 1, up: 2, down: 3, hide: 4 }
+};
+const TRAIL = ["#ff7eb6", "#ffb14a", "#ffe45c", "#8ff0a4", "#7ecbff", "#c9a2ff"];  // sparkle colours in a tailwind
+let momoSheet = null;
+
+function makeMomo(p) {
+  const m = makeBody(p.x, p.y, p.w, p.h);
+  m.jumpGain = p.jumpGain;
+  m.jumpLimit = p.jumpLimit;
+  m.facing = 1;          // 1 looks right, -1 looks left
+  m.hidden = false;      // hiding: enemies that chase her lose track of her
+  m.action = "stand";    // the row of pictures on show
+  m.actionTicks = 0;
+  m.fallTicks = 0;
+  m.col = 0;
+  m.airTicks = 0;
+  m.squash = 0;          // above 0 she is squashed flat, below 0 stretched tall
+  m.wind = 0;            // 0 to 1: how strong a tailwind the birds are giving her
+  m.ride = null;         // on the volcano's long-neck: "slide" along its back, then "flung" off its tail
+  m.loud = 0;            // the noise she is making this tick, for sleepers to hear: see `listen`
+  m.boarded = null;      // the tick she climbed into the rocket at the end of Ice World
+  m.lifted = false;      // a lift beam has her: she falls up, and stands on ceilings
+  m.pull = 0;            // how fast she falls in a beam. 0 outside one: the level's gravity
+  m.roll = 0;            // how far she has turned over, 0 to 1
+  return m;
+}
+
+// The way out of the volcano is a ride on the long-neck at the end of it. Once Momo is standing on it,
+// anywhere along its back, she slides down its neck and up its tail, and the tail flings her off the
+// side of the screen, which wins the level. From the moment she is on, the player has no say in it.
+
+// Is she on the ride? This is also what starts it.
+function onDinoRide() {
+  const d = level.dinoRide;
+  if (!d) return false;
+  if (!player.ride) {
+    const x = player.x + player.w / 2;
+    const feet = player.y + player.h;
+    const standing = player.downwardForce === 0 && onGround(player);
+    if (!standing || x < d.back.x0 || x > d.back.x1 || feet < d.back.y0 || feet > d.back.y1) return false;
+    player.ride = "slide";
+    player.rideAt = tickCount;
+  }
+  return true;
+}
+
+// One tick of the ride. It moves her itself, in place of `walk`.
+function rideDino() {
+  const d = level.dinoRide;
+  const m = player;
+  m.facing = 1;
+  if (m.ride === "flung") {
+    m.x += m.speed;
+    m.y += m.downwardForce;
+    m.downwardForce += d.fling.slow;
+    if (m.x > collision.width + m.w / 2 || m.y + m.h < 0) finish("win");   // out of sight: off the side, or the top
+    return;
+  }
+  m.speed = d.speed;
+  m.downwardForce = 0;
+  m.x += d.speed;
+  // Keep her hooves on its back however steep it gets: find the top of it under the middle of her.
+  const x = m.x + m.w / 2;
+  let y = m.y + m.h;
+  while (solidAt(x, y - 1)) y -= 1;
+  while (!solidAt(x, y) && y < collision.height) y += 1;
+  m.y = y - m.h;
+  if (x >= d.back.x1) {
+    // The tip of its tail lets go of her.
+    m.ride = "flung";
+    m.flungAt = tickCount;
+    m.speed = d.fling.x;
+    m.downwardForce = d.fling.y;
+    m.squash = -1;
+    kickDust([-1.1, 1.1]);
+    if (level.jumpSound) playEffect(level.jumpSound);
+  }
+}
+
+// The long-neck is drawn by the game, not painted into the level, so that it can move. Its tail sways, and
+// whips up as it flings Momo. It chews the leaves in its mouth, blinks, and watches her come. For as long
+// as she is riding it holds its tail still for her and shuts its eye in a grin.
+const LONG_NECK = {
+  sway: 4,           // how far its tail swings each way as it stands about, in degrees
+  swayTicks: 45,     // how slowly it swings: a full swing there and back takes about six times this many ticks
+  settle: 12,        // ticks its tail takes to come to rest once she is on its back
+  whip: [9, 16, 23, 30, 30, 30, 30, 30, 23, 23, 16, 16, 9, 9, 4, 4],   // its tail's angle, tick by tick, after it lets go of her
+  leaves: [[168, 25], [200, 22], [138, 20]],   // the leaves in its mouth: which way each one points, in degrees, and its length
+  blinkEvery: 210,   // ticks from one blink to the next
+  ink: "#17504A"
+};
+let longNeckSheet = null;
+
+function drawLongNeck(view) {
+  const d = level.dinoRide;
+  const f = d.frame;
+  if (f.x + f.w < view.x || f.x > view.x + view.w) return;
+  const riding = !!player.ride;
+  ctx.save();
+  ctx.translate(-Math.round(view.x), -Math.round(view.y));
+
+  // The picture whose tail is nearest the angle wanted.
+  let bend = LONG_NECK.sway * Math.sin(tickCount / LONG_NECK.swayTicks);
+  if (riding) bend *= Math.max(0, 1 - (tickCount - player.rideAt) / LONG_NECK.settle);
+  if (player.ride === "flung") bend = LONG_NECK.whip[tickCount - player.flungAt] || 0;
+  let picture = 0;
+  d.bends.forEach(function (angle, i) {
+    if (Math.abs(angle - bend) < Math.abs(d.bends[picture] - bend)) picture = i;
+  });
+  ctx.drawImage(longNeckSheet, picture * f.w, 0, f.w, f.h, f.x, f.y, f.w, f.h);
+
+  // The leaves bob as it chews: a few chews, then a rest.
+  const chew = riding ? 0 : Math.sin(tickCount / 5) * Math.max(0, Math.sin(tickCount / 70));
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.lineWidth = 1.8;
+  ctx.fillStyle = "#35B24E";    // the greens of the tree it is eating
+  ctx.strokeStyle = "#125F2C";
+  LONG_NECK.leaves.forEach(function (leaf) {
+    const length = leaf[1];
+    const wide = length * 0.28;
+    ctx.save();
+    ctx.translate(d.mouth.x, d.mouth.y + chew);
+    ctx.rotate((leaf[0] + chew * 6) * Math.PI / 180);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(length * 0.3, -wide, length * 0.75, -wide, length, 0);
+    ctx.bezierCurveTo(length * 0.75, wide, length * 0.3, wide, 0, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  const e = d.eye;
+  ctx.strokeStyle = LONG_NECK.ink;
+  if (riding || tickCount % LONG_NECK.blinkEvery < 7) {
+    // Shut: one curved line. A grin curves up in the middle, a blink curves down.
+    const dip = riding ? -1 : 1;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(e.x - 9, e.y + 1.5 - 2.5 * dip);
+    ctx.quadraticCurveTo(e.x, e.y + 1.5 + 9.5 * dip, e.x + 9, e.y + 1.5 - 2.5 * dip);
+    ctx.stroke();
+  } else {
+    // Open, and looking at Momo wherever she is.
+    const dx = player.x + player.w / 2 - e.x;
+    const dy = player.y + player.h / 2 - e.y;
+    const far = Math.hypot(dx, dy) || 1;
+    const x = e.x + 3 * dx / far;
+    const y = e.y + 2.5 * dy / far;
+    const dot = function (cx, cy, rx, ry, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    dot(e.x, e.y, 9.5, 11, "#ffffff");
+    dot(x, y, 5.8, 7, "#1B1B28");
+    dot(x + 2.5, y - 3.5, 2.4, 2.4, "#ffffff");
+    dot(x - 2.5, y + 3.5, 1.1, 1.1, "#ffffff");
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(e.x, e.y, 9.5, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function momoDoing() {
+  if (player.ride) return "up";   // the same happy leap all the way down the long-neck and off its tail
+  if (player.hidden) return "hide";
+  if (player.downwardForce < 0) return "up";
+  // Under water she keeps paddling along while she sinks.
+  if (level.water && player.speed !== 0) return "run";
+  if (player.downwardForce > 0) return "down";
+  if (level.slide) {
+    // Where she can slide, her legs only go while she is trotting. Otherwise she glides, or crouches to brake.
+    if (keys.left || keys.right) return "run";
+    return keys.down && Math.abs(player.speed) >= 0.5 ? "hide" : "stand";
+  }
+  return player.speed !== 0 ? "run" : "stand";
+}
+
+// A burst of dust at her hooves. Each number in `sides` is one puff: how far to the side it starts and drifts.
+function kickDust(sides) {
+  if (!level.dust) return;
+  const unit = player.h / 40;
+  sides.forEach(function (side) {
+    addEffect("puff", player.x + player.w / 2 + side * 6 * unit, hoovesY(player) - (player.lifted ? -3 : 3) * unit,
+      side * 0.45 * unit, -0.1 * unit, 3.6 * unit);
+  });
+}
+
+// The height of her hooves: the bottom of her box, or the top of it when she is standing on a ceiling.
+function hoovesY(m) {
+  return m.lifted ? m.y : m.y + m.h;
+}
+
+function animateMomo() {
+  const m = player;
+  const doing = momoDoing();
+  m.roll = toward(m.roll, m.lifted ? 1 : 0, 0.125);
+  // A fall has to last a moment before she shows it, so a bump in the ground does not make her flicker.
+  m.fallTicks = doing === "down" ? m.fallTicks + 1 : 0;
+  if (doing !== m.action && (doing !== "down" || m.fallTicks > 2)) {
+    m.action = doing;
+    m.actionTicks = 0;
+  }
+  const t = m.actionTicks;
+  m.actionTicks += 1;
+  if (m.action === "stand") m.col = t % 220 >= 212 ? 3 : [0, 1, 2, 1][Math.floor(t / 14) % 4];  // breathe, and blink now and then
+  else if (m.action === "run") m.col = Math.floor(t / (level.player.speed > 3 ? 4 : 6)) % 6;
+  else if (m.action === "hide") m.col = 0;  // holding perfectly still
+  else m.col = Math.floor(t / 5) % 4;
+
+  const unit = m.h / 40;  // effects grow with her
+  const midX = m.x + m.w / 2;
+  const feetY = hoovesY(m) + (m.lifted ? 6 * unit : 0);
+  m.squash *= 0.8;
+  if (m.downwardForce !== 0) {
+    m.airTicks += 1;
+  } else {
+    if (m.airTicks > 16) m.loud = 99;   // the thump of a landing
+    if (level.dust && m.airTicks > 8) {
+      // Landing: a squash and a burst of dust.
+      m.squash = 1;
+      kickDust([-1.5, -0.5, 0.5, 1.5]);
+    }
+    m.airTicks = 0;
+    if (level.dust && m.speed !== 0 && tickCount % 8 === 0) {
+      addEffect("puff", midX - m.facing * m.w * 0.3, feetY - 3 * unit, -m.facing * 0.3 * unit, -0.15 * unit, 3.2 * unit);
+    }
+    if (level.slide && m.action === "hide" && !m.hidden && tickCount % 3 === 0) {
+      // Braking: her hooves throw up a spray of ice in front of her.
+      const way = m.speed < 0 ? -1 : 1;
+      addEffect("puff", midX + way * m.w * 0.45, feetY - 2 * unit, way * (0.6 + Math.random()) * unit, -(0.5 + Math.random() * 0.6) * unit, 2.6 * unit);
+    }
+  }
+  if (level.water && !m.hidden && tickCount % (m.action === "up" ? 10 : 34) === 0) {  // she holds her breath to hide
+    addEffect("bubble", midX + m.facing * m.w * 0.55, feetY - m.h * 1.1, 0, -0.7 * unit, (1.6 + Math.random() * 1.6) * unit);
+  }
+  if (level.sparkles) {
+    // Flapping sheds gold sparkles. In a tailwind they keep coming: more of them, bigger, and in every colour.
+    const windy = m.wind > 0.05;
+    const every = Math.max(1, Math.round(4 - 3 * m.wind));
+    if ((windy || m.action === "up") && tickCount % every === 0) {
+      addEffect("sparkle", midX - m.facing * m.w * 0.15 + (Math.random() - 0.5) * m.w * 0.6,
+        feetY - (0.5 + Math.random() * 0.5) * m.h, -m.facing * 0.3 * unit, 0.5 * unit,
+        (2.5 + Math.random() * 2.5) * unit * (1 + m.wind), windy ? TRAIL[Math.floor(tickCount / every) % TRAIL.length] : null);
+    }
+    if (m.wind > 0.3 && tickCount % 5 === 0) {
+      // Streaks of wind blow past her.
+      addEffect("gust", m.x - Math.random() * m.w, m.y + (Math.random() * 1.2 - 0.1) * m.h, m.speed + 3, 0, (8 + Math.random() * 8) * unit);
+    }
+  }
+}
+
+function drawMomo(view) {
+  const m = player;
+  const scale = m.h / MOMO.box;
+  const size = MOMO.frame * scale;
+  // Climbing into the rocket, she fades from sight as its hatch shuts on her.
+  const aboard = m.boarded === null ? 0 : (tickCount - m.boarded) / LAUNCH.shut;
+  if (aboard >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = 1 - aboard;
+  // In a lift beam she rolls over about her middle, to stand on the ceiling.
+  ctx.translate(Math.round(m.x + m.w / 2 - view.x), Math.round(m.y + m.h / 2 - view.y));
+  ctx.rotate(m.roll * Math.PI);
+  // Put the origin at her hooves, so turning around, squashing, and stretching all happen about that spot.
+  ctx.translate(0, m.h / 2);
+  ctx.scale((m.roll > 0.5 ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
+  const row = MOMO.rows[m.action] * MOMO.frame;
+  // Hiding, she fades until she is mostly see-through. Her stripes, the next picture along, stay at full strength.
+  if (m.hidden) ctx.globalAlpha = 1 - 0.6 * Math.min(1, m.actionTicks / 10);
+  ctx.drawImage(momoSheet, m.col * MOMO.frame, row, MOMO.frame, MOMO.frame, -size / 2, -MOMO.ground * scale, size, size);
+  if (m.hidden) {
+    ctx.globalAlpha = 1;
+    ctx.drawImage(momoSheet, MOMO.frame, row, MOMO.frame, MOMO.frame, -size / 2, -MOMO.ground * scale, size, size);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- birds and storms
+
+// Friendly flocks of birds. Fly along with one and it shares its tailwind:
+// the longer Momo keeps up, the faster they all go.
+const BIRDS = {
+  sheet: "art/sprites/birds.png",  // from tools/make_sprites.py: 4 wing beats across, 3 colours down
+  cell: 96,          // each picture on the sheet is 96 x 96
+  size: 48,          // how big a bird is drawn
+  speed: 3,          // a flock on its own is a little faster than Momo on her own
+  windSpeed: 2,      // how much faster it flies with Momo at full tailwind
+  boost: 1.55,       // how much of her own speed a full tailwind adds to Momo: just enough to outpace the flock
+  gain: 150,         // ticks of flying together to build a full tailwind
+  fade: 300,         // ticks for the tailwind to die away afterwards
+  places: [[0, 0], [-38, -26], [-38, 26], [-76, -52], [-76, 52], [-114, -78], [-114, 78]]  // a V, leader first
+};
+let flock = null;      // { x, y, lane, age }: where the leader is, and the height the flock keeps to
+let flockWait = 0;     // ticks until the next flock arrives
+
+// How low the storm clouds hang over a stretch of sky, or 0 where the sky is clear.
+function stormBottom(fromX, toX) {
+  let bottom = 0;
+  for (let x = fromX; x <= toX; x += 100) {
+    for (let y = level.highLine; y > bottom; y -= 16) {
+      if (cellAt(x, y) === PIT) bottom = y;
+    }
+  }
+  return bottom;
+}
+
+function tickBirds() {
+  const midX = player.x + player.w / 2;
+  const midY = player.y + player.h / 2;
+  if (!flock) {
+    flockWait -= 1;
+    if (flockWait <= 0) {
+      // A new flock comes in from behind, at about Momo's height.
+      const lane = clamp(midY, 170, collision.height - 275);
+      flock = { x: midX - VIEW_W * 0.35 - 60, y: lane, lane: lane, age: 0 };
+    }
+  }
+  let riding = false;
+  if (flock) {
+    flock.age += 1;
+    flock.x += BIRDS.speed + BIRDS.windSpeed * player.wind;
+    // The flock bobs gently along its lane, and dips well ahead of time to pass under storm clouds.
+    const storm = stormBottom(flock.x - 200, flock.x + 1400);
+    const top = storm ? storm + 188 : 110;
+    const bottom = Math.max(top, collision.height - 215);
+    const aim = clamp(flock.lane + Math.sin(flock.age / 80) * 60, top, bottom);
+    flock.y += clamp(aim - flock.y, -1.5, 1.5);
+    // Momo is flying with the flock anywhere from its tail to just in front of its leader.
+    const ahead = midX - flock.x;
+    riding = ahead > -300 && ahead < 140 && Math.abs(midY - flock.y) < 120;
+    if (ahead < -VIEW_W || ahead > VIEW_W * 0.6) {
+      // Out of sight. The next flock comes along in a little while.
+      flock = null;
+      flockWait = 300 + Math.random() * 240;
+    }
+  }
+  player.wind = clamp(player.wind + (riding ? 1 / BIRDS.gain : -1 / BIRDS.fade), 0, 1);
+}
+
+function drawBirds(view) {
+  const sheet = spriteFrames([BIRDS.sheet])[0];
+  if (!flock || !sheet.naturalWidth) return;
+  BIRDS.places.forEach(function (place, i) {
+    const x = flock.x + place[0] - view.x;
+    const y = flock.y + place[1] + Math.sin(flock.age / 12 + i * 2) * 4 - view.y;
+    const beat = Math.floor(flock.age / 5 + i * 1.5) % 4;
+    ctx.drawImage(sheet, beat * BIRDS.cell, (i % 3) * BIRDS.cell, BIRDS.cell, BIRDS.cell,
+      Math.round(x - BIRDS.size / 2), Math.round(y - BIRDS.size / 2), BIRDS.size, BIRDS.size);
+  });
+}
+
+// Lightning inside the storm clouds: short jagged bolts that flash and fade.
+const BOLT_LIFE = 10;  // in ticks
+let bolts = [];
+
+function crackle() {
+  bolts = bolts.filter(function (bolt) {
+    bolt.age += 1;
+    return bolt.age < BOLT_LIFE;
+  });
+  if (Math.random() > 0.18) return;
+  // Try a few spots near the screen. From the first one inside a storm cloud, a bolt zigzags down to the cloud's edge.
+  for (let tries = 0; tries < 6; tries += 1) {
+    let x = player.x + (Math.random() * 1.6 - 0.5) * VIEW_W;
+    let y = Math.random() * level.highLine * 0.5;
+    const points = [];
+    while (points.length < 9 && cellAt(x, y) === PIT) {
+      points.push([x, y]);
+      x += (Math.random() - 0.5) * 80;
+      y += 22 + Math.random() * 28;
+    }
+    if (points.length > 2) {
+      bolts.push({ points: points, age: 0 });
+      return;
+    }
+  }
+}
+
+function drawBolts(view) {
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  bolts.forEach(function (bolt) {
+    ctx.globalAlpha = 1 - bolt.age / BOLT_LIFE;
+    ctx.beginPath();
+    bolt.points.forEach(function (point) { ctx.lineTo(point[0] - view.x, point[1] - view.y); });
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = "#ffe45c";
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- screens
+
+function hideScreens() {
+  ["title", "modal", "banner", "soundtrack", "levels", "ending"].forEach(function (id) {
+    document.getElementById(id).classList.add("hidden");
+  });
+}
+
+function showTitle() {
+  running = false;
+  level = null;
+  hideScreens();
+  titleEl.classList.remove("hidden");
+  playMusic(TITLE_MUSIC);
+}
+
+function showBanner(title, text, label, action) {
+  running = false;
+  bannerTitle.textContent = title;
+  bannerText.textContent = text;
+  bannerAction.textContent = label;
+  bannerAction.onclick = action;
+  bannerEl.classList.remove("hidden");
+}
+
+function showModal(spec, onClick) {
+  running = false;
+  modalEl.className = "modal bar-" + spec.bar;
+  modalTitle.textContent = spec.title;
+  modalFace.src = asset(spec.face);
+  modalAction.textContent = spec.action;
+  modalEl.onclick = function () {
+    modalEl.classList.add("hidden");
+    onClick();
+  };
+}
+
+function finish(state) {
+  if (endState) return;
+  endState = state;
+  music.pause();
+  if (state === "win" || state === "blue") {
+    const next = state === "blue" && level.blueNext ? level.blueNext : level.next;
+    playEffect("sound/Win1.m4a");
+    showModal(level.win || MODALS.win, function () {
+      if (next === "ending") showEnding(0);
+      else startLevel(next);
+    });
+    return;
+  }
+  const spec = level[state];     // each way of losing has its own screen: caught, pit, highPit, spotted, zapped
+  const again = levelId;
+  if (!spec) {
+    startLevel(again, true);
+    return;
+  }
+  playEffect("sound/lose_fx.m4a");
+  showModal(spec, function () { startLevel(again, true); });
+}
+
+// ---------------------------------------------------------------- the game loop
+
+function controlMomo() {
+  if (anyScripted()) return;
+  const p = level.player;
+  if (level.slide) {
+    slideMomo();
+  } else {
+    if (keys.right) player.speed = p.speed * (1 + BIRDS.boost * player.wind);  // a tailwind only helps going right
+    if (keys.left) player.speed = -p.speed;
+    if (!keys.left && !keys.right) player.speed = 0;
+    if (player.speed !== 0) player.facing = player.speed < 0 ? -1 : 1;
+  }
+  if (p.swim) {
+    // Swimming and flying: hold up to keep rising.
+    if (keys.up) {
+      player.downwardForce = p.jump;
+      if (level.jumpSound && Math.random() < level.swimSoundChance && (stinger.paused || stinger.ended)) {
+        playEffect(level.jumpSound);
+      }
+    }
+  } else if (keys.up && !jumpHeld && onGround(player)) {
+    player.downwardForce = p.jump;
+    player.jumpHeight = 0;
+    player.squash = -1;  // stretch as she takes off
+    player.loud = 99;    // the thump of a jump
+    kickDust([-0.8, 0.8]);
+    if (level.jumpSound) playEffect(level.jumpSound);
+  }
+  jumpHeld = keys.up;
+}
+
+// ---------------------------------------------------------------- slipping and sliding
+
+function toward(value, target, step) {
+  return value < target ? Math.min(target, value + step) : Math.max(target, value - step);
+}
+
+// What a body's feet are on: SOLID, which has grip, or ICE. EMPTY when it is in the air.
+function standingOn(b) {
+  if (b.downwardForce < 0) return EMPTY;
+  const xs = [b.x + b.w / 2, b.x + 6, b.x + b.w - 6];
+  for (let i = 0; i < xs.length; i += 1) {
+    for (let gap = 0; gap <= level.standOffset; gap += 1) {
+      const cell = cellAt(xs[i], b.y + b.h + gap);
+      if (cell === SOLID || cell === ICE) return cell;
+    }
+  }
+  return EMPTY;
+}
+
+// How steeply the ground under a body falls away to the right: 0.5 is one down for every two along.
+// It is negative where the ground climbs to the right, and 0 at an edge.
+function slopeUnder(b) {
+  const feet = b.y + b.h;
+  const top = function (x) {
+    for (let y = feet - 20; y <= feet + 20; y += 1) {
+      if (solidAt(x, y)) return y;
+    }
+    return null;
+  };
+  const left = top(b.x + 6);
+  const right = top(b.x + b.w - 6);
+  return left === null || right === null ? 0 : (right - left) / (b.w - 12);
+}
+
+// How Momo moves in a level with `slide`. On snow she has grip, as she has everywhere else. On bare ice she
+// is slow to get going and slow to stop, a slope pulls her down it, and she keeps her speed when she lets go
+// of the keys. Holding down digs her hooves in, which is the quickest way to stop. In the air she keeps the
+// speed she left the ground with, and can steer a little.
+function slideMomo() {
+  const s = level.slide;
+  const m = player;
+  const want = keys.left ? -level.player.speed : keys.right ? level.player.speed : 0;
+  const under = standingOn(m);
+  if (under === EMPTY) {
+    if (want !== 0 && want * (want - m.speed) > 0) m.speed = toward(m.speed, want, s.air);
+  } else if (under === ICE) {
+    const slope = slopeUnder(m);
+    m.speed += s.pull * slope / (1 + slope * slope);
+    if (keys.down) m.speed = toward(m.speed, 0, s.brake);
+    else if (want === 0) m.speed = toward(m.speed, 0, s.coast);
+    else if (want * m.speed < 0) m.speed = toward(m.speed, want, s.brake);    // turning back: she skids to a stop first
+    else if (Math.abs(m.speed) > Math.abs(want)) m.speed = toward(m.speed, want, s.coast);   // faster than she can trot
+    else m.speed = toward(m.speed, want, s.grip);
+    m.speed = clamp(m.speed, -s.max, s.max);
+  } else {
+    m.speed = toward(m.speed, want, s.snow);
+  }
+  if (want !== 0) m.facing = want < 0 ? -1 : 1;
+  else if (Math.abs(m.speed) > 0.5) m.facing = m.speed < 0 ? -1 : 1;
+}
+
+// ---------------------------------------------------------------- falling rubies and mining lifts
+
+// Soft solids: not in the collision map. Floating rubies stay solid until stood on too long, then fall and
+// grow back. A mining lift's cabin floor moves between the mine floor and the upper walk.
+function softSolidAt(x, y) {
+  if (level.rubies && shared.ruby) {
+    for (let i = 0; i < level.rubies.length; i += 1) {
+      if (shared.ruby[i].fallenAt) continue;
+      const b = level.rubies[i].box;
+      if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) return true;
+    }
+  }
+  if (level.lifts) {
+    for (let i = 0; i < level.lifts.length; i += 1) {
+      const cab = liftFloor(level.lifts[i]);
+      if (x >= cab.x0 && x < cab.x1 && y >= cab.y && y < cab.y + 14) return true;
+    }
+  }
+  // Rideable sun carpets: only their top strip is solid.
+  if (enemies) {
+    for (let i = 0; i < enemies.length; i += 1) {
+      const e = enemies[i];
+      if (!e.kind.ride || e.gone) continue;
+      if (x >= e.x + 6 && x < e.x + e.w - 6 && y >= e.y - 2 && y < e.y + 16) return true;
+    }
+  }
+  return false;
+}
+
+function carryOnCarpets(b) {
+  shared.ridingCarpet = false;
+  if (!enemies || b.downwardForce < 0) return;
+  for (let i = 0; i < enemies.length; i += 1) {
+    const e = enemies[i];
+    if (!e.kind.ride || e.gone) continue;
+    const feet = b.y + b.h;
+    if (feet < e.y - 8 || feet > e.y + e.h * 0.45) continue;
+    if (b.x + b.w <= e.x + 6 || b.x >= e.x + e.w - 6) continue;
+    b.y = e.y - b.h + 4;
+    b.downwardForce = 0;
+    if (e.wasX !== undefined) b.x += e.x - e.wasX;
+    shared.ridingCarpet = true;
+    return;
+  }
+}
+
+// Sun crust heat: standing on the boiling surface fills a burn meter; air, beams and carpets cool it.
+function tickHeat() {
+  if (!level.heat) return;
+  const h = level.heat;
+  shared.heat = shared.heat || 0;
+  const feet = player.y + player.h;
+  const onCrust = onGround(player) && !shared.ridingCarpet && feet > (h.crust || 500);
+  if (onCrust) {
+    shared.heat = Math.min(h.max, shared.heat + (h.burn || 1));
+    if (shared.heat > h.max * 0.35 && tickCount % 4 === 0) spitFootFire();
+  } else {
+    let cool = h.coolAir || 1.2;
+    if (shared.ridingCarpet) cool = h.coolRide || 3.2;
+    else if (onGround(player) && feet <= (h.crust || 500)) cool = h.coolHigh || 2.6;
+    shared.heat = Math.max(0, shared.heat - cool);
+  }
+  if (shared.heat >= h.max) finish(h.lose || "caught");
+}
+
+function spitFootFire() {
+  if (!player) return;
+  const mid = player.x + player.w / 2;
+  const feet = player.y + player.h - 2;
+  addEffect("lavaBubble", mid - 10 + Math.random() * 20, feet,
+    (Math.random() - 0.5) * 1.2, -1.4 - Math.random() * 1.6, 3 + Math.random() * 3, "#ff7a20");
+  if (Math.random() < 0.55) {
+    addEffect("sparkle", mid + (Math.random() - 0.5) * 28, feet - 4,
+      (Math.random() - 0.5) * 0.8, -1.2 - Math.random(), 4 + Math.random() * 3, "#ffe45c");
+  }
+}
+
+// Hot-foot opening: Momo lands on the crust, hops with flaming hooves, then control is handed over.
+function beginSunIntro() {
+  shared.sunIntro = { phase: "sizzle", t: 0, age: 0, hops: 0, way: 1, bangUntil: 0 };
+  shared.heat = 55;
+  player.scripted = true;
+  player.facing = 1;
+  player.speed = 0;
+  player.downwardForce = 0;
+  clearPlayerBuried();
+  // Seat her on the crust so the hot-foot demo starts immediately.
+  const surf = surfaceAt(player.x + player.w * 0.5);
+  if (surf >= 0) player.y = surf - player.h;
+}
+
+function endSunIntro() {
+  const intro = shared.sunIntro;
+  intro.phase = "run";
+  intro.bangUntil = tickCount + 90;
+  player.scripted = false;
+  player.speed = 0;
+  player.downwardForce = 0;
+  shared.heat = Math.min(shared.heat || 0, 90);
+}
+
+function tickSunIntro() {
+  const intro = shared.sunIntro;
+  intro.t += 1;
+  intro.age += 1;
+  if (intro.age > 420) {
+    endSunIntro();
+    return;
+  }
+  // Keep her on the crust and show the burn without toasting her during the demo.
+  if (onGround(player) && !shared.ridingCarpet) {
+    shared.heat = Math.min((level.heat.max || 200) - 20, (shared.heat || 0) + 1.4);
+    if (intro.t % 3 === 0) spitFootFire();
+  }
+  if (intro.phase === "sizzle") {
+    player.speed = 0;
+    if (intro.t > 50 && onGround(player)) {
+      intro.phase = "hop";
+      intro.t = 0;
+      intro.hops = 0;
+      player.downwardForce = level.player.jump;
+      player.jumpHeight = 0;
+      player.squash = -1;
+      spitFootFire();
+      if (level.jumpSound) playEffect(level.jumpSound);
+    }
+  } else if (intro.phase === "hop") {
+    const airborne = !onGround(player);
+    if (airborne) {
+      player.speed = intro.way * 3.2;
+      player.facing = intro.way;
+    } else {
+      player.speed = 0;
+      if (intro.t > 12) {
+        intro.hops += 1;
+        if (intro.hops >= 4) {
+          intro.phase = "point";
+          intro.t = 0;
+        } else {
+          intro.way *= -1;
+          intro.t = 0;
+          player.downwardForce = level.player.jump;
+          player.jumpHeight = 0;
+          player.squash = -1;
+          spitFootFire();
+          if (level.jumpSound) playEffect(level.jumpSound);
+        }
+      }
+    }
+  } else if (intro.phase === "point") {
+    player.speed = 0;
+    player.facing = 1;
+    if (intro.t > 55) endSunIntro();
+  }
+}
+
+function drawSunHint() {
+  const intro = shared.sunIntro;
+  if (!intro || intro.phase === "run") {
+    if (intro && intro.bangUntil > tickCount && tickCount < intro.bangUntil) {
+      // brief tip after handover
+      ctx.font = "16px Georgia";
+      ctx.fillStyle = "rgba(20, 8, 0, 0.55)";
+      const tip = "Hot crust — hop the carpets!";
+      const tw = ctx.measureText(tip).width;
+      ctx.fillRect(VIEW_W / 2 - tw / 2 - 14, 58, tw + 28, 32);
+      ctx.fillStyle = "#fff6e4";
+      ctx.fillText(tip, VIEW_W / 2 - tw / 2, 80);
+    }
+    return;
+  }
+  let tip = "Ouch! Hot feet!";
+  if (intro.phase === "point") tip = "Ride the sun carpets to cool off";
+  ctx.font = "18px Georgia";
+  ctx.fillStyle = "rgba(20, 8, 0, 0.6)";
+  const tw = ctx.measureText(tip).width;
+  ctx.fillRect(VIEW_W / 2 - tw / 2 - 16, 58, tw + 32, 34);
+  ctx.fillStyle = "#ffe45c";
+  ctx.fillText(tip, VIEW_W / 2 - tw / 2, 82);
+}
+
+function drawHeat() {
+  if (!level.heat || shared.heat == null) return;
+  const h = level.heat;
+  const t = shared.heat / h.max;
+  const x = VIEW_W - 200;
+  const y = 14;
+  ctx.fillStyle = "rgba(20, 8, 0, 0.55)";
+  ctx.fillRect(x, y, 184, 40);
+  ctx.font = "13px Georgia";
+  ctx.fillStyle = t > 0.72 ? "#ffd0a0" : "#fff6e4";
+  ctx.fillText(t > 0.72 ? "Too hot — jump!" : "Surface heat", x + 10, y + 16);
+  ctx.fillStyle = "#3a1808";
+  ctx.fillRect(x + 10, y + 22, 164, 10);
+  ctx.fillStyle = "rgb(255," + Math.floor(210 - 160 * t) + "," + Math.floor(40 * (1 - t)) + ")";  ctx.fillRect(x + 10, y + 22, 164 * t, 10);
+  ctx.strokeStyle = "rgba(255,240,200,0.7)";
+  ctx.strokeRect(x + 10, y + 22, 164, 10);
+}
+
+function liftFloor(L) {
+  const move = Math.max(1, L.period - 2 * L.hold);
+  const half = move / 2;
+  const at = tickCount % L.period;
+  let y;
+  if (at < L.hold) {
+    y = L.low;
+  } else if (at < L.hold + half) {
+    y = L.low + (L.high - L.low) * ((at - L.hold) / half);
+  } else if (at < 2 * L.hold + half) {
+    y = L.high;
+  } else {
+    y = L.high + (L.low - L.high) * ((at - 2 * L.hold - half) / half);
+  }
+  return { x0: L.x, x1: L.x + L.w, y: y };
+}
+
+function prepareRubies() {
+  if (!level.rubies) return;
+  shared.ruby = level.rubies.map(function () { return { stood: 0, fallenAt: 0 }; });
+}
+
+function tickRubies() {
+  if (!level.rubies) return;
+  if (!shared.ruby) prepareRubies();
+  const gone = level.rubyGone || 200;
+  for (let i = 0; i < level.rubies.length; i += 1) {
+    const st = shared.ruby[i];
+    const gem = level.rubies[i];
+    const b = gem.box;
+    if (st.fallenAt) {
+      if (tickCount - st.fallenAt >= gone) {
+        st.fallenAt = 0;
+        st.stood = 0;
+      }
+      continue;
+    }
+    const feet = player.y + player.h;
+    const standing = player.downwardForce === 0 &&
+      player.x + player.w > b[0] + 2 && player.x < b[2] - 2 &&
+      feet >= b[1] - 1 && feet <= b[1] + level.standOffset + 2;
+    if (standing) {
+      st.stood += 1;
+      if (st.stood >= (gem.hold || 38)) {
+        st.fallenAt = tickCount;
+        for (let k = 0; k < 5; k += 1) {
+          addEffect("sparkle", (b[0] + b[2]) / 2 + (k - 2) * 8, b[1] + 8, (k - 2) * 0.6, -1.2 - Math.random(),
+            5 + Math.random() * 4, "#ff8496");
+        }
+      }
+    } else {
+      st.stood = 0;
+    }
+  }
+}
+
+function carryOnLifts(b) {
+  if (!level.lifts || b.downwardForce < 0) return;
+  for (let i = 0; i < level.lifts.length; i += 1) {
+    const cab = liftFloor(level.lifts[i]);
+    const feet = b.y + b.h;
+    if (b.x + b.w <= cab.x0 + 4 || b.x >= cab.x1 - 4) continue;
+    if (Math.abs(feet - cab.y) > level.standOffset + 4) continue;
+    b.y = cab.y - b.h;
+    b.downwardForce = 0;
+    b.jumpHeight = 0;
+  }
+}
+
+function drawGemPlatform(x, y, w, h, shake) {
+  // Faceted cut gem (flat table, chamfered crown) — not a smooth bubble.
+  const cx = x + w / 2 + (shake || 0), cy = y + h / 2;
+  const rx = w / 2 - 1, ry = h / 2 - 1;
+  const ch = Math.min(rx, ry) * 0.32;
+  const inset = Math.min(rx, ry) * 0.38;
+  const outer = [
+    [cx - rx + ch, cy - ry], [cx + rx - ch, cy - ry], [cx + rx, cy - ry + ch], [cx + rx, cy + ry - ch],
+    [cx + rx - ch, cy + ry], [cx - rx + ch, cy + ry], [cx - rx, cy + ry - ch], [cx - rx, cy - ry + ch]
+  ];
+  const inner = [
+    [cx - rx + inset + ch * 0.4, cy - ry + inset], [cx + rx - inset - ch * 0.4, cy - ry + inset],
+    [cx + rx - inset, cy - ry + inset + ch * 0.4], [cx + rx - inset, cy + ry - inset - ch * 0.4],
+    [cx + rx - inset - ch * 0.4, cy + ry - inset], [cx - rx + inset + ch * 0.4, cy + ry - inset],
+    [cx - rx + inset, cy + ry - inset - ch * 0.4], [cx - rx + inset, cy - ry + inset + ch * 0.4]
+  ];
+  const faces = ["#ff8496", "#ff4f66", "#f4283f", "#c5122f", "#9e0b2b", "#860826", "#b80f2e", "#ee3a52"];
+  const order = [0, 7, 6, 5, 4, 3, 2, 1];
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "#5a0620";
+  ctx.beginPath();
+  ctx.moveTo(outer[0][0], outer[0][1]);
+  for (let i = 1; i < 8; i += 1) ctx.lineTo(outer[i][0], outer[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = "#5a0620";
+  ctx.fill();
+  for (let i = 0; i < 8; i += 1) {
+    const j = (i + 1) % 8;
+    ctx.beginPath();
+    ctx.moveTo(outer[i][0], outer[i][1]);
+    ctx.lineTo(outer[j][0], outer[j][1]);
+    ctx.lineTo(inner[j][0], inner[j][1]);
+    ctx.lineTo(inner[i][0], inner[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = faces[order.indexOf(i)];
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(inner[0][0], inner[0][1]);
+  for (let i = 1; i < 8; i += 1) ctx.lineTo(inner[i][0], inner[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = "#f5243f";
+  ctx.fill();
+  ctx.stroke();
+  // Table highlight (top-left facet light).
+  ctx.fillStyle = "#ff6c7e";
+  ctx.beginPath();
+  ctx.moveTo(inner[0][0], inner[0][1] + (inner[5][1] - inner[0][1]) * 0.42);
+  ctx.lineTo(inner[0][0] + (inner[1][0] - inner[0][0]) * 0.42, inner[0][1]);
+  ctx.lineTo(inner[0][0] + (inner[1][0] - inner[0][0]) * 0.62, inner[0][1]);
+  ctx.lineTo(inner[0][0] - ch * 0.2, inner[0][1] + (inner[5][1] - inner[0][1]) * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(inner[0][0] + 3, inner[0][1] + 3, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawRubies(view) {
+  if (!level.rubies || !shared.ruby) return;
+  level.rubies.forEach(function (gem, i) {
+    const st = shared.ruby[i];
+    const b = gem.box;
+    if (b[2] < view.x - 20 || b[0] > view.x + view.w + 20) return;
+    let y = b[1];
+    let shake = 0;
+    if (st.fallenAt) {
+      const age = tickCount - st.fallenAt;
+      if (age > 50) return;
+      y = b[1] + 0.45 * age * age;
+    } else if (st.stood > (gem.hold || 38) * 0.5) {
+      shake = Math.sin(tickCount * 1.8) * (1 + 2 * st.stood / (gem.hold || 38));
+    }
+    drawGemPlatform(b[0] - view.x, y - view.y, b[2] - b[0], b[3] - b[1], shake);
+  });
+}
+
+function drawLifts(view) {
+  if (!level.lifts) return;
+  level.lifts.forEach(function (L, n) {
+    const cab = liftFloor(L);
+    if (cab.x1 < view.x - 20 || cab.x0 > view.x + view.w + 20) return;
+    const x = cab.x0 - view.x, y = cab.y - view.y, w = L.w;
+    ctx.strokeStyle = "#6a6490";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, Math.min(L.high, L.low) - view.y - 40);
+    ctx.lineTo(x + w / 2, y);
+    ctx.stroke();
+    ctx.fillStyle = "#2a2466";
+    ctx.fillRect(x - 4, y, w + 8, 14);
+    ctx.fillStyle = "#c8c2ee";
+    ctx.fillRect(x, y + 2, w, 8);
+    for (let k = 0; k * 18 < w; k += 1) {
+      ctx.fillStyle = k % 2 ? "#ffc83a" : "#2a2466";
+      ctx.fillRect(x + k * 18, y + 3, 12, 6);
+    }
+    if ((tickCount + n * 40) % 90 < 70) drawRuby(x + w * 0.35, y - 8, 8);
+    if ((tickCount + n * 40) % 90 < 50) drawRuby(x + w * 0.7, y - 10, 7);
+  });
+}
+
+// ---------------------------------------------------------------- icicles
+
+// The icicles that fall. Each one grows, shivers, drops, smashes on the floor, and after a moment starts
+// again, over and over in its own time. What one is doing depends only on the clock, so nothing is
+// remembered from tick to tick. In levels.js each is [x, how many ticks a whole turn takes, how far into
+// its turn it is when the level starts].
+const ICICLE = {
+  shiver: 28,    // ticks it shivers before it lets go
+  pull: 0.9,     // how fast it picks up speed as it falls
+  gone: 16       // ticks after it smashes before the next one starts to grow
+};
+
+function icicleNow(spec) {
+  const set = level.icicles;
+  const drop = set.floor - set.top - set.length;                 // how far its tip hangs above the floor
+  const fall = Math.ceil(Math.sqrt(2 * drop / ICICLE.pull));    // ticks it takes to fall that far
+  const grow = spec[1] - ICICLE.shiver - fall - ICICLE.gone;
+  const at = (tickCount + spec[2]) % spec[1];
+  const it = { x: spec[0], y: set.top, length: set.length, falling: false, smashed: false, landed: false };
+  if (at < grow) {
+    it.length *= 0.2 + 0.8 * at / grow;
+  } else if (at < grow + ICICLE.shiver) {
+    it.x += Math.sin(at * 1.7) * (1 + 2 * (at - grow) / ICICLE.shiver);
+  } else if (at < grow + ICICLE.shiver + fall) {
+    const t = at - grow - ICICLE.shiver;
+    it.falling = true;
+    it.y += Math.min(drop, 0.5 * ICICLE.pull * t * t);
+  } else {
+    it.smashed = true;
+    it.landed = at === grow + ICICLE.shiver + fall;
+  }
+  return it;
+}
+
+function tickIcicles() {
+  const set = level.icicles;
+  set.rows.forEach(function (spec) {
+    if (Math.abs(spec[0] - player.x) > VIEW_W) return;
+    const it = icicleNow(spec);
+    if (it.landed) {
+      for (let i = 0; i < 4; i += 1) {
+        addEffect("sparkle", it.x + (i - 1.5) * 7, set.floor - 6, (i - 1.5) * 0.9, -1.2 - Math.random(), 5 + Math.random() * 3, "#dff0ff");
+      }
+    }
+    if (!it.falling) return;
+    const hits = function (b) {
+      return b.x + b.w - 6 > it.x - set.wide / 2 && b.x + 6 < it.x + set.wide / 2 &&
+        b.y + 6 < it.y + it.length && b.y + b.h > it.y;
+    };
+    // One that lands on a catcher is the end of him.
+    enemies.forEach(function (e) {
+      if (!e.kind.bonk || e.gone || !hits(e)) return;
+      e.gone = true;
+      for (let i = 0; i < 5; i += 1) addEffect("puff", e.x + e.w / 2 + (i - 2) * 8, e.y + e.h * 0.6, (i - 2) * 0.5, -0.4, 7);
+    });
+    if (hits(player)) finish("pit");
+  });
+}
+
+function drawIcicles(view) {
+  const set = level.icicles;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#5f86d8";
+  set.rows.forEach(function (spec) {
+    if (spec[0] < view.x - 40 || spec[0] > view.x + view.w + 40) return;
+    const it = icicleNow(spec);
+    if (it.smashed) return;
+    const x = it.x - view.x;
+    const y = it.y - view.y;
+    const half = set.wide / 2 * (0.45 + 0.55 * it.length / set.length);
+    ctx.beginPath();
+    ctx.moveTo(x - half, y);
+    ctx.lineTo(x + half, y);
+    ctx.lineTo(x, y + it.length);
+    ctx.closePath();
+    ctx.fillStyle = "#b4d0f8";
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();     // its lit side
+    ctx.moveTo(x - half + 2.5, y + 1.5);
+    ctx.lineTo(x - half * 0.15, y + 1.5);
+    ctx.lineTo(x - 1, y + it.length * 0.84);
+    ctx.closePath();
+    ctx.fillStyle = "#f2f9ff";
+    ctx.fill();
+  });
+}
+
+// ---------------------------------------------------------------- the rocket
+
+// The way out of Ice World is a rocket to the Moon. When Momo reaches its hatch she climbs in, the hatch
+// shuts, she looks out of the window, the engine lights, and it lifts off. From the moment she is in, the
+// player has no say in it. Its pictures come from tools/build_ice_world.py: hatch open, and hatch shut.
+const LAUNCH = {
+  shut: 14,      // ticks after she climbs in: the hatch is shut
+  face: 26,      // ... she is at the window
+  light: 40,     // ... the engine lights
+  lift: 84,      // ... it leaves the ground
+  pull: 0.3      // how fast it picks up speed
+};
+let rocketSheet = null;
+
+// Is she in the rocket? This is also what puts her in it.
+function onRocket() {
+  const r = level.rocket;
+  if (!r) return false;
+  if (player.boarded === null) {
+    const d = r.door;
+    if (player.x + player.w < d.x0 || player.x > d.x1 || player.y + player.h < d.y0 || player.y > d.y1) return false;
+    player.boarded = tickCount;
+    player.speed = 0;
+    player.facing = 1;
+    kickDust([-1, 1]);
+  }
+  // Up the ladder and in at the hatch.
+  player.x += (r.hatch.x - player.w / 2 - player.x) * 0.25;
+  player.y += (r.hatch.y - player.h - player.y) * 0.25;
+  return true;
+}
+
+// How far the rocket has climbed.
+function rocketRise() {
+  if (player.boarded === null) return 0;
+  const t = tickCount - player.boarded - LAUNCH.lift;
+  return t > 0 ? 0.5 * LAUNCH.pull * t * t : 0;
+}
+
+function drawRocket(view) {
+  const r = level.rocket;
+  if (r.x + r.w < view.x - 300 || r.x > view.x + view.w + 300) return;
+  const age = player.boarded === null ? -1 : tickCount - player.boarded;
+  const rise = rocketRise();
+  const lit = age >= LAUNCH.light;
+  const x = r.x - view.x + (lit && rise < 60 ? Math.sin(tickCount * 2.1) * 1.5 : 0);   // it shudders before it goes
+  const y = r.y - rise - view.y;
+  const ground = r.y + r.h - view.y;
+  const mid = x + r.w / 2;
+  if (lit) {
+    // Smoke rolls out along the pad to both sides, and the flame grows as the rocket climbs clear of it.
+    for (let k = 0; k < 14; k += 1) {
+      const old = age - LAUNCH.light - k * 6;
+      if (old < 0 || old > 90) continue;
+      const out = (k % 2 ? 1 : -1) * (16 + old * 1.7 + k * 3);
+      puff(mid + out, ground - 14 - old * 0.3, 20 + old * 0.55, "238, 242, 252", 0.85 * (1 - old / 90));
+    }
+    ctx.globalAlpha = 1;
+    const power = clamp((age - LAUNCH.light) / 30, 0.35, 1);
+    const top = y + r.h - r.nozzle;
+    [["#ff7a1f", 1], ["#ffd84a", 0.64], ["#ffffff", 0.32]].forEach(function (layer, i) {
+      const length = Math.min((120 + 16 * Math.sin(tickCount * 0.9 + i)) * power * layer[1], ground - top + rise * 0.4 + 8);
+      const half = r.w * 0.16 * layer[1];
+      const tip = mid + Math.sin(tickCount * 0.7 + i) * 4;
+      ctx.fillStyle = layer[0];
+      ctx.beginPath();
+      ctx.moveTo(mid - half, top);
+      ctx.bezierCurveTo(mid - half * 1.25, top + length * 0.5, tip - half * 0.3, top + length * 0.8, tip, top + length);
+      ctx.bezierCurveTo(tip + half * 0.3, top + length * 0.8, mid + half * 1.25, top + length * 0.5, mid + half, top);
+      ctx.fill();
+    });
+  }
+  const half = rocketSheet.width / 2;
+  ctx.drawImage(rocketSheet, age >= LAUNCH.shut ? half : 0, 0, half, rocketSheet.height, x, y, r.w, r.h);
+  if (age >= LAUNCH.face) {
+    // Momo at the window. Her head is cut out of the picture of her standing.
+    const w = r.window;
+    const scale = w.r / 58;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x + w.x, y + w.y, w.r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(momoSheet, 0, 0, MOMO.frame, MOMO.frame, x + w.x - 143 * scale, y + w.y - 88 * scale,
+      MOMO.frame * scale, MOMO.frame * scale);
+    ctx.restore();
+  }
+}
+
+// ---------------------------------------------------------------- lift beams
+
+// Moon Base has lift beams: boxes of the level where things fall up. In levels.js each is
+// { box: [left, top, right, bottom], pull }, and a pull below 0 is upward. One with `every: [on, off, start]`
+// comes and goes: it is on for `on` ticks out of every on + off, and pulls by `other` the rest of the time.
+// One with a `name` can be shut off by the lever. Only Momo feels them: Mr. Catcher's boots are too heavy.
+//
+// Nothing about how she moves is written a second time for the ceiling. While a beam has her, her moves are
+// worked out with the level turned upside down (see cellAt), and she is turned back before anything else
+// looks at where she is.
+const BEAM = {
+  warn: 50,      // ticks of flicker before a beam that comes and goes changes
+  gap: 46        // how far apart its arrows are
+};
+let upsideDown = false;
+
+function fieldPull(f) {
+  if (f.name && shared.off[f.name]) return 0;
+  if (!f.every) return f.pull;
+  const at = (tickCount + f.every[2]) % (f.every[0] + f.every[1]);
+  return at < f.every[0] ? f.pull : f.other || 0;
+}
+
+// How many ticks until a beam that comes and goes next changes.
+function fieldChangesIn(f) {
+  const at = (tickCount + f.every[2]) % (f.every[0] + f.every[1]);
+  return at < f.every[0] ? f.every[0] - at : f.every[0] + f.every[1] - at;
+}
+
+// The pull on a body from the beam its middle is in. 0 is no beam at all.
+function fieldAt(b) {
+  const x = b.x + b.w / 2;
+  const y = b.y + b.h / 2;
+  for (let i = 0; i < level.fields.length; i += 1) {
+    const box = level.fields[i].box;
+    if (x >= box[0] && x < box[2] && y >= box[1] && y < box[3]) {
+      const pull = fieldPull(level.fields[i]);
+      if (pull) return pull;
+    }
+  }
+  return 0;
+}
+
+function turnOver(b) {
+  b.y = collision.height - b.y - b.h;
+  upsideDown = !upsideDown;
+}
+
+// Which way is down for Momo this tick, and how hard.
+function feelFields() {
+  const m = player;
+  const pull = fieldAt(m);
+  if ((pull < 0) !== m.lifted) {
+    m.lifted = pull < 0;
+    if (m.downwardForce < 0) {   // down became up in the middle of a jump: the jump is over
+      m.downwardForce = 0;
+      m.jumpHeight = 0;
+    }
+  }
+  m.pull = Math.abs(pull);
+}
+
+// A ruby, as the game draws the ones that ride the conveyor and the ore lift.
+function drawRuby(x, y, size) {
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "#5a0620";
+  ctx.fillStyle = "#f4283f";
+  ctx.beginPath();
+  ctx.moveTo(x - size, y - size * 0.25);
+  ctx.lineTo(x - size * 0.5, y - size);
+  ctx.lineTo(x + size * 0.5, y - size);
+  ctx.lineTo(x + size, y - size * 0.25);
+  ctx.lineTo(x, y + size);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#ff8496";
+  ctx.beginPath();
+  ctx.moveTo(x - size * 0.72, y - size * 0.3);
+  ctx.lineTo(x - size * 0.4, y - size * 0.82);
+  ctx.lineTo(x + size * 0.1, y - size * 0.82);
+  ctx.lineTo(x - size * 0.1, y - size * 0.3);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawFields(view) {
+  level.fields.forEach(function (f, n) {
+    const box = f.box;
+    if (box[2] < view.x || box[0] > view.x + view.w) return;
+    const pull = fieldPull(f);
+    const x0 = box[0] - view.x, y0 = box[1] - view.y, w = box[2] - box[0], h = box[3] - box[1];
+    if (f.carries) drawCarried(f, n, pull, view);
+    if (!pull) return;
+    const up = pull < 0;
+    // About to change, it flickers.
+    const soon = f.every ? fieldChangesIn(f) : BEAM.warn;
+    const strength = soon < BEAM.warn && Math.floor(soon / 5) % 2 === 0 ? 0.35 : 1;
+    ctx.fillStyle = up ? "rgba(150, 120, 255, " + 0.15 * strength + ")" : "rgba(255, 176, 96, " + 0.13 * strength + ")";
+    ctx.fillRect(x0, y0, w, h);
+    // Arrows drift the way it pulls.
+    ctx.strokeStyle = up ? "#d9ccff" : "#ffd9a8";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const drift = (tickCount * Math.abs(pull) * 0.35) % BEAM.gap;
+    const across = Math.max(1, Math.round(w / BEAM.gap));
+    const point = up ? -5 : 5;
+    for (let i = 0; i < across; i += 1) {
+      const x = x0 + (i + 0.5) * w / across;
+      for (let k = -1; k * BEAM.gap < h; k += 1) {
+        const y = up ? y0 + h - k * BEAM.gap - drift - (i % 2) * BEAM.gap / 2 : y0 + k * BEAM.gap + drift + (i % 2) * BEAM.gap / 2;
+        if (y < y0 + 6 || y > y0 + h - 6) continue;
+        const edge = Math.min(y - y0, y0 + h - y);
+        ctx.globalAlpha = 0.55 * strength * clamp(edge / 30, 0, 1);
+        ctx.beginPath();
+        ctx.moveTo(x - 6, y - point);
+        ctx.lineTo(x, y + point);
+        ctx.lineTo(x + 6, y - point);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineCap = "butt";
+  });
+}
+
+// What a beam has hold of. "rubies" stream up the ore lift for as long as it runs. "ore" is loose rock in the
+// core, which goes up and comes down with everything else there.
+function drawCarried(f, n, pull, view) {
+  const box = f.box;
+  const w = box[2] - box[0], h = box[3] - box[1];
+  if (f.carries === "rubies") {
+    if (!pull) return;
+    for (let k = 0; k < 6; k += 1) {
+      const rise = (tickCount * 1.6 + k * h / 6) % h;
+      const x = box[0] + w * (0.25 + 0.5 * chance(n * 31 + k)) - view.x;
+      drawRuby(x + Math.sin(tickCount / 23 + k) * 3, box[3] - rise - view.y, 8 + 3 * chance(k + 5));
+    }
+    return;
+  }
+  const lap = f.every[0] + f.every[1];
+  const at = (tickCount + f.every[2]) % lap;
+  for (let k = 0; k < 12; k += 1) {
+    const x = box[0] + 30 + (w - 60) * chance(n * 17 + k) - view.x;
+    const quick = 2.2 + 1.4 * chance(k + 40);
+    const top = box[1] + 14, low = box[3] - 12;
+    const y = at < f.every[0] ? Math.max(top, low - at * quick) : Math.min(low, top + (at - f.every[0]) * quick);
+    const size = 6 + 5 * chance(k + 70);
+    if (k % 3 === 0) {
+      drawRuby(x, y - view.y, size);
+    } else {
+      disc(x, y - view.y, size, "#33334a", 1);
+      disc(x - 1, y - view.y - 1, size - 1.8, "#b9b4e6", 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The dial on the core: which way it is pulling, and how long until it turns over.
+function drawCore(view) {
+  const c = level.core;
+  const f = level.fields[c.field];
+  const x = c.x - view.x, y = c.y - view.y;
+  if (x < -200 || x > view.w + 200) return;
+  const up = fieldPull(f) < 0;
+  const left = fieldChangesIn(f) / (up ? f.every[0] : f.every[1]);
+  halo(x, y, c.r * 2.2, up ? "150, 120, 255" : "255, 176, 96", 0.45 + 0.2 * Math.sin(tickCount / 9));
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = "rgba(20, 16, 60, 0.75)";
+  ctx.beginPath();
+  ctx.arc(x, y, c.r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = up ? "#c9b4ff" : "#ffc27a";
+  ctx.beginPath();
+  ctx.arc(x, y, c.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+  ctx.stroke();
+  // An arrow in the middle of it.
+  const point = up ? -1 : 1;
+  ctx.fillStyle = up ? "#e6dcff" : "#ffe2b8";
+  ctx.beginPath();
+  ctx.moveTo(x, y + point * c.r * 0.55);
+  ctx.lineTo(x - c.r * 0.42, y - point * c.r * 0.05);
+  ctx.lineTo(x - c.r * 0.16, y - point * c.r * 0.05);
+  ctx.lineTo(x - c.r * 0.16, y - point * c.r * 0.5);
+  ctx.lineTo(x + c.r * 0.16, y - point * c.r * 0.5);
+  ctx.lineTo(x + c.r * 0.16, y - point * c.r * 0.05);
+  ctx.lineTo(x + c.r * 0.42, y - point * c.r * 0.05);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// The lever on the ceiling of the vault. Touching it shuts off the beam it names, for good.
+function tickLever() {
+  const l = level.lever;
+  const box = l.box;
+  if (shared.off[l.off]) return;
+  if (player.x + player.w < box[0] || player.x > box[2] || player.y + player.h < box[1] || player.y > box[3]) return;
+  shared.off[l.off] = tickCount;
+  for (let i = 0; i < 8; i += 1) {
+    addEffect("sparkle", (box[0] + box[2]) / 2, box[3], (i - 3.5) * 0.7, 0.5 + Math.random(), 5 + Math.random() * 4, "#ffe45c");
+  }
+}
+
+function drawLever(view) {
+  const l = level.lever;
+  const box = l.box;
+  const x = (box[0] + box[2]) / 2 - view.x, y = box[1] - view.y, reach = box[3] - box[1] - 12;
+  if (x < -60 || x > view.w + 60) return;
+  const off = !!shared.off[l.off];
+  // It swings over when it is pulled.
+  const swing = off ? clamp((tickCount - shared.off[l.off]) / 8, 0, 1) : 0;
+  const angle = (0.5 - swing) * 1.1;
+  const knobX = x + Math.sin(angle) * reach, knobY = y + Math.cos(angle) * reach;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#2a2466";
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(x, y + 4);
+  ctx.lineTo(knobX, knobY);
+  ctx.stroke();
+  ctx.strokeStyle = "#dedbf7";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.lineCap = "butt";
+  disc(knobX, knobY, 10, "#2a2466", 1);
+  disc(knobX, knobY, 7.5, off ? "#ff5a6e" : "#5fe6a0", 1);
+  disc(knobX - 2, knobY - 2.5, 2.2, "#ffffff", 0.9);
+  ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- lights that look for her
+
+// Can a straight line be drawn from one spot to the other without crossing anything solid?
+function clearLine(x0, y0, x1, y1) {
+  const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14);
+  for (let i = 1; i < steps; i += 1) {
+    if (solidAt(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)) return false;
+  }
+  return true;
+}
+
+// Is the middle of a body in a beam of light? The beam starts at (x, y) and spreads to `wide` on either
+// side of (tx, ty). It does not shine through walls.
+function inBeam(x, y, tx, ty, wide, b) {
+  const px = b.x + b.w / 2 - x, py = b.y + b.h / 2 - y;
+  const ax = tx - x, ay = ty - y;
+  const length = Math.hypot(ax, ay);
+  const along = (px * ax + py * ay) / (length * length);     // 0 at the lamp, 1 at the far end of the beam
+  if (along <= 0 || along > 1.05) return false;
+  if (Math.abs(px * ay - py * ax) / length > wide * along + b.w * 0.3) return false;
+  return clearLine(x, y, x + px, y + py);
+}
+
+// The searchlights outside the base. Each swings its beam back and forth along the ground. Whatever moves in
+// the light is seen: Momo is safe in it only while she hides. Seen for `lightGrace` ticks, she is caught.
+function lightAim(light) {
+  const swing = 0.5 - 0.5 * Math.cos((tickCount + light.offset) / light.period * Math.PI * 2);
+  const a = light.sweep[0], b = light.sweep[1];
+  return [a[0] + (b[0] - a[0]) * swing, a[1] + (b[1] - a[1]) * swing];
+}
+
+function tickLights() {
+  let lit = false;
+  level.lights.forEach(function (light) {
+    if (Math.abs(light.x - player.x) > VIEW_W * 1.5) return;
+    const aim = lightAim(light);
+    if (!player.hidden && inBeam(light.x, light.y, aim[0], aim[1], light.wide, player)) lit = true;
+  });
+  shared.seen = lit ? shared.seen + 1 : Math.max(0, shared.seen - 2);
+  if (shared.seen >= level.lightGrace) finish("spotted");
+}
+
+// A mark over somebody's head: "!" or "?".
+function shout(text, x, y, size, alpha) {
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.font = "bold " + Math.round(size) + "px Georgia";
+  ctx.textAlign = "center";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = size / 5;
+  ctx.strokeStyle = "#33334a";
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeText(text, x, y);
+  ctx.fillText(text, x, y);
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "start";
+}
+
+function drawLights(view) {
+  const alarm = clamp(shared.seen / level.lightGrace, 0, 1);   // the beams redden as she is seen
+  const color = "255, " + Math.round(240 - 150 * alarm) + ", " + Math.round(180 - 110 * alarm);
+  level.lights.forEach(function (light) {
+    if (light.x < view.x - 900 || light.x > view.x + view.w + 900) return;
+    const aim = lightAim(light);
+    const x = light.x - view.x, y = light.y - view.y, tx = aim[0] - view.x, ty = aim[1] - view.y;
+    const length = Math.hypot(tx - x, ty - y);
+    const nx = -(ty - y) / length * light.wide, ny = (tx - x) / length * light.wide;
+    const grad = ctx.createLinearGradient(x, y, tx, ty);
+    grad.addColorStop(0, "rgba(" + color + ", 0.6)");
+    grad.addColorStop(1, "rgba(" + color + ", 0.2)");
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x + nx * 0.07, y + ny * 0.07);
+    ctx.lineTo(tx + nx, ty + ny);
+    ctx.lineTo(tx - nx, ty - ny);
+    ctx.lineTo(x - nx * 0.07, y - ny * 0.07);
+    ctx.closePath();
+    ctx.fill();
+    // The pool of light where it meets the ground.
+    ctx.fillStyle = "rgba(" + color + ", 0.4)";
+    ctx.beginPath();
+    ctx.ellipse(tx, ty + 5, light.wide * 1.08, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    // The lamp, turned to where it is looking.
+    const turn = Math.atan2(ty - y, tx - x);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(turn);
+    ctx.fillStyle = "#2a2466";
+    ctx.fillRect(-16, -11, 28, 22);
+    ctx.fillStyle = "#dedbf7";
+    ctx.fillRect(-13, -8, 22, 16);
+    ctx.fillStyle = "rgb(" + color + ")";
+    ctx.fillRect(9, -9, 5, 18);
+    ctx.restore();
+  });
+  if (shared.seen > 0) shout("!", player.x + player.w / 2 - view.x, player.y - 10 - view.y, 22 + 16 * alarm, 0.5 + alarm);
+}
+
+// ---------------------------------------------------------------- Mr. Catcher on patrol
+
+// In Moon Base Mr. Catcher walks a beat with a torch. He sees Momo only when she is in its light, not hiding,
+// with no wall between them. Then he is after her, as he is everywhere else, until he has lost sight of her
+// for `forget` ticks: she hid, she got away, or she put a wall between them. Then he goes back to his beat.
+//
+// Where he is on his beat depends only on the clock, so two guards stay in step with each other however
+// long they have been off chasing her. In levels.js each is ["patrol", x, y, the two ends of his beat, how far
+// round it he starts (0 to 1), and for one who stands guard at one spot, which way he faces].
+function beatNow(e) {
+  const p = level.patrol;
+  const far = e.beat[1] - e.beat[0];
+  if (far <= 0) return { x: e.beat[0], facing: e.post };
+  const leg = far / p.walk;
+  const lap = 2 * (leg + p.pause);
+  const at = (tickCount + e.phase * lap) % lap;
+  // He stops at each end, and turns round halfway through the stop.
+  if (at < leg) return { x: e.beat[0] + at * p.walk, facing: 1 };
+  if (at < leg + p.pause) return { x: e.beat[1], facing: at < leg + p.pause / 2 ? 1 : -1 };
+  if (at < 2 * leg + p.pause) return { x: e.beat[1] - (at - leg - p.pause) * p.walk, facing: -1 };
+  return { x: e.beat[0], facing: at < lap - p.pause / 2 ? -1 : 1 };
+}
+
+// How far his torch shines before it meets a wall.
+function torchReach(e) {
+  const x = e.x + e.w / 2, y = e.y + e.h * 0.4;
+  let reach = 0;
+  while (reach < level.patrol.sight && !solidAt(x + e.facing * (reach + 10), y)) reach += 10;
+  return reach;
+}
+
+function torchSees(e) {
+  const p = level.patrol;
+  const x = e.x + e.w / 2, y = e.y + e.h * 0.4;
+  return !player.hidden && inBeam(x, y, x + e.facing * p.sight, y, p.wide, player);
+}
+
+function runPatrol(e) {
+  const p = level.patrol;
+  if (!e.placed) {
+    e.x = beatNow(e).x;
+    e.placed = true;
+  }
+  if (e.state === "after") {
+    const inSight = !player.hidden && Math.abs(player.x - e.x) < p.keeps && Math.abs(player.y - e.y) < p.keeps * 0.6 &&
+      clearLine(e.x + e.w / 2, e.y + e.h * 0.4, player.x + player.w / 2, player.y + player.h / 2);
+    e.lost = inSight ? 0 : e.lost + 1;
+    if (e.lost <= p.forget) return runCatcher(e, p.chase);
+    e.state = "back";
+    e.since = tickCount;
+    e.plan = null;
+    e.stuck = 0;
+  }
+  // On his beat he keeps to the clock. Off it, he walks back to where the clock says he should be by now.
+  const want = beatNow(e);
+  const gap = want.x - e.x;
+  if (Math.abs(gap) < 3) e.state = "beat";
+  const step = e.state === "beat" ? 3 : p.walk * 1.5;
+  e.speed = clamp(gap, -step, step);
+  e.facing = e.state === "beat" ? want.facing : (gap < 0 ? -1 : 1);
+  const from = e.x;
+  walk(e);
+  if (e.state === "back") {
+    // He cannot get back: this is his post from now on.
+    e.stuck = e.x === from ? e.stuck + 1 : 0;
+    if (e.stuck > 60) {
+      e.beat = [e.x, e.x];
+      e.post = e.facing;
+    }
+  }
+  if (torchSees(e)) {
+    e.state = "after";
+    e.since = tickCount;
+    e.lost = 0;
+  }
+  catchMomo(e);
+}
+
+function drawPatrol(e, view) {
+  const p = level.patrol;
+  const x = e.x + e.w / 2 - view.x, y = e.y + e.h * 0.4 - view.y;
+  const after = e.state === "after";
+  const reach = torchReach(e);
+  if (reach > 20) {
+    const far = x + e.facing * reach;
+    const half = p.wide * reach / p.sight;
+    const color = after ? "255, 110, 80" : "255, 236, 150";
+    const grad = ctx.createLinearGradient(x, y, far, y);
+    grad.addColorStop(0, "rgba(" + color + ", 0.6)");
+    grad.addColorStop(1, "rgba(" + color + ", 0.1)");
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x + e.facing * 14, y - 3);
+    ctx.lineTo(far, y - half);
+    ctx.lineTo(far, y + half);
+    ctx.lineTo(x + e.facing * 14, y + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+  }
+  const age = tickCount - e.since;
+  if (e.since && age < 50) {
+    shout(after ? "!" : "?", e.x + e.w / 2 - view.x, e.y - 8 - Math.min(age, 8) - view.y, after ? 34 : 26, 1 - (age - 35) / 15);
+  }
+}
+
+// ---------------------------------------------------------------- lasers and the conveyor
+
+// Lasers. In levels.js each is [x0, y0, x1, y1, ticks for a whole turn, ticks of it that it is on, how far
+// into its turn it starts]. One whose turn is 0 ticks is always on.
+const LASER = { warn: 26 };    // ticks of warning, as a thin flickering line, before one comes on
+
+// 1 when it is on, 0 when it is off, and 0.5 while it warns.
+function laserNow(spec) {
+  if (!spec[4]) return 1;
+  const at = (tickCount + spec[6]) % spec[4];
+  if (at < spec[5]) return 1;
+  return at >= spec[4] - LASER.warn ? 0.5 : 0;
+}
+
+function tickLasers() {
+  const m = player;
+  level.lasers.forEach(function (spec) {
+    if (laserNow(spec) < 1) return;
+    if (m.x + m.w - 6 > Math.min(spec[0], spec[2]) - 3 && m.x + 6 < Math.max(spec[0], spec[2]) + 3 &&
+        m.y + m.h - 4 > Math.min(spec[1], spec[3]) - 3 && m.y + 4 < Math.max(spec[1], spec[3]) + 3) finish("zapped");
+  });
+}
+
+function drawLasers(view) {
+  level.lasers.forEach(function (spec) {
+    if (Math.max(spec[0], spec[2]) < view.x - 20 || Math.min(spec[0], spec[2]) > view.x + view.w + 20) return;
+    const now = laserNow(spec);
+    const x0 = spec[0] - view.x, y0 = spec[1] - view.y, x1 = spec[2] - view.x, y1 = spec[3] - view.y;
+    ctx.lineCap = "round";
+    if (now === 1) {
+      const throb = 0.75 + 0.25 * Math.sin(tickCount * 0.8);
+      [[9, "rgba(255, 60, 80, " + 0.35 * throb + ")"], [4.5, "rgba(255, 90, 110, 0.9)"], [1.6, "#ffffff"]].forEach(function (layer) {
+        ctx.lineWidth = layer[0];
+        ctx.strokeStyle = layer[1];
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      });
+    } else if (now > 0 && tickCount % 6 < 3) {
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(255, 120, 130, 0.8)";
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+    ctx.lineCap = "butt";
+    // The two ends it shines between: lit when it is on.
+    [[x0, y0], [x1, y1]].forEach(function (end) {
+      disc(end[0], end[1], 7, "#2a2466", 1);
+      disc(end[0], end[1], 4.5, now === 1 ? "#ff5a6e" : now ? "#ffb0a0" : "#6a6490", 1);
+    });
+    ctx.globalAlpha = 1;
+  });
+}
+
+// The conveyor: [from, to, the height of its top, how fast it carries what stands on it].
+function beltUnder(b) {
+  const belt = level.belt;
+  if (!belt || upsideDown || b.downwardForce !== 0) return 0;
+  const x = b.x + b.w / 2;
+  return x >= belt[0] && x <= belt[1] && Math.abs(b.y + b.h - belt[2]) <= level.standOffset + 1 ? belt[3] : 0;
+}
+
+function drawBelt(view) {
+  const belt = level.belt;
+  if (belt[1] < view.x || belt[0] > view.x + view.w) return;
+  const far = belt[1] - belt[0];
+  const y = belt[2] - view.y;
+  // Its ridges, moving.
+  ctx.strokeStyle = "#2a2466";
+  ctx.lineWidth = 3;
+  for (let k = 0; k * 24 < far; k += 1) {
+    const x = belt[0] + wrap(k * 24 + tickCount * belt[3], far) - view.x;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 2);
+    ctx.lineTo(x - 5, y + 11);
+    ctx.stroke();
+  }
+  // And the rubies riding it.
+  for (let k = 0; k * 150 < far; k += 1) {
+    const along = wrap(k * 150 + tickCount * belt[3], far);
+    if (along < 16 || along > far - 16) continue;
+    drawRuby(belt[0] + along - view.x, y - 9, 9 + 3 * chance(k + 11));
+  }
+}
+
+// ---------------------------------------------------------------- starting again part of the way through
+
+// A long level can have checkpoints: [how far she has to get, and the x and y she starts again from after a
+// fall]. Only a fall brings her back to one. Coming to the level any other way starts it from the beginning.
+let savedSpot = null;      // { level, spot }: the last checkpoint she reached, and in which level
+
+function saveSpot() {
+  level.checkpoints.forEach(function (spot) {
+    if (player.x < spot[0]) return;
+    if (!savedSpot || savedSpot.level !== levelId || savedSpot.spot[0] < spot[0]) savedSpot = { level: levelId, spot: spot };
+  });
+}
+
+function tick() {
+  if (!player || endState) return;
+  tickCount += 1;
+  if (onRocket()) {
+    // In the rocket: nothing else moves until it has gone, and then the level is won.
+    if (rocketRise() > level.rocket.h + 240) finish("win");
+    tickEffects();
+    return;
+  }
+  player.loud = 0;
+  const scripting = anyScripted();
+  const riding = onDinoRide();
+  if (!scripting) player.scripted = false;
+  if (riding) {
+    rideDino();
+  } else if (!scripting) {
+    if (touchesKind(player, EXIT)) return finish("win");
+    if (touchesKind(player, BLUE_EXIT)) return finish("blue");
+    // Some levels have a second kind of hazard up high, like storm clouds, with its own lose screen.
+    const high = level.highLine > 0 && player.y < level.highLine;
+    // A storm cloud shocks her as soon as any part of her touches it.
+    if (high && level.lightning && touchesKind(player, PIT)) return finish("highPit");
+    if (overPit(player)) return finish(high ? "highPit" : "pit");
+    if (level.fields) {
+      feelFields();
+      if (player.lifted) turnOver(player);
+    }
+    controlMomo();
+  } else if (sunScripted()) {
+    tickSunIntro();
+  } else {
+    tickTubeIntro();
+  }
+  if (!riding) {
+    // A conveyor carries her along on top of whatever she is doing herself.
+    const own = player.speed;
+    const carried = beltUnder(player);
+    player.speed += carried;
+    walk(player);
+    if (carried) player.speed = own;
+    carryOnLifts(player);
+  }
+  if (upsideDown) turnOver(player);
+  // Hold down while standing still to hide.
+  player.hidden = !scripting && !riding && keys.down && !keys.left && !keys.right && player.downwardForce === 0 &&
+    Math.abs(player.speed) < 0.5;
+  // Her hooves make a noise when she trots, which wakes sleepers. Gliding along with the keys let go does not.
+  if (!riding && !scripting && (keys.left || keys.right) && onGround(player)) player.loud = Math.max(player.loud, 1);
+  if (level.birds) tickBirds();
+  if (level.lightning) crackle();
+  if (level.poolErupt) tickPoolErupt();
+  if (level.magmaPoolX) tickMagmaPool();
+  if (level.rubies) tickRubies();
+  if (level.icicles) tickIcicles();
+  if (level.lights) tickLights();
+  if (level.lasers) tickLasers();
+  if (level.lever) tickLever();
+  if (level.checkpoints) saveSpot();
+  if (endState) return;
+  animateMomo();
+  tickEffects();
+  for (let i = 0; i < enemies.length && !endState; i += 1) {
+    enemies[i].kind.tick(enemies[i]);
+    if (level.lifts) carryOnLifts(enemies[i]);
+    animate(enemies[i]);
+  }
+  // Carpets move in the enemy tick; ride them after, then update surface heat.
+  if (!riding && !scripting) carryOnCarpets(player);
+  if (!riding && !scripting) tickHeat();
+}
+
+function clamp(value, low, high) {
+  return Math.max(low, Math.min(high, value));
+}
+
+function lightSpot(sx, sy, radius, r, g, b, strength) {
+  const grad = ctx.createRadialGradient(sx, sy, radius * 0.05, sx, sy, radius);
+  grad.addColorStop(0, "rgba(" + r + "," + g + "," + b + "," + strength + ")");
+  grad.addColorStop(0.45, "rgba(" + r + "," + g + "," + b + "," + (strength * 0.35) + ")");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2);
+}
+
+// The darkness is painted on a layer of its own, with holes cut in it where light falls, and then laid
+// over the picture. Cutting the holes in the game's own canvas would cut the cave out along with the dark.
+const darkLayer = document.createElement("canvas");
+darkLayer.width = VIEW_W;
+darkLayer.height = VIEW_H;
+const darkCtx = darkLayer.getContext("2d");
+
+function punchDarkness(sx, sy, radius, strength) {
+  const grad = darkCtx.createRadialGradient(sx, sy, radius * 0.1, sx, sy, radius);
+  grad.addColorStop(0, "rgba(0,0,0," + strength + ")");
+  grad.addColorStop(0.5, "rgba(0,0,0," + (strength * 0.45) + ")");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  darkCtx.fillStyle = grad;
+  darkCtx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2);
+}
+
+// How brightly a rock from the pool glows, 0 to 1: nothing while it waits above the screen or is off to
+// the side of it, and dimming as it sinks into the floor. `screenX` is where it is across the screen.
+function rockGlow(e, screenX) {
+  if (!e.erupt || e.erupt === "wait" || screenX < -150 || screenX > VIEW_W + 150) return 0;
+  return e.punched ? Math.max(0, 1 - e.punched / ROCK_SINK) : 1;
+}
+
+// Darkness of the lava tube, punched by the boulder, falling rocks, and the end pool.
+function drawTubeLighting(view, zoom) {
+  if (!level.tubeLight) return;
+  const pool = magmaPoolX();
+  const progress = clamp((player.x - 280) / Math.max(1, pool - 280), 0, 1);
+  const scripting = tubeScripted();
+  // How much of the boulder's light has arrived: it builds through the opening, then stays.
+  const glow = shared.intro.glow;
+
+  let ambient = 0.97 - 0.04 * glow - progress * progress * 0.72;
+  if (shared.eruptWarn) ambient = Math.max(0.2, ambient - 0.06);
+  if (shared.eruptFlash > 0) ambient = Math.max(0.12, ambient - shared.eruptFlash * 0.02);
+
+  const sx = function (wx) { return (wx - view.x) * zoom; };
+  const sy = function (wy) { return (wy - view.y) * zoom; };
+  const momoCx = sx(player.x + player.w * 0.5);
+  const momoCy = sy(player.y + player.h * 0.45);
+
+  darkCtx.globalCompositeOperation = "source-over";
+  darkCtx.clearRect(0, 0, VIEW_W, VIEW_H);
+  darkCtx.fillStyle = "rgba(3, 1, 6, " + ambient + ")";
+  darkCtx.fillRect(0, 0, VIEW_W, VIEW_H);
+  darkCtx.globalCompositeOperation = "destination-out";
+  punchDarkness(momoCx, momoCy, 105 * zoom, 0.5 + 0.42 * glow);
+  enemies.forEach(function (e) {
+    if (e.gone) return;
+    const ex = sx(e.x + e.w * 0.5);
+    const ey = sy(e.y + e.h * 0.45);
+    // The boulder is the lantern: its light reaches about as far as the screen is wide.
+    if (e.timerBoulder) punchDarkness(ex, ey, VIEW_W * 1.3, 0.95 * glow * (e.sinking ? 0.55 : 1));
+    else if (rockGlow(e, ex) > 0) punchDarkness(ex, ey, 90 * zoom, 0.85 * rockGlow(e, ex));
+  });
+  ctx.drawImage(darkLayer, 0, 0);
+
+  ctx.globalCompositeOperation = "lighter";
+  enemies.forEach(function (e) {
+    if (e.gone) return;
+    if (e.timerBoulder) {
+      const bx = sx(e.x + e.w * 0.5);
+      const by = sy(e.y + e.h * 0.45);
+      const lit = glow * (e.sinking ? 0.55 : 1);
+      lightSpot(bx, by, VIEW_W * 0.7, 255, 160, 55, 0.32 * lit);
+      lightSpot(bx, by, (140 + e.w * 0.9) * zoom, 255, 190, 90, 0.3 * lit);
+    } else if (rockGlow(e, sx(e.x + e.w * 0.5)) > 0) {
+      lightSpot(sx(e.x + e.w * 0.5), sy(e.y + e.h * 0.5), 70 * zoom, 255, 120, 40,
+        0.28 * rockGlow(e, sx(e.x + e.w * 0.5)));
+    }
+  });
+
+  lightSpot(momoCx, momoCy, 115 * zoom, 255, 220, 175, 0.15 * glow);
+
+  const poolY = pitSurfaceAt(pool + 80);
+  if (poolY >= 0 && !scripting) {
+    const poolStrength = 0.2 + progress * 0.55 + (shared.eruptWarn ? 0.2 : 0) + (shared.eruptFlash || 0) * 0.015;
+    lightSpot(sx(pool + 90), sy(poolY + 10), (220 + progress * 280) * zoom, 255, 120, 40, poolStrength);
+    lightSpot(sx(pool + 40), sy(poolY - 20), (120 + progress * 160) * zoom, 255, 200, 80, poolStrength * 0.55);
+  }
+
+  if (!scripting && ((shared.eruptFlash || 0) > 0 || shared.eruptWarn)) {
+    const flash = (shared.eruptFlash || 0) / 22;
+    const warn = shared.eruptWarn ? 0.12 : 0;
+    lightSpot(VIEW_W + 40, VIEW_H * 0.7, VIEW_W * 0.55, 255, 90, 30, 0.15 * flash + warn);
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+
+function draw() {
+  if (!artImage || !player) return;
+  // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
+  const zoom = VIEW_H / level.viewHeight;
+  const view = { w: VIEW_W / zoom, h: level.viewHeight };
+  view.x = clamp(player.x + player.w / 2 - view.w * 0.35, 0, Math.max(0, artImage.width - view.w));
+  view.y = clamp(player.y - level.lookUp, 0, Math.max(0, artImage.height - view.h));
+  ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+  ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, VIEW_W, VIEW_H);
+  ctx.save();
+  ctx.scale(zoom, zoom);
+  drawScenery(view, false);
+  if (level.magmaPoolX) drawMagmaPool(view);
+  if (level.dinoRide) drawLongNeck(view);
+  if (level.rocket) drawRocket(view);
+  if (level.lifts) drawLifts(view);
+  if (level.rubies) drawRubies(view);
+  if (level.icicles) drawIcicles(view);
+  if (level.core) drawCore(view);
+  if (level.belt) drawBelt(view);
+  if (level.fields) drawFields(view);
+  if (level.lever) drawLever(view);
+  if (level.lasers) drawLasers(view);
+  enemies.forEach(function (enemy) {
+    if (enemy.gone) return;
+    // The boulder fades as it melts into the pool, and a fallen rock as it sinks into the floor.
+    if (enemy.sinking) ctx.globalAlpha = Math.max(0.12, 1 - (enemy.melt || 0) / 95);
+    else if (enemy.punched) ctx.globalAlpha = Math.max(0, 1 - enemy.punched / ROCK_SINK);
+    if (enemy.kind.drawBehind) enemy.kind.drawBehind(enemy, view);
+    drawBody(enemy, view);
+    ctx.globalAlpha = 1;
+    if (enemy.kind.draw) enemy.kind.draw(enemy, view);
+  });
+  drawBolts(view);
+  drawBirds(view);
+  drawEffects(view);
+  drawMomo(view);
+  if (level.lights) drawLights(view);
+  drawScenery(view, true);
+  ctx.restore();
+  drawTubeLighting(view, zoom);
+  if (level.tubeLight || (shared.sunIntro && shared.sunIntro.bangUntil)) {
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    drawIntroBang(view);
+    ctx.restore();
+  }
+  drawLabel(level.name);
+  drawHeat();
+  drawSunHint();
+}
+
+function drawLabel(text) {
+  ctx.font = "22px Georgia";
+  ctx.fillStyle = "rgba(20, 10, 6, 0.55)";
+  ctx.fillRect(16, 16, ctx.measureText(text).width + 24, 36);
+  ctx.fillStyle = "#fff6e4";
+  ctx.fillText(text, 28, 41);
+}
+
+function startLoop() {
+  const id = ++loopId;
+  let lastTime = 0;
+  let accumulator = 0;
+  running = true;
+  requestAnimationFrame(function step(time) {
+    if (id !== loopId || !running) return;
+    if (!lastTime) lastTime = time;
+    accumulator += Math.min(50, time - lastTime);
+    lastTime = time;
+    while (accumulator >= STEP) {
+      tick();
+      accumulator -= STEP;
+    }
+    draw();
+    requestAnimationFrame(step);
+  });
+}
+
+// `retry` is for starting again after a fall: it keeps the checkpoint she had reached.
+async function startLevel(id, retry) {
+  const myLoad = ++loadId;
+  levelId = id;
+  level = Object.assign({}, LEVEL_DEFAULTS, LEVELS[id]);
+  level.player = Object.assign({}, PLAYER_DEFAULTS, LEVELS[id].player);
+  playMusic(level.music);
+  endState = null;
+  running = false;
+  hideScreens();
+  ctx.fillStyle = "#140e0a";
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  drawLabel(level.name + " is loading...");
+  let loaded;
+  try {
+    loaded = await Promise.all([loadImage(level.art), loadImage(level.collision),
+      loadImage("art/sprites/momo_" + level.player.outfit + ".png"),
+      level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
+      level.rocket ? loadImage(level.rocket.sheet) : null]);
+  } catch (error) {
+    if (myLoad !== loadId) return;
+    showTitle();
+    showBanner("The level art did not load", error.message, "Back", function () {
+      bannerEl.classList.add("hidden");
+    });
+    return;
+  }
+  if (myLoad !== loadId) return;
+  artImage = loaded[0];
+  collision = readCollision(loaded[1]);
+  momoSheet = loaded[2];
+  longNeckSheet = loaded[3];
+  rocketSheet = loaded[4];
+  shared = { off: {}, seen: 0 };   // beams the lever has shut off, and how long a searchlight has had her
+  upsideDown = false;
+  prepareRubies();
+  effects = [];
+  bolts = [];
+  flock = null;
+  flockWait = 240;
+  if (level.birds) spriteFrames([BIRDS.sheet]);  // start loading the birds' pictures
+  prepareScenery();
+  player = makeMomo(level.player);
+  if (!retry || !savedSpot || savedSpot.level !== id) {
+    savedSpot = null;
+  } else {
+    player.x = savedSpot.spot[1];
+    player.y = savedSpot.spot[2];
+  }
+  enemies = level.enemies.map(makeEnemy);
+  tickCount = 0;
+  if (level.tubeLight) prepareLavaRunPlayer();
+  if (level.sunIntro) beginSunIntro();
+  startLoop();
+}
+
+// ---------------------------------------------------------------- input
+
+const keyMap = {
+  ArrowLeft: "left",
+  KeyA: "left",
+  ArrowRight: "right",
+  KeyD: "right",
+  ArrowUp: "up",
+  ArrowDown: "down",
+  KeyS: "down",
+  KeyW: "up",
+  Space: "up"
+};
+
+window.addEventListener("keydown", function (event) {
+  if (event.code === "KeyM" && !event.repeat && musicButton.offsetParent) setMusicOff(!music.muted);  // not on the soundtrack page, where the button is put away
+  // Review keys: ] skips to the next level and [ goes back one.
+  if (level && (event.code === "BracketRight" || event.code === "BracketLeft")) {
+    const step = event.code === "BracketRight" ? 1 : -1;
+    const at = LEVEL_ORDER.indexOf(levelId);
+    startLevel(LEVEL_ORDER[(at + step + LEVEL_ORDER.length) % LEVEL_ORDER.length]);
+    return;
+  }
+  const name = keyMap[event.code];
+  if (!name) return;
+  keys[name] = true;
+  if (level) event.preventDefault();
+});
+
+window.addEventListener("keyup", function (event) {
+  const name = keyMap[event.code];
+  if (!name) return;
+  keys[name] = false;
+});
+
+playButton.addEventListener("click", function () {
+  if (location.protocol === "file:") {
+    showBanner(
+      "Open it from the local server",
+      "The collision maps need http://127.0.0.1 so the browser will read them.",
+      "OK",
+      function () { bannerEl.classList.add("hidden"); }
+    );
+    return;
+  }
+  startLevel(FIRST_LEVEL);
+});
+
+// Browsers hold all sound back until the first click, tap, or key press.
+// Start the title theme on whichever comes first, anywhere on the page.
+// The two face tiles are left out so the theme does not blip before they act.
+function wakeTitleMusic(event) {
+  if (titleEl.classList.contains("hidden") || !music.paused) return;
+  if (event.target.closest && event.target.closest(".face-tile")) return;
+  playMusic(TITLE_MUSIC);
+}
+
+window.addEventListener("pointerdown", wakeTitleMusic, true);
+window.addEventListener("keydown", wakeTitleMusic, true);

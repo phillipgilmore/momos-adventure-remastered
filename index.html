@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Momo's Adventure Remastered</title>
+  <link rel="stylesheet" href="css/game.css?v=64">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" width="1080" height="675"></canvas>
+    <section id="title" class="overlay">
+      <h1 class="rainbow">Welcome to Momo's Adventure!<br>Made by Vienna, Phillip, and Milan Gilmore!</h1>
+      <button id="play" type="button" class="face-tile" aria-label="Play">
+        <img src="../momos_adventure/graphics/momo_face_play.png" alt="">
+      </button>
+      <button id="music-page" type="button" class="face-tile music-tile" aria-label="Soundtrack">
+        <img src="../momos_adventure/graphics/momo_face_music.png" alt="">
+      </button>
+      <button id="level-page" type="button" class="face-tile level-tile hidden" aria-label="Pick a level (dev mode)">
+        <img src="../momos_adventure/graphics/momo_dad_face_grin.png" alt="">
+        <span>Levels</span>
+      </button>
+      <p class="hint">Arrows or WASD to run. Up or space to jump. Hold down to hide. M turns the music off or on. [ and ] skip between levels.</p>
+    </section>
+    <section id="soundtrack" class="overlay hidden">
+      <h1>Momo's Adventure Soundtrack</h1>
+      <canvas id="visualizer" width="200" height="50"></canvas>
+      <button id="soundtrack-back" type="button" class="face-tile back-tile" aria-label="Back to the title screen">
+        <img src="../momos_adventure/graphics/momo_face_grin.png" alt="">
+      </button>
+      <ul id="track-list" class="tracks"></ul>
+      <h1>Sound FX</h1>
+      <ul id="fx-list" class="tracks"></ul>
+    </section>
+    <section id="levels" class="overlay hidden">
+      <h1>Pick a Level</h1>
+      <button id="levels-back" type="button" class="face-tile back-tile" aria-label="Back to the title screen">
+        <img src="../momos_adventure/graphics/momo_face_grin.png" alt="">
+      </button>
+      <ul id="level-list" class="tracks level-grid"></ul>
+    </section>
+    <section id="ending" class="overlay hidden">
+      <div id="ending-bubble"></div>
+    </section>
+    <section id="modal" class="modal hidden">
+      <div class="modal-card">
+        <header><h1 id="modal-title"></h1></header>
+        <div class="modal-art"><img id="modal-face" alt=""></div>
+        <footer><h2 id="modal-action"></h2></footer>
+      </div>
+    </section>
+    <section id="banner" class="overlay notice hidden">
+      <h2 id="banner-title"></h2>
+      <p id="banner-text"></p>
+      <button id="banner-action" type="button"></button>
+    </section>
+    <button id="music-off" type="button" aria-label="Music on or off">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 17.5V6l10-2v11.5"/>
+        <circle cx="6.8" cy="17.5" r="2.4"/>
+        <circle cx="16.8" cy="15.5" r="2.4"/>
+        <path class="slash" d="M3.5 3.5L20.5 20.5"/>
+      </svg>
+    </button>
+  </div>
+  <script src="js/levels.js?v=64"></script>
+  <script src="js/game.js?v=64"></script>
+  <script src="js/scenery.js?v=64"></script>
+  <script src="js/extras.js?v=64"></script>
+</body>
+</html>
