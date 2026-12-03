@@ -21,6 +21,8 @@ function same(prefix, count) {
 // Enemy pictures. Momo has her own sprite sheets: see "Momo" in game.js.
 const SPRITES = {
   catcher: pair("art/sprites/mrcatcher", 2),
+  warden: pair("art/sprites/warden_", 2),
+  sentry: pair("art/sprites/sentry_", 2),
   sleeper: same("art/sprites/mrcatcher_asleep", 1),
   lavaBall: same("art/sprites/lava_ball", 2),
   magmaChunk: same("art/sprites/magma_chunk", 2),
@@ -28,7 +30,9 @@ const SPRITES = {
   magmaGlob: same("art/sprites/magma_glob", 2),
   stingray: { right: frames("graphics/stingray_r", 4), left: frames("graphics/stingray_l", 4) },
   shark: { right: frames("art/sprites/shark_r", 2), left: frames("art/sprites/shark_l", 2) },
-  crab: same("graphics/crab_r", 2),
+  crab: same("art/sprites/crab_r", 2),
+  seagull: pair("art/sprites/seagull_", 2),
+  urchin: same("art/sprites/urchin", 2),
   // Sun creatures: remastered copies of the family sunrays, plus tinted variants.
   // Right-facing frames are numbered 5-8 (same as the originals).
   sunray: { right: frames("art/sprites/sunray_r", 4, 5), left: frames("art/sprites/sunray_l", 4) },
@@ -75,6 +79,8 @@ const MODALS = {
   stung: { bar: "red", title: "Ouch! Stung Momo", face: "art/faces/momo_face_stung.png", action: "Click Me and Swim Clear" },
   netted: { bar: "yellow", title: "Oh No! Caught in a Net", face: "art/faces/momo_face_netted.png", action: "Click Me and Swim Deeper" },
   soggy: { bar: "sea", title: "Splash! Soggy Momo", face: "art/faces/momo_face_soggy.png", action: "Click Me and Dry Off" },
+  pecked: { bar: "yellow", title: "Squawk! Pecked by a Gull", face: "art/faces/momo_face_cry.png", action: "Click Me and Duck the Gulls" },
+  pinched: { bar: "yellow", title: "Ow! Pinched by a Crab", face: "art/faces/momo_face_cry.png", action: "Click Me and Hop Past the Crabs" },
   spotted: { bar: "yellow", title: "Spotted! The Light Found You", face: "art/faces/momo_face_cry.png", action: "Click Me and Freeze in the Light" },
   zapped: { bar: "storm", title: "Zap! Shocked Momo", face: "art/faces/momo_face_shocked.png", action: "Click Me and Mind the Lasers" }
 };
@@ -268,16 +274,16 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?10",
-    collision: "maps/ruby_block.png?5",
+    art: "art/ruby.png?15",
+    collision: "maps/ruby_block.png?8",
     music: "sound/rubycave_music.mp3",
     alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 9200, 500] }], "dust",
-      ["beacon", { spots: [[7920, 315, 200]], color: "#ffe27a" }],
-      ["beacon", { spots: [[6210, 320, 180]], color: "#6aff90", alpha: 0.28, every: 160 }],
-      ["beacon", { spots: [[9000, 360, 280]], color: "#fff0b0", alpha: 0.2 }]],
+      ["beacon", { spots: [[7740, 70, 180]], color: "#ffe27a" }],
+      ["beacon", { spots: [[6260, 340, 140]], color: "#ffd0e0", alpha: 0.22, every: 160 }],
+      ["beacon", { spots: [[8060, 470, 200]], color: "#6aff90", alpha: 0.28 }]],
     dust: "#f7c3dc",
     player: { x: 60, y: 380, outfit: "miner", jump: -10 },
-    catcher: { speed: 2.4, sight: 420, hop: 550, jumpGain: 1.5, jumpLimit: 2 },
+    catcher: { speed: 2.1, sight: 360, hop: 0, jumpGain: 1.5, jumpLimit: 2.2, clever: true },
     rubies: [
       { box: [280, 360, 358, 394], hold: 38 },
       { box: [420, 300, 498, 334], hold: 38 },
@@ -297,34 +303,31 @@ const LEVELS = {
       { box: [4360, 170, 4438, 204], hold: 26 },
       { box: [4680, 200, 4758, 234], hold: 26 },
       { box: [4900, 180, 4978, 214], hold: 26 },
-      { box: [5700, 320, 5778, 354], hold: 26 },
-      { box: [5920, 280, 5998, 314], hold: 26 },
-      { box: [6600, 340, 6678, 374], hold: 26 },
-      { box: [6820, 300, 6898, 334], hold: 26 },
-      { box: [6940, 360, 7018, 394], hold: 26 }
+      { box: [6500, 322, 6578, 356], hold: 18 }
     ],
     rubyGone: 200,
     lifts: [
       { x: 2680, w: 110, low: 560, high: 270, period: 400, hold: 65 },
       { x: 5040, w: 110, low: 560, high: 270, period: 460, hold: 75 },
-      { x: 2996, w: 88, low: 600, high: 270, period: 460, hold: 90 }
+      { x: 2996, w: 88, low: 600, high: 270, period: 460, hold: 90, summon: true }
     ],
-    checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [5300, 5250, 230], [7100, 7050, 555]],
+    lasers: [
+      [7080, 200, 7080, 320, 190, 70, 40],
+      [7540, 148, 7760, 148, 210, 80, 0]
+    ],
+    zapped: MODALS.zapped,
+    checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [6240, 6180, 372], [7700, 7600, 518], [7520, 7420, 136]],
     enemies: spots("catcher", [
       [600, 540],
       [1400, 540],
-      [2200, 540],
-      [2500, 230],
-      [3400, 230],
-      [4100, 230],
-      [4700, 230],
-      [5400, 230],
-      [6500, 540],
-      [7600, 420],
-      [8000, 420],
-      [8300, 420]
+      [2100, 540],
+      [4300, 230],
+      [4800, 230]
+    ]).concat([
+      ["warden", 7420, 136, 7400, 7520],
+      ["sentry", 7460, 518]
     ]),
-    next: "sun",
+    next: "beach",
     blueNext: "sun"
   },
   sun: {
@@ -402,8 +405,8 @@ const LEVELS = {
   },
   jungle: {
     name: "Night Jungle",
-    art: "art/jungle.png",
-    collision: "jungle_level_blockmap_new_realign.png",
+    art: "art/jungle.png?1",
+    collision: "maps/jungle_block.png?1",
     music: "sound/momosadventures_nightjunglemusic - 1_14_23, 7.43 PM.mp3",
     viewHeight: 1080,      // the whole jungle, from the tree tops down to the tigers on the ground
     alive: [["stars", { box: [0, 40, 8300, 400], size: [5, 10] }], ["beacon", { spots: [[840, 150, 180]], color: "#fff6c8" }],
@@ -413,9 +416,11 @@ const LEVELS = {
     air: "animate",
     jumpSound: null,
     dust: "#d9f2c4",
-    player: { x: 100, y: 20, w: 80, h: 80, jump: -4, jumpGain: 0.25, jumpLimit: 0.5 },
-    enemies: spots("tiger", [[300, 600], [900, 600], [1500, 600], [2200, 600], [2800, 600], [3500, 600],
-      [4200, 600], [5600, 600]]).concat([["bigTiger", 6700, 625]]),
+    player: { x: 740, y: 680, w: 80, h: 80, jump: -4, jumpGain: 0.25, jumpLimit: 0.5 },
+    jungleIntro: true,
+    kelp: [840, 788, 1060, 1040],
+    enemies: [["tiger", 1180, 612, "drink"], ["tiger", 1500, 612, "drink"]].concat(spots("tiger", [
+      [2200, 600], [2800, 600], [3500, 600], [4200, 600], [5600, 600]])).concat([["bigTiger", 6700, 625]]),
     pit: null,
     next: "home",
     blueNext: "home"
@@ -527,24 +532,48 @@ const LEVELS = {
     pit: MODALS.stung,       // the anemones on the sea floor
     highLine: 200,
     highPit: MODALS.netted,  // the fishing nets hanging from the boats
-    next: "beach",
-    blueNext: "beach"
+    next: "jungle",
+    blueNext: "jungle"
   },
   beach: {
     name: "Beach",
-    art: "art/beach.png",
-    collision: "sand_lvl_block_map_r2_675_3779.png",
+    art: "art/beach.png?8",
+    collision: "maps/beach_block.png?5",
     music: "sound/beachlvl_music.mp3",
     dust: "#fbe9b4",
-    // Waves lap in the gaps in the sand, the pools that lead on sparkle, and the sea glitters far off.
-    alive: ["water", ["water", { of: "exit" }], ["shimmer", { box: [0, 500, 3779, 675] }],
-      ["glitter", { box: [0, 380, 3779, 452], per: 9, size: [4, 8] }], ["beacon", { spots: [[3374, 74, 170]], color: "#ffe27a" }]],
-    player: { x: 40, y: 100, w: 60, h: 60, outfit: "shades", jump: -10, jumpLimit: 2 },
-    catcher: { speed: 1, hop: 700, jumpGain: 1.5, jumpLimit: 1.5 },
-    enemies: spots("catcher", [[200, 500], [1000, 100], [2000, 100], [3000, 100]]),
+    beachIntro: true,
+    // Sun on the open sand, shade under a cloud bank or an umbrella.
+    // Burn is high enough that a sunny phase will toast you without shade.
+    heat: { mode: "beach", max: 160, burn: 0.85, coolAir: 0.25, coolShade: 2.6, lose: "toasted" },
+    // Leap cliff at the end: climb the steps, jump into the water.
+    cliff: { edge: 4280, top: 398, water: 520 },
+    tide: {
+      period: 560,
+      high: 250,
+      rise: 48,
+      pools: [[1580, 1840, 642, 560], [2430, 2710, 648, 560], [3270, 3550, 636, 560]]
+    },
+    umbrellas: [[1040, 430, 150], [2140, 430, 150], [2940, 430, 160], [3680, 430, 140]],
+    alive: [
+      ["shimmer", { on: "open", box: [40, 418, 3920, 500], per: 3.2, size: [3, 7], colors: ["#ffffff", "#d8ffff"] }],
+      ["glitter", { on: "solid", box: [0, 540, 4400, 675], per: 0.9, size: [2, 4], colors: ["#fff6d8", "#ffffff"] }],
+      ["pollen", { count: 18, colors: ["#fff6e0", "#ffffff"], box: [0, 360, 4400, 560], alpha: 0.55 }]
+    ],
+    player: { x: 220, y: 200, outfit: "shades", jump: -10 },
+    enemies: [].concat(
+      [["seagull", 900, 280, 700, 2100], ["seagull", 2300, 250, 1800, 3300], ["seagull", 3500, 300, 2800, 4100]],
+      [["beachCrab", 1100, 504, 960, 1540], ["beachCrab", 2100, 504, 1900, 2400],
+        ["beachCrab", 3000, 504, 2760, 3240], ["beachCrab", 3600, 504, 3480, 3800]],
+      [["urchin", 1640, 598], ["urchin", 1765, 598], ["urchin", 2505, 604], ["urchin", 2625, 604],
+        ["urchin", 3340, 592], ["urchin", 3465, 592]]
+    ),
+    caught: MODALS.pinched,
+    pecked: MODALS.pecked,
+    stung: MODALS.stung,
+    toasted: MODALS.toasted,
     pit: MODALS.soggy,
     next: "sea",
-    blueNext: "sun"
+    blueNext: "sea"
   }
 };
 

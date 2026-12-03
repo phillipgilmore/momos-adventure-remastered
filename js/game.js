@@ -24,6 +24,7 @@ const bannerAction = document.getElementById("banner-action");
 const keys = { left: false, right: false, up: false, down: false };
 let jumpHeld = false;
 let levelId = null;
+let cameFrom = null;
 let level = null;
 let artImage = null;
 let collision = null;
@@ -222,6 +223,8 @@ function feetInSolid(b) {
 }
 
 function liftOutOfGround(b) {
+  // Head-down in the sand: stay planted until she shakes loose.
+  if (b === player && beachPlanted()) return 0;
   let step = 0;
   while (step < 36 && feetInSolid(b)) {
     b.y -= 1;
@@ -527,9 +530,57 @@ function chaseMomo(e, speed) {
     e.stumped = 0;
   }
   if (go !== 0) e.facing = go;
+  if (level.catcher && level.catcher.clever) go = cleverCatcher(e, go, dx);
   e.going = go;
   e.wasX = e.x;
   e.speed = go * speed;
+}
+
+function groundAhead(e, side, near, far) {
+  const foot = e.y + e.h;
+  for (let dist = near; dist <= far; dist += 16) {
+    const x = e.x + e.w / 2 + side * dist;
+    for (let y = foot - 16; y <= foot + 28; y += 8) {
+      if (solidAt(x, y)) return true;
+    }
+  }
+  return false;
+}
+
+// Ruby catchers: they keep their feet, telegraph a lunge, and don't pile onto one spot.
+function cleverCatcher(e, go, dx) {
+  const sameFloor = Math.abs((player.y + player.h) - (e.y + e.h)) < 48;
+  const close = sameFloor && Math.abs(dx) < 120;
+  if (go !== 0 && onGround(e) && !groundOn(e, go)) {
+    if (groundAhead(e, go, 36, 88)) e.wantsJump = true;
+    else go = 0;
+  }
+  if (close && e.downwardForce === 0) {
+    e.tell = (e.tell || 0) + 1;
+    const beat = e.tell % 84;
+    if (beat < 16) {
+      go = 0;
+      e.facing = dx < 0 ? -1 : 1;
+    } else if (beat === 16) {
+      e.wantsJump = true;
+    }
+  } else {
+    e.tell = 0;
+  }
+  // A catcher already closer to her holds this one back, so they don't form a wall.
+  for (let i = 0; i < enemies.length; i += 1) {
+    const other = enemies[i];
+    if (other === e || !other.kind || other.kind.sprite !== "catcher" || other.gone) continue;
+    if (Math.abs(other.x - e.x) > 150 || Math.abs(other.y - e.y) > 50) continue;
+    if (Math.abs(player.x - other.x) + 30 < Math.abs(dx)) {
+      go = other.x > e.x ? -1 : 1;
+      if (!groundOn(e, go)) go = 0;
+      e.wantsJump = false;
+      break;
+    }
+  }
+  if (go !== 0) e.facing = go;
+  return go;
 }
 
 function onSunCarpet(e) {
@@ -541,7 +592,7 @@ function onSunCarpet(e) {
 }
 
 function catchMomo(e) {
-  if (sunScripted()) return;
+  if (anyScripted()) return;
   // Rideables only burn if she hits their belly from below — not when landing on the back.
   if (e.kind.ride && onSunCarpet(e)) return;
   if (touching(e, player, e.catchFull || e.kind.catchFull)) finish("caught");
@@ -554,7 +605,8 @@ function runCatcher(e, how) {
   chaseMomo(e, how.speed);
   // On bare ice he cannot start, stop or turn at once, so he overshoots, and can be led off an edge.
   if (how.grip && standingOn(e) === ICE) e.speed = toward(was, e.speed, how.grip);
-  if (how.hop && (e.wantsJump || Math.random() * how.hop < 1)) e.downwardForce = -1;
+  if (e.wantsJump && how.clever && e.downwardForce === 0) e.downwardForce = -8;
+  else if (how.hop && (e.wantsJump || Math.random() * how.hop < 1)) e.downwardForce = -1;
   catchMomo(e);
   walk(e);
 }
@@ -736,7 +788,7 @@ function sunScripted() {
 }
 
 function anyScripted() {
-  return tubeScripted() || sunScripted();
+  return tubeScripted() || sunScripted() || beachScripted() || jungleScripted();
 }
 
 function clearPlayerBuried() {
@@ -1212,6 +1264,72 @@ const ENEMIES = {
     },
     draw: drawSleeper
   },
+  // Corp security on the sun stair. He keeps to his post, shows the lunge, then dashes.
+  warden: {
+    sprite: "warden", w: 44, h: 44,
+    setup: function (e, spot) {
+      e.leftBound = spot[3];
+      e.rightBound = spot[4];
+      e.facing = 1;
+      e.jumpGain = 1.2;
+      e.jumpLimit = 2;
+      e.tell = 0;
+      e.lamp = 0;
+    },
+    tick: function (e) {
+      if (e.gone || !near(e, 2)) return;
+      const see = !player.hidden && Math.abs(player.y - e.y) < 90 && Math.abs(player.x - e.x) < 300;
+      let dir = see ? (player.x < e.x ? -1 : 1) : e.facing;
+      const ahead = e.x + dir * 10;
+      if (ahead < e.leftBound || ahead + e.w > e.rightBound) dir *= -1;
+      const close = see && Math.abs(player.x - e.x) < 100;
+      e.tell = close ? e.tell + 1 : 0;
+      e.lamp = see ? Math.min(1, e.lamp + 0.08) : Math.max(0, e.lamp - 0.04);
+      if (close && e.tell % 76 < 20) {
+        e.speed = 0;
+        e.facing = player.x < e.x ? -1 : 1;
+      } else {
+        e.speed = dir * (see ? 2.5 : 1.15);
+        e.facing = dir;
+        if (close && e.tell % 76 === 20 && e.downwardForce === 0) e.downwardForce = -7;
+      }
+      walk(e);
+      catchMomo(e);
+    },
+    draw: function (e, view) {
+      if (e.lamp < 0.05) return;
+      const x = e.x + e.w / 2 - view.x;
+      const y = e.y + 10 - view.y;
+      const reach = 70 * e.lamp;
+      ctx.save();
+      ctx.globalAlpha = 0.35 * e.lamp;
+      ctx.fillStyle = "#ffe9a0";
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + e.facing * reach, y - 16);
+      ctx.lineTo(x + e.facing * reach, y + 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  },
+  // A miner who wandered down the old stair. Slow, and he shows the hop before he takes it.
+  sentry: {
+    sprite: "sentry", w: 40, h: 40,
+    setup: function (e) {
+      e.jumpGain = 1.2;
+      e.jumpLimit = 1.6;
+      e.seen = false;
+    },
+    tick: function (e) {
+      if (e.gone || !near(e, 2)) return;
+      if (!e.seen) {
+        if (Math.abs(player.x - e.x) > 220 || Math.abs(player.y - e.y) > 120) return walk(e);
+        e.seen = true;
+      }
+      runCatcher(e, { speed: 1.15, hop: 0, clever: true });
+    }
+  },
   // Mr. Catcher on his beat with a torch: see runPatrol.
   patrol: {
     sprite: "catcher", w: 40, h: 40,
@@ -1295,14 +1413,83 @@ const ENEMIES = {
       walk(e);
     }
   },
+  // A beach crab keeps to a stretch of sand and pinches whatever walks into him.
+  beachCrab: {
+    sprite: "crab", w: 70, h: 56,
+    setup: function (e, spot) {
+      e.leftBound = spot[3];
+      e.rightBound = spot[4];
+      e.facing = 1;
+    },
+    tick: function (e) {
+      if (!near(e, 2)) return;
+      let dir = e.facing || 1;
+      if (e.x < e.leftBound) dir = 1;
+      if (e.x + e.w > e.rightBound) dir = -1;
+      e.facing = dir;
+      e.speed = dir * 1.15;
+      walk(e);
+      catchMomo(e);
+    }
+  },
+  seagull: {
+    sprite: "seagull", w: 64, h: 40,
+    setup: function (e, spot) {
+      e.baseY = spot[2];
+      e.leftBound = spot[3] || 400;
+      e.rightBound = spot[4] || 4000;
+      e.facing = 1;
+      e.dive = 0;
+      e.phase = spot[1] * 0.01;
+    },
+    tick: function (e) {
+      if (!near(e, 2)) return;
+      let dir = e.facing || 1;
+      if (e.x < e.leftBound) dir = 1;
+      if (e.x + e.w > e.rightBound) dir = -1;
+      e.facing = dir;
+      e.x += dir * 1.7;
+      if (e.dive > 0) {
+        e.dive -= 1;
+        e.y += e.dive > 12 ? 3.2 : -2.4;
+      } else {
+        const glide = Math.sin(tickCount * 0.05 + e.phase) * 16;
+        e.y += (e.baseY + glide - e.y) * 0.08;
+        const dx = player.x - e.x;
+        if (!anyScripted() && e.y < player.y - 30 && Math.abs(dx) < 160 && Math.abs(dx) > 24 && tickCount % 110 === 0) {
+          e.dive = 26;
+          e.facing = dx < 0 ? -1 : 1;
+        }
+      }
+      if (!anyScripted() && touching(e, player)) finish("pecked");
+    }
+  },
+  urchin: {
+    sprite: "urchin", w: 48, h: 44,
+    tick: function (e) {
+      if (anyScripted() || tideLevel() > 0.45) return;
+      if (touching(e, player)) finish("stung");
+    }
+  },
   tiger: {
     sprite: "tiger", w: 190, h: 180,
-    setup: function (e) {
+    setup: function (e, spot) {
       e.prowl = Math.random() > 0.5 ? 1 : -1;
       e.prowlTicks = Math.floor(Math.random() * 100) + 50;
       e.chaseTicks = 0;
+      e.drinking = spot[3] === "drink";
+      if (e.drinking) e.facing = -1;
     },
     tick: function (e) {
+      const calm = e.drinking && shared.jungle && !shared.jungle.alert &&
+        (!shared.jungle.safe || player.y + player.h < 500);
+      if (calm) {
+        e.speed = 0;
+        e.facing = -1;
+        e.bob = (e.bob || 0) + 1;
+        walk(e);
+        return;
+      }
       if (player.hidden) e.chaseTicks = 0;  // lost her: back to prowling
       else if (Math.random() < 0.01) e.chaseTicks = 50;
       if (e.chaseTicks > 0) {
@@ -1318,6 +1505,17 @@ const ENEMIES = {
       }
       catchMomo(e);
       walk(e);
+    },
+    draw: function (e, view) {
+      if (!e.drinking || (shared.jungle && shared.jungle.alert)) return;
+      const x = e.x + 16 - view.x;
+      const y = e.y + e.h - 6 - view.y;
+      ctx.strokeStyle = "rgba(180, 230, 220, 0.7)";
+      ctx.lineWidth = 2;
+      const ripple = (e.bob || 0) % 40;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 10 + ripple * 0.3, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
   },
   bigTiger: {
@@ -1417,7 +1615,7 @@ function makeEnemy(spot) {
 
 // Dust puffs, bubbles, sparkles, and gusts of wind. The game draws them itself instead of having them painted
 // into Momo's pictures, so they only show up when something happens: a step, a landing, a breath.
-const EFFECT_LIFE = { puff: 24, bubble: 80, sparkle: 28, gust: 16, lavaBubble: 36 };  // in ticks
+const EFFECT_LIFE = { puff: 24, bubble: 80, sparkle: 28, gust: 16, lavaBubble: 36, grit: 40 };  // in ticks
 let effects = [];
 
 // `color` is for sparkles / lava bubbles. Without one they are gold.
@@ -1438,6 +1636,7 @@ function tickEffects() {
       e.x += Math.sin(e.age / 5) * 0.45;
       e.vy += 0.04;  // slow arc back down into the pool
     }
+    if (e.kind === "grit") e.vy += 0.09;
     return e.age < EFFECT_LIFE[e.kind];
   });
 }
@@ -1471,6 +1670,15 @@ function drawEffects(view) {
       ctx.ellipse(x, y, r * 1.1, r * 0.85, 0, 0, Math.PI * 2);
       ctx.fillStyle = e.color || "#ff8a20";
       ctx.strokeStyle = "#ffe45c";
+    } else if (e.kind === "grit") {
+      const r = e.size * (1 - 0.35 * t);
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r * 0.55, y);
+      ctx.lineTo(x, y + r * 0.8);
+      ctx.lineTo(x - r * 0.55, y);
+      ctx.closePath();
+      ctx.fillStyle = e.color || "#ff6a88";
+      ctx.strokeStyle = "#fff4f6";
     } else {
       ctx.arc(x, y, e.size * (0.6 + 0.9 * t), 0, Math.PI * 2);
       ctx.fillStyle = level.dust;
@@ -1747,6 +1955,36 @@ function animateMomo() {
   }
 }
 
+let momoTint = null;
+
+function momoHeatFlush() {
+  // Beach heat shows on her body: 0 is cool, 1 is about to toast.
+  if (!level.heat || level.heat.mode !== "beach" || !shared.heat) return 0;
+  return Math.min(1, shared.heat / level.heat.max);
+}
+
+function drawMomoFrame(sheetX, sheetY, size, scale) {
+  const flush = momoHeatFlush();
+  if (flush < 0.03) {
+    ctx.drawImage(momoSheet, sheetX, sheetY, MOMO.frame, MOMO.frame, -size / 2, -MOMO.ground * scale, size, size);
+    return;
+  }
+  if (!momoTint) momoTint = document.createElement("canvas");
+  if (momoTint.width !== MOMO.frame) {
+    momoTint.width = MOMO.frame;
+    momoTint.height = MOMO.frame;
+  }
+  const tctx = momoTint.getContext("2d");
+  tctx.clearRect(0, 0, MOMO.frame, MOMO.frame);
+  tctx.drawImage(momoSheet, sheetX, sheetY, MOMO.frame, MOMO.frame, 0, 0, MOMO.frame, MOMO.frame);
+  tctx.globalCompositeOperation = "source-atop";
+  tctx.fillStyle = "rgba(255," + Math.floor(90 - 70 * flush) + "," + Math.floor(50 * (1 - flush)) + "," +
+    (0.18 + 0.62 * flush) + ")";
+  tctx.fillRect(0, 0, MOMO.frame, MOMO.frame);
+  tctx.globalCompositeOperation = "source-over";
+  ctx.drawImage(momoTint, -size / 2, -MOMO.ground * scale, size, size);
+}
+
 function drawMomo(view) {
   const m = player;
   const scale = m.h / MOMO.box;
@@ -1765,10 +2003,10 @@ function drawMomo(view) {
   const row = MOMO.rows[m.action] * MOMO.frame;
   // Hiding, she fades until she is mostly see-through. Her stripes, the next picture along, stay at full strength.
   if (m.hidden) ctx.globalAlpha = 1 - 0.6 * Math.min(1, m.actionTicks / 10);
-  ctx.drawImage(momoSheet, m.col * MOMO.frame, row, MOMO.frame, MOMO.frame, -size / 2, -MOMO.ground * scale, size, size);
+  drawMomoFrame(m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {
     ctx.globalAlpha = 1;
-    ctx.drawImage(momoSheet, MOMO.frame, row, MOMO.frame, MOMO.frame, -size / 2, -MOMO.ground * scale, size, size);
+    drawMomoFrame(MOMO.frame, row, size, scale);
   }
   ctx.restore();
 }
@@ -1936,6 +2174,7 @@ function finish(state) {
     const next = state === "blue" && level.blueNext ? level.blueNext : level.next;
     playEffect("sound/Win1.m4a");
     showModal(level.win || MODALS.win, function () {
+      cameFrom = levelId;
       if (next === "ending") showEnding(0);
       else startLevel(next);
     });
@@ -2093,6 +2332,7 @@ function carryOnCarpets(b) {
 // Sun crust heat: standing on the boiling surface fills a burn meter; air, beams and carpets cool it.
 function tickHeat() {
   if (!level.heat) return;
+  if (level.heat.mode === "beach") return tickBeachHeat();
   const h = level.heat;
   shared.heat = shared.heat || 0;
   const feet = player.y + player.h;
@@ -2227,6 +2467,8 @@ function drawSunHint() {
 
 function drawHeat() {
   if (!level.heat || shared.heat == null) return;
+  // On the beach her body flush is the heat cue — no corner gauge.
+  if (level.heat.mode === "beach") return;
   const h = level.heat;
   const t = shared.heat / h.max;
   const x = VIEW_W - 200;
@@ -2238,12 +2480,516 @@ function drawHeat() {
   ctx.fillText(t > 0.72 ? "Too hot — jump!" : "Surface heat", x + 10, y + 16);
   ctx.fillStyle = "#3a1808";
   ctx.fillRect(x + 10, y + 22, 164, 10);
-  ctx.fillStyle = "rgb(255," + Math.floor(210 - 160 * t) + "," + Math.floor(40 * (1 - t)) + ")";  ctx.fillRect(x + 10, y + 22, 164 * t, 10);
+  ctx.fillStyle = "rgb(255," + Math.floor(210 - 160 * t) + "," + Math.floor(40 * (1 - t)) + ")";
+  ctx.fillRect(x + 10, y + 22, 164 * t, 10);
   ctx.strokeStyle = "rgba(255,240,200,0.7)";
   ctx.strokeRect(x + 10, y + 22, 164, 10);
 }
 
+// ---------------------------------------------------------------- beach: sun, tide, and the sandy landing
+
+function beachScripted() {
+  return !!(shared.beachIntro && shared.beachIntro.phase !== "run");
+}
+
+function beachPlanted() {
+  const intro = shared.beachIntro;
+  return !!(intro && (intro.phase === "stuck" || intro.phase === "shake"));
+}
+
+function beachCover() {
+  // 0 is full sun, 1 is heavy cloud. Long sunny stretches and big shade banks trade off.
+  // Each step is [ticks, cover]. Cover lerps from the previous step's cover.
+  const phases = [
+    [220, 0], [70, 1], [150, 1], [60, 0],
+    [280, 0], [90, 1], [260, 1], [80, 0.12],
+    [130, 0], [90, 0.9], [80, 0]
+  ];
+  let total = 0;
+  for (let i = 0; i < phases.length; i += 1) total += phases[i][0];
+  let at = tickCount % total;
+  let prev = phases[phases.length - 1][1];
+  for (let i = 0; i < phases.length; i += 1) {
+    const dur = phases[i][0];
+    const next = phases[i][1];
+    if (at < dur) {
+      const t = dur <= 1 ? 1 : at / dur;
+      return prev + (next - prev) * t;
+    }
+    at -= dur;
+    prev = next;
+  }
+  return 0;
+}
+
+function underUmbrella() {
+  if (!level.umbrellas) return false;
+  const cx = player.x + player.w / 2;
+  const head = player.y;
+  for (let i = 0; i < level.umbrellas.length; i += 1) {
+    const u = level.umbrellas[i];
+    if (cx > u[0] && cx < u[0] + u[2] && head > u[1] - 30 && head < u[1] + 150) return true;
+  }
+  return false;
+}
+
+function tideLevel() {
+  const t = level.tide;
+  if (!t) return 0;
+  const at = tickCount % t.period;
+  const rise = t.rise || 50;
+  if (at < rise) return at / rise;
+  if (at < t.high) return 1;
+  if (at < t.high + rise) return 1 - (at - t.high) / rise;
+  return 0;
+}
+
+function inTidePool() {
+  const feet = player.y + player.h;
+  const pools = level.tide.pools;
+  for (let i = 0; i < pools.length; i += 1) {
+    const p = pools[i];
+    if (player.x + player.w > p[0] + 10 && player.x < p[1] - 10 && feet > p[3] + 28) return true;
+  }
+  return false;
+}
+
+function tickBeachHeat() {
+  const h = level.heat;
+  shared.heat = shared.heat || 0;
+  const cover = beachCover();
+  const shade = cover > 0.72 || underUmbrella();
+  const burning = cover < 0.4 && onGround(player) && !shade;
+  if (burning) shared.heat = Math.min(h.max, shared.heat + (h.burn || 0.5));
+  else shared.heat = Math.max(0, shared.heat - (shade ? (h.coolShade || 2.2) : (h.coolAir || 0.6)));
+  if (shared.heat >= h.max) finish(h.lose || "caught");
+}
+
+function beginBeachIntro() {
+  shared.beachIntro = { phase: "fall", t: 0, bangUntil: 0 };
+  shared.heat = 0;
+  player.scripted = true;
+  player.x = 220;
+  player.y = -40;
+  player.speed = 0;
+  player.downwardForce = 8;
+  player.facing = 1;
+  player.roll = 0;
+}
+
+function endBeachIntro() {
+  const intro = shared.beachIntro;
+  intro.phase = "run";
+  intro.bangUntil = tickCount + 140;
+  player.scripted = false;
+  player.roll = 0;
+  player.speed = 0;
+  player.downwardForce = 0;
+  const surf = surfaceAt(player.x + player.w * 0.5);
+  if (surf >= 0) player.y = surf - player.h;
+}
+
+function tickBeachIntro() {
+  const intro = shared.beachIntro;
+  intro.t += 1;
+  if (intro.phase === "fall") {
+    player.pull = 8;
+    player.speed = 0.4;
+    if (onGround(player)) {
+      intro.phase = "stuck";
+      intro.t = 0;
+      player.speed = 0;
+      player.pull = 0;
+      player.squash = 1;
+    }
+  } else if (intro.phase === "stuck") {
+    player.speed = 0;
+    if (intro.t > 36) {
+      intro.phase = "shake";
+      intro.t = 0;
+    }
+  } else if (intro.phase === "shake") {
+    player.speed = 0;
+    if (intro.t % 4 === 0) {
+      addEffect("puff", player.x + player.w / 2, player.y + player.h - 4,
+        (Math.random() - 0.5) * 1.4, -0.6, 4, "#f0d7a4");
+    }
+    if (intro.t > 42) {
+      intro.phase = "pop";
+      intro.t = 0;
+      player.squash = -1;
+    }
+  } else if (intro.phase === "pop") {
+    player.speed = 0;
+    if (intro.t > 24) endBeachIntro();
+  }
+}
+
+function poseBeachIntro() {
+  const intro = shared.beachIntro;
+  if (!intro || intro.phase === "fall" || intro.phase === "pop" || intro.phase === "run") return;
+  const surf = surfaceAt(player.x + player.w / 2);
+  if (surf < 0) return;
+  player.y = surf - player.h * 0.42;
+  player.downwardForce = 0;
+  player.speed = 0;
+  if (intro.phase === "shake") player.x += Math.sin(intro.t * 1.4) * 1.6;
+}
+
+function poseBeachRoll() {
+  const intro = shared.beachIntro;
+  if (!intro || intro.phase === "run" || intro.phase === "fall") return;
+  if (intro.phase === "pop") player.roll = toward(player.roll, 0, 0.18);
+  else player.roll = toward(player.roll, 1, 0.2);
+}
+
+function drawBeachHorizon(view) {
+  if (!level.heat || level.heat.mode !== "beach") return;
+  // Living strip of sea behind the sand: layered crests and glitter over the painted water.
+  const yTop = 408;
+  const yBot = 512;
+  if (yBot < view.y || yTop > view.y + view.h) return;
+  ctx.save();
+  const t = tickCount * 0.05;
+  for (let band = 0; band < 3; band += 1) {
+    const y = yTop + 10 + band * 14 - view.y;
+    ctx.strokeStyle = "rgba(240, 255, 252, " + (0.55 - band * 0.12) + ")";
+    ctx.lineWidth = 2.2 - band * 0.3;
+    ctx.beginPath();
+    const x0 = Math.max(0, 40 - view.x);
+    const x1 = Math.min(view.w, 3700 - view.x);
+    for (let x = x0; x <= x1; x += 10) {
+      const wx = x + view.x;
+      const yy = y + Math.sin(wx * 0.02 + t + band * 1.3) * (3.5 - band) +
+        Math.sin(wx * 0.05 - t * 1.4 + band) * 1.6;
+      if (x === x0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+  for (let i = 0; i < 18; i += 1) {
+    const wx = ((i * 211 + tickCount * 1.6) % 3900);
+    const x = wx - view.x;
+    if (x < -8 || x > view.w + 8) continue;
+    const y = yTop + 16 + (i % 5) * 8 + Math.sin(tickCount * 0.08 + i) * 3 - view.y;
+    ctx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(tickCount * 0.1 + i));
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3 + (i % 3), 1.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  drawCliffWaves(view);
+}
+
+function drawCliffWaves(view) {
+  // Foam surging up the cliff face at the leap.
+  const cliff = level.cliff;
+  if (!cliff) return;
+  const edge = cliff.edge;
+  const water = cliff.water;
+  if (edge < view.x - 40 || edge > view.x + view.w + 40) return;
+  ctx.save();
+  const t = tickCount * 0.09;
+  for (let i = 0; i < 6; i += 1) {
+    const surge = 0.5 + 0.5 * Math.sin(t + i * 0.9);
+    const x = edge - view.x + 4 + (i % 3) * 10;
+    const y0 = water - 8 - surge * 22 - view.y;
+    const y1 = water + 28 + surge * 10 - view.y;
+    ctx.globalAlpha = 0.25 + 0.35 * surge;
+    ctx.fillStyle = "#e8fffa";
+    ctx.beginPath();
+    ctx.moveTo(x, y1);
+    ctx.quadraticCurveTo(x + 18 + surge * 8, (y0 + y1) / 2, x + 6, y0);
+    ctx.quadraticCurveTo(x - 4, (y0 + y1) / 2, x, y1);
+    ctx.fill();
+    ctx.globalAlpha = 0.45 + 0.4 * surge;
+    ctx.strokeStyle = "#f7fffc";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(edge - view.x, water - view.y + Math.sin(t * 1.3 + i) * 3);
+    ctx.quadraticCurveTo(edge - view.x + 30 + i * 8, water - view.y - 6 - surge * 10,
+      edge - view.x + 55 + i * 10, water - view.y + 4);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawUmbrellaShade(view) {
+  if (!level.umbrellas || !level.heat || level.heat.mode !== "beach") return;
+  const sun = 1 - beachCover();
+  if (sun < 0.22) return;
+  const floor = 560;
+  ctx.save();
+  level.umbrellas.forEach(function (u) {
+    const cx = u[0] + u[2] * 0.5 - view.x;
+    const cy = floor + 10 - view.y;
+    const rx = u[2] * 0.48;
+    ctx.globalAlpha = 0.18 + 0.34 * sun;
+    ctx.fillStyle = "#4a2c12";
+    ctx.beginPath();
+    ctx.ellipse(cx + 6, cy, rx, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.1 + 0.16 * sun;
+    ctx.fillStyle = "#2a1808";
+    ctx.beginPath();
+    ctx.ellipse(cx + 6, cy, rx * 0.62, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+function drawBeachSky() {
+  if (!level.heat || level.heat.mode !== "beach") return;
+  const cover = beachCover();
+  const sun = 1 - cover;
+  const sx = 132;
+  const sy = 58;
+  ctx.save();
+  // Sunbeams when the sky is open.
+  if (sun > 0.12) {
+    for (let i = 0; i < 11; i += 1) {
+      const ang = -1.15 + i * 0.2 + Math.sin(tickCount * 0.035 + i * 0.7) * 0.05;
+      const len = 220 + Math.sin(tickCount * 0.04 + i) * 28;
+      const half = 0.035 + (i % 3) * 0.01;
+      ctx.globalAlpha = (0.08 + 0.16 * sun) * (0.7 + 0.3 * Math.sin(tickCount * 0.06 + i));
+      ctx.fillStyle = "#ffe7a0";
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + Math.cos(ang - half) * len, sy + Math.sin(ang - half) * len + 40);
+      ctx.lineTo(sx + Math.cos(ang + half) * len, sy + Math.sin(ang + half) * len + 40);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  // Sun disc.
+  ctx.globalAlpha = 0.35 + 0.55 * sun;
+  const glow = ctx.createRadialGradient(sx, sy, 6, sx, sy, 48);
+  glow.addColorStop(0, "#fff8d0");
+  glow.addColorStop(0.45, "#ffe089");
+  glow.addColorStop(1, "rgba(255, 200, 80, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 48, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.75 + 0.25 * sun;
+  ctx.fillStyle = "#fff1a8";
+  ctx.beginPath();
+  ctx.arc(sx, sy, 20 + 3 * sun, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffe45c";
+  ctx.beginPath();
+  ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cloud banks: large, uneven swaths that thicken with cover.
+  const banks = [
+    { y: 36, h: 26, w: 160, gap: 520, speed: 0.55, phase: 0 },
+    { y: 58, h: 34, w: 220, gap: 640, speed: 0.32, phase: 180 },
+    { y: 44, h: 20, w: 120, gap: 380, speed: 0.7, phase: 90 },
+    { y: 72, h: 28, w: 190, gap: 700, speed: 0.22, phase: 300 }
+  ];
+  banks.forEach(function (b, bi) {
+    const alpha = 0.2 + 0.7 * cover;
+    if (alpha < 0.08) return;
+    ctx.fillStyle = bi % 2 ? "#eef3f8" : "#f7fafc";
+    const drift = tickCount * b.speed + b.phase;
+    for (let k = -1; k < 4; k += 1) {
+      const x = ((k * b.gap + drift) % (VIEW_W + b.gap * 1.2)) - b.w;
+      ctx.globalAlpha = alpha * (0.75 + 0.25 * ((k + bi) % 3) / 2);
+      ctx.beginPath();
+      ctx.ellipse(x, b.y, b.w * 0.55, b.h, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + b.w * 0.35, b.y + 4, b.w * 0.4, b.h * 0.75, 0, 0, Math.PI * 2);
+      ctx.ellipse(x - b.w * 0.28, b.y + 6, b.w * 0.32, b.h * 0.65, 0, 0, Math.PI * 2);
+      if (bi === 1) ctx.ellipse(x + b.w * 0.1, b.y - 8, b.w * 0.28, b.h * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  ctx.restore();
+}
+
+function drawTide(view) {
+  if (!level.tide) return;
+  const tide = tideLevel();
+  ctx.save();
+  level.tide.pools.forEach(function (p, pi) {
+    const lip = p[3];
+    const basin = p[2];
+    const surface = basin - (basin - lip + 8) * tide;
+    const x0 = p[0] - view.x;
+    const x1 = p[1] - view.x;
+    const y0 = surface - view.y;
+    const y1 = basin + 30 - view.y;
+    const grad = ctx.createLinearGradient(0, y0, 0, y1);
+    grad.addColorStop(0, "rgba(120, 210, 230, " + (0.2 + 0.45 * tide) + ")");
+    grad.addColorStop(0.55, "rgba(36, 140, 180, " + (0.35 + 0.4 * tide) + ")");
+    grad.addColorStop(1, "rgba(18, 70, 110, " + (0.45 + 0.35 * tide) + ")");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    for (let x = x0; x <= x1; x += 8) {
+      const wx = x + view.x;
+      ctx.lineTo(x, y0 + Math.sin(wx * 0.05 + tickCount * 0.08 + pi) * (1.8 + 2 * tide));
+    }
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x0, y1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(235, 255, 250, " + (0.45 + 0.4 * tide) + ")";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let x = x0; x <= x1; x += 6) {
+      const wx = x + view.x;
+      const yy = y0 + Math.sin(wx * 0.05 + tickCount * 0.08 + pi) * (1.8 + 2 * tide);
+      if (x === x0) ctx.moveTo(x, yy);
+      else ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+function drawBeachHint() {
+  const intro = shared.beachIntro;
+  if (!intro) return;
+  let tip = "";
+  if (intro.phase === "fall" || intro.phase === "stuck") tip = "Headfirst into the sand!";
+  else if (intro.phase === "shake" || intro.phase === "pop") tip = "Shake it off!";
+  else if (intro.bangUntil > tickCount) tip = "Umbrellas shade you. Leap the pools — and the cliff into the sea.";
+  if (!tip) return;
+  drawTip(tip, "#1a3a44", "#e8fbff");
+}
+
+// ---------------------------------------------------------------- jungle: out of the kelp, up before the tigers look
+
+function jungleScripted() {
+  return !!(shared.jungle && shared.jungle.phase !== "run");
+}
+
+function beginJungleIntro(retry) {
+  shared.jungle = { phase: "swim", t: 0, alert: false, safe: false, grace: 0, bangUntil: 0 };
+  player.scripted = true;
+  player.speed = 0;
+  player.downwardForce = 0;
+  player.facing = -1;
+  clearPlayerBuried();
+  if (!retry && cameFrom === "falling") {
+    shared.jungle.phase = "fall";
+    player.x = 960;
+    player.y = 70;
+    player.facing = 1;
+  } else {
+    player.x = 960;
+    player.y = 900;
+  }
+}
+
+function endJungleIntro() {
+  const intro = shared.jungle;
+  intro.phase = "run";
+  intro.t = 0;
+  intro.bangUntil = tickCount + 160;
+  player.scripted = false;
+  player.speed = 0;
+  player.downwardForce = 0;
+}
+
+function tickJungleIntro() {
+  const intro = shared.jungle;
+  intro.t += 1;
+  if (intro.phase === "fall") {
+    player.pull = 7;
+    player.speed = 0;
+    if (player.y > 860) {
+      intro.phase = "swim";
+      intro.t = 0;
+      player.pull = 0;
+      player.x = 960;
+      player.y = 900;
+      player.facing = -1;
+      for (let i = 0; i < 8; i += 1) {
+        addEffect("puff", player.x + 20 + i * 8, player.y, (Math.random() - 0.5) * 1.2, -1.5, 5, "#b8fff0");
+      }
+    }
+  } else if (intro.phase === "swim") {
+    player.speed = -2.2;
+    player.facing = -1;
+    if (intro.t > 220 || (player.x < 760 && player.y + player.h < 820)) endJungleIntro();
+  }
+}
+
+function poseJungleIntro() {
+  const intro = shared.jungle;
+  if (!intro || intro.phase !== "swim") return;
+  // Lift her out of the pool toward the bank. Gravity already pulled this tick.
+  if (player.y + player.h > 800) player.y -= 3.4;
+  player.downwardForce = 0;
+}
+
+function tickJungleWatch() {
+  const intro = shared.jungle;
+  if (!intro || intro.phase !== "run" || intro.safe) return;
+  if (player.y + player.h < 420) {
+    intro.safe = true;
+    intro.bangUntil = tickCount + 90;
+    return;
+  }
+  intro.grace += 1;
+  if (intro.grace > 700) intro.alert = true;
+}
+
+function drawKelp(view) {
+  if (!level.kelp) return;
+  const box = level.kelp;
+  ctx.save();
+  for (let i = 0; i < 9; i += 1) {
+    const x = box[0] + 20 + i * 24 - view.x;
+    const sway = Math.sin(tickCount * 0.04 + i) * 8;
+    const top = box[1] - 140 - (i % 3) * 24 - view.y;
+    const foot = box[3] - view.y;
+    ctx.strokeStyle = i % 2 ? "rgba(40, 160, 100, 0.85)" : "rgba(20, 120, 80, 0.8)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x, foot);
+    ctx.quadraticCurveTo(x + sway, (top + foot) / 2, x + sway * 0.4, top);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(170, 230, 150, 0.8)";
+    ctx.beginPath();
+    ctx.arc(x + sway * 0.4, top, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawJungleHint() {
+  const intro = shared.jungle;
+  if (!intro) return;
+  let tip = "";
+  if (intro.phase === "fall") tip = "Down through the kelp!";
+  else if (intro.phase === "swim") tip = "Out of the water...";
+  else if (!intro.safe && !intro.alert) tip = intro.grace > 480 ? "They're looking up!" : "Into the trees — they're drinking.";
+  else if (intro.safe && intro.bangUntil > tickCount) tip = "Up in the leaves.";
+  else if (intro.alert && intro.grace < 760) tip = "The tigers noticed you!";
+  if (!tip) return;
+  drawTip(tip, "#102018", "#e7ffe8");
+}
+
+function drawTip(tip, plate, ink) {
+  ctx.font = "16px Georgia";
+  ctx.fillStyle = plate;
+  ctx.globalAlpha = 0.72;
+  const tw = ctx.measureText(tip).width;
+  ctx.fillRect(VIEW_W / 2 - tw / 2 - 14, 58, tw + 28, 32);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = ink;
+  ctx.fillText(tip, VIEW_W / 2 - tw / 2, 80);
+}
+
 function liftFloor(L) {
+  if (L.summon) {
+    const st = shared.service && shared.service[L.x];
+    return { x0: L.x, x1: L.x + L.w, y: st ? st.y : L.low };
+  }
   const move = Math.max(1, L.period - 2 * L.hold);
   const half = move / 2;
   const at = tickCount % L.period;
@@ -2258,6 +3004,49 @@ function liftFloor(L) {
     y = L.high + (L.low - L.high) * ((at - 2 * L.hold - half) / half);
   }
   return { x0: L.x, x1: L.x + L.w, y: y };
+}
+
+// A service lift waits on the floor until she steps on, then rides up and comes back.
+// It advances once per tick. softSolid and carry read the same y; they must not step it again.
+function stepSummon(L) {
+  shared.service = shared.service || {};
+  let st = shared.service[L.x];
+  if (!st) st = shared.service[L.x] = { phase: "wait", y: L.low, prev: L.low, t: 0, stepped: -1 };
+  if (st.stepped === tickCount) return;
+  st.stepped = tickCount;
+  st.prev = st.y;
+  const feet = player ? player.y + player.h : 0;
+  const aboard = player &&
+    player.x + player.w > L.x + 4 && player.x < L.x + L.w - 4 &&
+    feet >= Math.min(st.y, st.prev) - 10 && feet <= Math.max(st.y, st.prev) + 14;
+  if (st.phase === "wait") {
+    st.y = L.low;
+    if (aboard && player.downwardForce >= 0) st.phase = "up";
+  } else if (st.phase === "up") {
+    st.y = Math.max(L.high, st.y - 1.8);
+    if (st.y <= L.high + 0.01) {
+      st.y = L.high;
+      st.phase = "hold";
+      st.t = 0;
+    }
+  } else if (st.phase === "hold") {
+    st.y = L.high;
+    st.t += 1;
+    if (st.t > (L.hold || 90) && !aboard) st.phase = "down";
+  } else {
+    st.y = Math.min(L.low, st.y + 1.8);
+    if (st.y >= L.low - 0.01) {
+      st.y = L.low;
+      st.phase = "wait";
+    }
+  }
+}
+
+function tickServiceLifts() {
+  if (!level.lifts) return;
+  for (let i = 0; i < level.lifts.length; i += 1) {
+    if (level.lifts[i].summon) stepSummon(level.lifts[i]);
+  }
 }
 
 function prepareRubies() {
@@ -2286,6 +3075,14 @@ function tickRubies() {
       feet >= b[1] - 1 && feet <= b[1] + level.standOffset + 2;
     if (standing) {
       st.stood += 1;
+      const shaky = st.stood > (gem.hold || 38) * 0.45;
+      if (tickCount % (shaky ? 2 : 4) === 0) {
+        const along = Math.random();
+        const x = along < 0.2 ? b[0] + 3 : along > 0.8 ? b[2] - 3 : b[0] + Math.random() * (b[2] - b[0]);
+        addEffect("grit", x, b[3] - 1, (Math.random() - 0.5) * 0.35, 0.35 + Math.random() * 0.45,
+          shaky ? 2.4 + Math.random() * 1.6 : 1.6 + Math.random() * 1.2,
+          Math.random() < 0.35 ? "#fff0f3" : "#ff5a78");
+      }
       if (st.stood >= (gem.hold || 38)) {
         st.fallenAt = tickCount;
         for (let k = 0; k < 5; k += 1) {
@@ -2302,13 +3099,22 @@ function tickRubies() {
 function carryOnLifts(b) {
   if (!level.lifts || b.downwardForce < 0) return;
   for (let i = 0; i < level.lifts.length; i += 1) {
-    const cab = liftFloor(level.lifts[i]);
+    const L = level.lifts[i];
+    const cab = liftFloor(L);
     const feet = b.y + b.h;
     if (b.x + b.w <= cab.x0 + 4 || b.x >= cab.x1 - 4) continue;
-    if (Math.abs(feet - cab.y) > level.standOffset + 4) continue;
+    let top = cab.y - 8;
+    let bot = cab.y + level.standOffset + 6;
+    if (L.summon && shared.service && shared.service[L.x]) {
+      const st = shared.service[L.x];
+      top = Math.min(st.prev, st.y) - 12;
+      bot = Math.max(st.prev, st.y) + 16;
+    }
+    if (feet < top || feet > bot) continue;
     b.y = cab.y - b.h;
     b.downwardForce = 0;
     b.jumpHeight = 0;
+    return;
   }
 }
 
@@ -3158,6 +3964,7 @@ function tick() {
     // A storm cloud shocks her as soon as any part of her touches it.
     if (high && level.lightning && touchesKind(player, PIT)) return finish("highPit");
     if (overPit(player)) return finish(high ? "highPit" : "pit");
+    if (level.tide && tideLevel() > 0.72 && inTidePool()) return finish("pit");
     if (level.fields) {
       feelFields();
       if (player.lifted) turnOver(player);
@@ -3165,15 +3972,22 @@ function tick() {
     controlMomo();
   } else if (sunScripted()) {
     tickSunIntro();
+  } else if (beachScripted()) {
+    tickBeachIntro();
+  } else if (jungleScripted()) {
+    tickJungleIntro();
   } else {
     tickTubeIntro();
   }
+  tickServiceLifts();
   if (!riding) {
     // A conveyor carries her along on top of whatever she is doing herself.
     const own = player.speed;
     const carried = beltUnder(player);
     player.speed += carried;
     walk(player);
+    if (beachPlanted()) poseBeachIntro();
+    if (jungleScripted()) poseJungleIntro();
     if (carried) player.speed = own;
     carryOnLifts(player);
   }
@@ -3195,6 +4009,8 @@ function tick() {
   if (level.checkpoints) saveSpot();
   if (endState) return;
   animateMomo();
+  poseBeachRoll();
+  if (level.jungleIntro) tickJungleWatch();
   tickEffects();
   for (let i = 0; i < enemies.length && !endState; i += 1) {
     enemies[i].kind.tick(enemies[i]);
@@ -3320,6 +4136,8 @@ function draw() {
   ctx.save();
   ctx.scale(zoom, zoom);
   drawScenery(view, false);
+  drawBeachHorizon(view);
+  drawUmbrellaShade(view);
   if (level.magmaPoolX) drawMagmaPool(view);
   if (level.dinoRide) drawLongNeck(view);
   if (level.rocket) drawRocket(view);
@@ -3344,6 +4162,8 @@ function draw() {
   drawBolts(view);
   drawBirds(view);
   drawEffects(view);
+  if (level.tide) drawTide(view);
+  if (level.kelp) drawKelp(view);
   drawMomo(view);
   if (level.lights) drawLights(view);
   drawScenery(view, true);
@@ -3358,6 +4178,9 @@ function draw() {
   drawLabel(level.name);
   drawHeat();
   drawSunHint();
+  drawBeachSky();
+  drawBeachHint();
+  drawJungleHint();
 }
 
 function drawLabel(text) {
@@ -3440,6 +4263,8 @@ async function startLevel(id, retry) {
   tickCount = 0;
   if (level.tubeLight) prepareLavaRunPlayer();
   if (level.sunIntro) beginSunIntro();
+  if (level.beachIntro) beginBeachIntro();
+  if (level.jungleIntro) beginJungleIntro(!!retry);
   startLoop();
 }
 
@@ -3463,6 +4288,7 @@ window.addEventListener("keydown", function (event) {
   if (level && (event.code === "BracketRight" || event.code === "BracketLeft")) {
     const step = event.code === "BracketRight" ? 1 : -1;
     const at = LEVEL_ORDER.indexOf(levelId);
+    cameFrom = levelId;
     startLevel(LEVEL_ORDER[(at + step + LEVEL_ORDER.length) % LEVEL_ORDER.length]);
     return;
   }

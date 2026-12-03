@@ -31,15 +31,16 @@ Each level is a sequence of stages with different verbs, not one mechanic stretc
 - Teach a new body mechanic with a short beat before the player has control. The sun opens with Momo hopping on burning feet, then hands over with a hint to ride the carpets.
 - Catchers are part of the scene. Put them where they change how you cross a stage. Do not sprinkle them on a path the player is not meant to walk.
 - Secrets are real routes, not decorations. Ice's blue gate leads to the lava run. The rocket in the ice hideout leads to the moon.
-- The exit should make the next level feel like the answer. Ruby's open gate is the way to the Sun. The sealed Earth gate is a reveal, not a door.
+- The exit should make the next level feel like the answer. Ruby's Earth stair leads to the beach. The Sun stair is the harder climb and leads to the Sun.
 
 ## Story
 
 Momo is going home. Zebra Corp is the obstacle, not the mystery.
 
-- The mine is Corp's dig. The gallery under it is older than Corp: a buried army of stripe idols. That is why the Catchers are zebra-mad. Tourists do not walk through the sculptures. A service lift takes Momo up to a catwalk, and she looks down on the army the way you look down on the terracotta warriors.
-- The chamber has two gates. The Earth gate is sealed (meadow light locked behind stone). The Sun portal is open and is the way out. It still leads to the Cloud level. Do not turn the Earth gate into a playable exit unless the route after it exists.
-- Level order that matters: Ruby then Sun, then Cloud. Sun's sky can show a tear toward Earth. It does not go there yet.
+- The mine is Corp's dig. They broke into an older site while they were mining the moon. The gallery under the works is older than Corp: crystalline carvings of something like a proto-zebra. That is why the Catchers are zebra-mad. The sign says ancient relics. Momo looks down from a catwalk; she does not walk through the sculptures. A service lift takes her up.
+- The site ends in ruby stairs cut before the mine. Down is the Earth gate, and it opens on the beach. Up is the Sun gate, which Corp tried to secure (a gap, cycling beams, a warden). The Sun gate leads to the Sun level. There is no locked door and no missing key.
+- From the beach the way on is under the sea, and under the sea surfaces in the night jungle. The beach is sun, tide, and animals: no catchers. Clouds and umbrellas are the shade. Gulls, crabs, and urchins are the trouble.
+- The jungle opens in a kelp pool. Tigers are drinking. The climb into the canopy is the first thing to do. Coming from the falling level, she drops into that pool. Coming from the sea, she swims out of it.
 - Heat on the Sun is the stage's rule. The crust burns, air and high ground cool her, and riding a sun carpet cools her fastest. Sparks and the guardians at the tear are the things that toast on touch.
 
 ## Stage notes already in the game

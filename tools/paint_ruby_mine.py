@@ -10,40 +10,59 @@ from paint_levels import C, SS, Tile, blur, comp, crumple, noise, paste, paste_b
 
 
 def zebra_idol(tall=150, seed=0):
-    """Carved alien monolith: worn stone, deep stripe inlay, and a watching mask."""
-    rng = random.Random(seed)
-    w = 78
+    """One kyber shard, cut into a proto-zebra. Every mark is clipped to that crystal."""
+    from PIL import Image, ImageChops, ImageDraw
+    w = 86
     tile = Tile(w, tall)
-    # Weathered stone shaft with a flared base.
-    tile.poly([(10, tall - 4), (w - 10, tall - 4), (w - 16, tall - 28), (16, tall - 28)], C("#6A4A38"))
-    tile.d.rounded_rectangle([12 * SS, 6 * SS, (w - 12) * SS, (tall - 26) * SS], radius=10 * SS, fill=C("#C4A888"))
-    tile.d.rounded_rectangle([18 * SS, 14 * SS, (w - 18) * SS, (tall - 34) * SS], radius=8 * SS, fill=C("#EDE2D0"))
-    # Inlaid zebra bands that taper — older than Corp's tidy stripes.
-    for i, y0 in enumerate(range(28, tall - 50, 14)):
-        inset = 22 + (i % 3) * 2
-        if i % 2 == 0:
-            tile.d.rectangle([inset * SS, y0 * SS, (w - inset) * SS, (y0 + 8) * SS], fill=C("#1A1028"))
-        else:
-            tile.d.rectangle([inset * SS, y0 * SS, (w - inset) * SS, (y0 + 3) * SS], fill=C("#8A7060", 120))
-    # Mask face near the crown.
-    tile.d.ellipse([22 * SS, 18 * SS, (w - 22) * SS, 58 * SS], fill=C("#F7F0E4"))
-    tile.d.ellipse([22 * SS, 18 * SS, (w - 22) * SS, 58 * SS], outline=C("#2A1840"), width=2 * SS)
-    for ex in (32, w - 32):
-        tile.circle(ex, 34, 7, C("#1A1028"))
-        tile.circle(ex, 33, 3.2, C("#FFE45C"))
-        tile.circle(ex - 1, 31, 1.2, C("#FFFFFF"))
-    # Brow / crest horns.
-    tile.poly([(28, 16), (34, 4), (38, 16)], C("#2A1840"))
-    tile.poly([(w - 28, 16), (w - 34, 4), (w - 38, 16)], C("#2A1840"))
-    tile.poly([(w / 2 - 4, 48), (w / 2 + 4, 48), (w / 2, 56)], C("#2A1840"))
-    # Tiny rune chips down the sides.
-    for _ in range(5):
-        rx = rng.randint(16, 22)
-        ry = rng.randint(64, tall - 48)
-        tile.line([(rx, ry), (rx + 6, ry - 2)], C("#5A3A28", 160), 1.2)
-        tile.line([(w - rx, ry + 4), (w - rx - 6, ry + 1)], C("#5A3A28", 160), 1.2)
-    return tile.done()
+    scale = tall / 150.0
+    cx = w / 2.0
 
+    def Y(v):
+        return v * scale
+
+    # Left half, crown to base. The right half is this list mirrored, so both sides meet.
+    left = [
+        (cx, Y(1)),
+        (cx - 8, Y(12)), (cx - 20, Y(3)), (cx - 24, Y(16)),
+        (cx - 22, Y(32)), (cx - 7, Y(56)), (cx - 12, Y(70)),
+        (12, Y(84)), (16, Y(128)), (20, Y(140)),
+        (cx, Y(140)),
+    ]
+    right = [(w - x, yy) for x, yy in reversed(left[1:-1])]
+    sil = left + right
+    glows = ("#E7FBFF", "#F4F0FF", "#E4FFF6")
+    deeps = ("#5A46E0", "#6A38C8", "#3E62D8")
+    tile.poly(sil, C(glows[seed % 3]))
+    tile.poly(left, C(deeps[seed % 3]))
+    # The zebra is light caught in the cut: full-width bands, clipped to the shard.
+    yy = 78
+    band = 0
+    while yy < 132:
+        h = 6 if band % 2 == 0 else 3
+        col = C("#1A1038", 235) if band % 2 == 0 else C("#F7FEFF", 220)
+        tile.poly([(8, Y(yy)), (w - 8, Y(yy)), (w - 8, Y(yy + h)), (8, Y(yy + h))], col)
+        yy += 11
+        band += 1
+    # Center facet stays on the midline. A second crease marks the bright face.
+    tile.poly([(cx - 1.05, Y(6)), (cx + 1.05, Y(6)), (cx + 0.7, Y(136)), (cx - 0.7, Y(136))], C("#FFFFFF", 235))
+    for sign in (-1, 1):
+        ey = Y(29)
+        tile.poly([
+            (cx + sign * 5.5, ey), (cx + sign * 14, ey + Y(0.4)),
+            (cx + sign * 13.4, ey + Y(4.2)), (cx + sign * 5.5, ey + Y(3.6)),
+        ], C("#0C0614"))
+        tile.poly([
+            (cx + sign * 7.2, ey + Y(1.3)), (cx + sign * 12.2, ey + Y(1.6)),
+            (cx + sign * 11.4, ey + Y(2.9)),
+        ], C("#FFFFFF"))
+    tile.poly([(cx - 2.2, Y(46)), (cx + 2.2, Y(46)), (cx + 1.2, Y(55)), (cx - 1.2, Y(55))], C("#160E28"))
+    tile.line(sil + [sil[0]], C("#F4FEFF", 210), 1.15)
+    mask = Image.new("L", tile.im.size, 0)
+    ImageDraw.Draw(mask).polygon([(px * SS, py * SS) for px, py in sil], fill=255)
+    tile.im.putalpha(ImageChops.multiply(tile.im.getchannel("A"), mask))
+    tile.poly([(16, Y(138)), (w - 16, Y(138)), (w - 8, tall - 1), (8, tall - 1)], C("#2C1848"))
+    tile.poly([(24, Y(138)), (w - 24, Y(138)), (cx, Y(147))], C("#C4B8F0"))
+    return tile.done()
 
 def seal_shaft(rgb, X, Y):
     """Striped jambs around the service-elevator shaft. The shaft itself stays open."""
@@ -53,9 +72,9 @@ def seal_shaft(rgb, X, Y):
     glow(rgb, X, Y, cx, (y0 + y1) / 2, 120, (180, 70, 110), 0.55)
     glow(rgb, X, Y, cx, world.DECK_TOP, 70, (255, 210, 120), 0.45)
     jamb = 14
-    # Stripes only on the header. The walk-in below world.SEAL[3] stays open.
+    # Stripes mark the shaft above the walk-in only. The floor of the bay stays clear.
     left = (X >= x0 - jamb) & (X < x0) & (Y >= world.SHAFT_CAP[3]) & (Y < world.SEAL[3])
-    right = (X >= x1) & (X < x1 + jamb) & (Y >= 250) & (Y < y1)
+    right = (X >= x1) & (X < x1 + jamb) & (Y >= world.SHAFT_CAP[3]) & (Y < world.SEAL[3])
     stripe = (((Y.astype(np.int32) // 16) % 2) == 0) & (left | right)
     comp(rgb, rgbf("#5A2438"), aa(left | right) * 0.35)
     comp(rgb, rgbf("#FFE45C"), aa(stripe) * 0.9)
@@ -67,39 +86,19 @@ def seal_shaft(rgb, X, Y):
 
 
 def sealed_earth_gate(rgb, X, Y, box):
-    """Dormant Earth portal: meadow glow locked behind a carved zebra seal-ring."""
+    """Open Earth portal: meadow light in a crystal ring on the old stair."""
     from paint_worlds import aa, glow
-    x0, y0, x1, y1 = box
-    gate = (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
-    shade = np.clip((Y - y0) / max(y1 - y0, 1), 0, 1)
-    stone = ramp(shade * np.ones((1, X.shape[1]), np.float32),
-                 [(0, "#5A4868"), (0.45, "#3A2A50"), (1, "#241830")])
-    comp(rgb, stone, aa(gate))
-    cx, cy = (x0 + x1) / 2, y0 + 120
-    glow(rgb, X, Y, cx, cy, 120, (40, 140, 70), 0.8)
-    glow(rgb, X, Y, cx, cy, 54, (180, 220, 120), 0.65)
-    face = Tile(x1 - x0, y1 - y0)
-    w, h = x1 - x0, y1 - y0
-    # Outer carved ring with stripe wedges.
-    face.circle(w / 2, 120, 78, C("#E8DFC8"))
-    face.circle(w / 2, 120, 68, C("#1A1438"))
-    for i in range(12):
-        a0 = i * 30
-        col = C("#E8DFC8") if i % 2 == 0 else C("#2A1840")
-        face.d.pieslice([(w / 2 - 78) * SS, (120 - 78) * SS, (w / 2 + 78) * SS, (120 + 78) * SS],
-                        a0, a0 + 30, fill=col)
-    face.circle(w / 2, 120, 52, C("#143028"))
-    face.circle(w / 2, 120, 40, C("#2A6A38"))
-    face.circle(w / 2, 120, 22, C("#A8F090"))
-    face.circle(w / 2, 120, 10, C("#E8FFE0"))
-    # Lock bars across the iris.
-    face.line([(w / 2 - 70, 120), (w / 2 + 70, 120)], C("#1A1438"), 7)
-    face.line([(w / 2, 50), (w / 2, 190)], C("#1A1438"), 7)
-    # Pedestal stripes below the ring.
-    for band_y in (220, 270, 320):
-        face.d.rectangle([24 * SS, band_y * SS, (w - 24) * SS, (band_y + 14) * SS], fill=C("#E8DFC8", 200))
-        face.d.rectangle([24 * SS, (band_y + 14) * SS, (w - 24) * SS, (band_y + 22) * SS], fill=C("#1A1438", 180))
-    paste(rgb, face.done(), x0, y0, 0.94)
+    x0, y0, x1, y1 = world.EARTH_DOOR
+    for jx0, jx1 in ((x0 - 28, x0 - 4), (x1 + 4, x1 + 28)):
+        jamb = (X >= jx0) & (X < jx1) & (Y >= y0 - 16) & (Y < y1 - 8)
+        comp(rgb, rgbf("#E7FFF4"), aa(jamb) * 0.9)
+        vein = jamb & (((Y + jx0) % 18) < 5)
+        comp(rgb, rgbf("#7C6AD8"), aa(vein) * 0.55)
+    lintel = (X >= x0 - 28) & (X < x1 + 28) & (Y >= y0 - 28) & (Y < y0 - 4)
+    comp(rgb, rgbf("#D8FFE8"), aa(lintel) * 0.85)
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    glow(rgb, X, Y, cx, cy, 170, (70, 190, 110), 0.75)
+    glow(rgb, X, Y, cx, cy, 70, (230, 255, 220), 0.55)
 
 
 def paint():
@@ -139,14 +138,12 @@ def paint():
         comp(rgb, ramp(depth * np.ones((1, W), np.float32),
                        [(0, "#2A0A18"), (0.4, "#5A1020"), (1, "#1A0810")]), aa(chute))
 
-    # Light: Earth gate (green, sealed), Sun door, cave mouth.
-    ex0, ey0, ex1, ey1 = world.EARTH_GATE
-    glow(rgb, X, Y, (ex0 + ex1) / 2, (ey0 + ey1) / 2 - 40, 220, (30, 110, 60), 0.55)
+    # Light from the two old gates.
+    ex0, ey0, ex1, ey1 = world.EARTH_DOOR
+    glow(rgb, X, Y, (ex0 + ex1) / 2, (ey0 + ey1) / 2, 220, (30, 110, 60), 0.55)
     sx0, sy0, sx1, sy1 = world.SUN_DOOR
     cx, cy = (sx0 + sx1) / 2, (sy0 + sy1) / 2
-    glow(rgb, X, Y, cx, cy, 340, (140, 70, 10), 0.9)
-    mouth = np.clip((X - (W - 500)) / 500, 0, 1) ** 2
-    comp(rgb, rgbf("#FFD98A"), mouth * 0.7 * np.ones((H, 1), np.float32))
+    glow(rgb, X, Y, cx, cy, 280, (140, 70, 10), 0.9)
     scatter_sparkles(rgb, ~solid & (Y < 500) & (Y > 40), 220, 36, (2, 6), ("#FFB0C8", "#FFFFFF", "#FF7090"), 0.7)
     # Ancient gold dust in the chamber.
     scatter_sparkles(rgb, ~solid & (X > 5600) & (Y < 480), 80, 41, (3, 7), ("#FFE45C", "#FFFFFF", "#FFB060"), 0.85)
@@ -194,9 +191,16 @@ def paint():
     seal = structure & (X >= world.SEAL[0]) & (X < world.SEAL[2])
     comp(metal, rgbf("#8A2030"), aa(seal) * 0.4)
     comp(rgb, metal, aa(structure))
+    # The old stairs are ruby, not Corp plate.
+    for x0, y0, x1, y1 in world.RUBY_STAIRS:
+        step = structure & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
+        comp(rgb, rgbf("#E23A58"), aa(step) * 0.72)
+        lip = step & (Y < y0 + 5)
+        comp(rgb, rgbf("#FFD0DC"), aa(lip) * 0.85)
 
-    # Earth gate carved face (overwrites metal for that box).
-    sealed_earth_gate(rgb, X, Y, world.EARTH_GATE)
+    # Earth gate carved face is no longer a locked wall. The door itself is the exit.
+    sealed_earth_gate(rgb, X, Y, (world.EARTH_DOOR[0] - 30, world.EARTH_DOOR[1] - 20,
+                                  world.EARTH_DOOR[0] + 16, world.EARTH_DOOR[3]))
     seal_shaft(rgb, X, Y)
 
     # Arrival ledge glow (moon shaft).
@@ -220,12 +224,11 @@ def paint():
         x0, y0, x1, y1 = box
         glow(rgb, X, Y, (x0 + x1) / 2, (y0 + y1) / 2, 36, (160, 20, 60), 0.35)
 
-    # Relic army under the gallery, plus the two flanking the Earth gate.
+    # Crystalline relics under the gallery only. The gates are ahead, not more statues in the stairs.
     idol_spots = []
     for i, (x0, y0, x1, y1) in enumerate(world.TOTEMS):
-        tall = 150 if i % 2 else 132
-        idol_spots.append((x0 - 8, y0 - tall + 8, tall, 30 + i))
-    idol_spots += [(6010, 250, 170, 21), (6350, 250, 170, 22)]
+        tall = 156 if i % 2 else 136
+        idol_spots.append((x0 - 16, y0 - tall + 6, tall, 30 + i))
     for tx, ty, tall, seed in idol_spots:
         paste(rgb, zebra_idol(tall, seed), tx, ty, 0.96)
 
@@ -241,11 +244,11 @@ def paint():
     board(world.SIGNS["careful"], world.FLOOR, [("Don't linger", 12), ("on the gems", 12)], words="#FF8496")
     board(world.SIGNS["lift"], world.FLOOR, [("ORE LIFT", 14), ("Ride up >>>", 12)])
     board(world.SIGNS["seal"], world.FLOOR, [("SERVICE LIFT", 13), ("Step on, ride up", 11)], face="#4A1020", words="#FF8A9A")
-    board(world.SIGNS["archive"], world.CATWALK[1], [("GALLERY", 14), ("Army below", 12)], face="#201040", words="#E8D0FF")
-    board(world.SIGNS["relic"], world.CATWALK[1], [("Look down", 13), ("Don't drop in", 12)], face="#201040", words="#FFE45C")
-    board(world.SIGNS["chamber"], world.FLOOR, [("Two Gates", 15), ("one still open", 12)], face="#2A1020")
-    board(world.SIGNS["earth"], world.FLOOR - 20, [("EARTH GATE", 13), ("Sealed", 14)], face="#143020", words="#A8F090", wide=150)
-    board(world.SIGNS["sun"], world.DAIS[1], [("SUN PORTAL", 13), ("The way through", 11)], face="#2A1020")
+    board(world.SIGNS["archive"], world.CATWALK[1], [("GALLERY", 14), ("Ancient relics", 12)], face="#201040", words="#E8D0FF")
+    board(world.SIGNS["relic"], world.CATWALK[1], [("Look down", 13), ("Older than Corp", 11)], face="#201040", words="#FFE45C")
+    board(world.SIGNS["chamber"], world.FORK[1], [("Two old gates", 13), ("Down, or up", 12)], face="#3A1028")
+    board(world.SIGNS["earth"], world.EARTH_STEPS[2][1], [("EARTH GATE", 13), ("To the beach", 12)], face="#143020", words="#A8F090", wide=160)
+    board(world.SIGNS["sun"], world.SUN_STEPS[1][1], [("SUN GATE", 14), ("Corp barred this", 11)], face="#2A1020", wide=170)
 
     # Zebra Corp badge (stage 1 only).
     badge = Tile(70, 70)
@@ -281,5 +284,5 @@ def paint():
     paste(rgb, ring.done(), sun_cx - rw / 2, sun_cy - rh / 2, 0.9)
     sun_door(rgb, X, Y, sun_cx, sun_cy, (sx1 - sx0) * 0.42, 42)
     leave_a = aa(leave)
-    comp(rgb, rgbf("#FFE27A"), leave_a * 0.35)
+    comp(rgb, rgbf("#B6F0C0"), leave_a * 0.55)
     return np.clip(rgb, 0, 255)

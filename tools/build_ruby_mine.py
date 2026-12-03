@@ -12,9 +12,10 @@ From left to right:
     the drop        she arrives from the Moon shaft onto a short ledge above the mine floor
     the works       Corp's ruby tunnel: Catchers, carts, gem hops, an ore lift
     the seal        a Restricted wall; a service elevator is the only way on
-    the gallery     a catwalk above the relic army — look down, don't walk through
-    the archive     the excavated floor under that walk: zebra-stripe relics in rows
-    the chamber     the wow: a sealed Earth gate and an open Sun portal, heavily guarded
+    the gallery     a catwalk above the ancient relics — look down, don't walk through
+    the archive     the excavated floor under that walk: crystalline proto-zebra carvings
+    the fork        Corp's dig breaks into the old site. Ruby stairs, cut before the mine:
+                    down to the Earth gate, up to the Sun gate Corp tried to secure
 
     python tools/build_ruby_mine.py
     python tools/build_ruby_mine.py --list
@@ -57,7 +58,7 @@ DECKS = [
 SEAL = (2840, 0, 2990, 470)
 SHAFT = (2990, 300, 3090, FLOOR)     # punched empty below the catwalk lip
 SHAFT_CAP = (2990, 0, 3090, 220)
-PIT_LIP = (3090, 360, 3220, FLOOR)   # keeps the army floor from joining the shaft
+PIT_LIP = (3360, 420, 3440, FLOOR)   # stops a stroll into the army; the lift bay stays open
 # Gallery catwalk above the relics. Meets the down-lift just before x=5040.
 CATWALK = (3010, DECK_TOP, 5010, DECK_BOT)
 # Ceiling teeth over the gallery (well above the walk).
@@ -71,19 +72,38 @@ TOTEMS = []
 for i, x in enumerate(range(3280, 4900, 240)):
     TOTEMS.append((x, 548, x + 46, FLOOR))
     TOTEMS.append((x + 110, 528, x + 156, FLOOR))
-# Chamber: sealed Earth monument (not an exit) and raised dais for the Sun portal.
-EARTH_GATE = (6100, 340, 6320, FLOOR)   # monument height — open cave air above, not a full wall
-DAIS = (7200, 460, 8600, 500)
-DAIS_STEPS = [
-    (7000, 520, 7200, 560),
-    (7100, 490, 7200, 520),
+# The dig breaks into the old site. A terrace, then two ruby stairs.
+# Down is the Earth gate. Up is the Sun gate, which Corp tried to lock down.
+# Each tread overlaps the next and shares an edge, so the stair reads as carved ruby.
+FORK_STEPS = [
+    (5480, 300, 5940, 356),
+    (5840, 356, 6260, 412),
 ]
+FORK = (6160, 412, 6440, 470)
+EARTH_STEPS = [
+    (6340, 470, 6720, 528),
+    (6620, 528, 7000, 586),
+    (6900, 558, 8400, 600),
+]
+SUN_STEPS = [
+    (6680, 340, 7000, 412),
+    (6920, 280, 7240, 340),
+    (7160, 220, 7480, 280),
+    (7400, 176, 7860, 220),
+]
+RUBY_STAIRS = FORK_STEPS + [FORK] + EARTH_STEPS + SUN_STEPS
+# Earth gate is a real exit on the low stair. Sun gate is the high, guarded one.
+EARTH_DOOR = (7920, 400, 8200, FLOOR)
+SUN_DOOR = (7640, 30, 7840, 176)
+# Kept so older paint calls have a box. Not a solid wall.
+EARTH_GATE = EARTH_DOOR
+DAIS = SUN_STEPS[-1]
 ORE_LIFTS = [
     {"x": 2680, "w": 110, "low": 560, "high": 270, "period": 400, "hold": 65},
     {"x": 5040, "w": 110, "low": 560, "high": 270, "period": 460, "hold": 75},
 ]
-# Service elevator, flush with the mine floor so she can walk on.
-SERVICE_LIFT = {"x": 2996, "w": 88, "low": 600, "high": 270, "period": 460, "hold": 90}
+# Service elevator, flush with the mine floor. It waits there until she steps on.
+SERVICE_LIFT = {"x": 2996, "w": 88, "low": 600, "high": 270, "period": 460, "hold": 90, "summon": True}
 LIFTS = ORE_LIFTS + [SERVICE_LIFT]
 RAILS = []
 for L in ORE_LIFTS:
@@ -101,12 +121,11 @@ RUBIES = [
     _ruby(280, 360), _ruby(420, 300), _ruby(580, 240), _ruby(760, 300), _ruby(940, 220),
     _ruby(1120, 280), _ruby(1300, 200), _ruby(1480, 260),
     _ruby(1700, 210), _ruby(1920, 170), _ruby(2140, 230), _ruby(2320, 280),
-    # stage 2: hops along the gallery, above the army
+    # stage 2: hops along the gallery
     _ruby(3340, 200), _ruby(3680, 160), _ruby(4020, 210), _ruby(4360, 170),
     _ruby(4680, 200), _ruby(4900, 180),
-    # stage 3: chamber approach gems onto the dais
-    _ruby(5700, 320), _ruby(5920, 280), _ruby(6600, 340), _ruby(6820, 300),
-    _ruby(6940, 360),
+    # the jump from the terrace onto the sun stair
+    _ruby(6500, 322),
 ]
 HOLD = 38
 HOLD_TIGHT = 26
@@ -118,28 +137,30 @@ SIGNS = {
     "seal": 2680,
     "archive": 3860,
     "relic": 4520,
-    "chamber": 5600,
-    "earth": 6200,
-    "sun": 7400,
+    "chamber": 6120,
+    "earth": 7600,
+    "sun": 7000,
 }
 
 # Floor workers, archive hunters, chamber elite.
 GUARDS = [
-    [600, 540], [1400, 540], [2200, 540],
-    [2500, 230],
-    [3400, 230], [4100, 230], [4700, 230],
-    [5400, 230],
-    [6500, 540], [7600, 420], [8000, 420], [8300, 420],
+    [600, 540], [1400, 540], [2100, 540],
+    [4300, 230], [4800, 230],
 ]
+# Warden paces the sun shelf. Sentry waits on the earth stair.
+WARDENS = [[7420, 136, 7400, 7520]]
+SENTRIES = [[7460, 518]]
 
-# Blue Sun portal on the dais; green mouth beyond as the leave-through.
-SUN_DOOR = (7800, 200, 8040, 430)
-MOUTH = (8800, 0, W, H)
+# Earth gate (green) on the low stair. Sun gate (blue) on the high shelf.
+# The old full-height mouth is a wall now, so the stairs are the only ways out.
+EARTH_EXIT = EARTH_DOOR
+END_WALL = (8600, 0, W, H)
 CHECKPOINTS = [
     [2500, 2420, 230],
     [3600, 3480, 230],
-    [5300, 5250, 230],
-    [7100, 7050, 555],
+    [6240, 6180, 372],
+    [7700, 7600, 518],
+    [7520, 7420, 136],
 ]
 
 
@@ -150,18 +171,16 @@ def build_cells():
     for x0, x1 in PITS:
         draw.rectangle([x0, FLOOR, x1 - 1, H - 1], fill=EMPTY)
         draw.rectangle([x0, LAVA, x1 - 1, H - 1], fill=PIT)
-    boxes = [START, LEDGE, SEAL, SHAFT_CAP, PIT_LIP, CATWALK, EARTH_GATE, DAIS]
-    boxes += PILLARS + DECKS + RAILS + TOTEMS + DAIS_STEPS + ARCHIVE_TEETH
+    boxes = [START, LEDGE, SEAL, SHAFT_CAP, PIT_LIP, CATWALK]
+    boxes += PILLARS + DECKS + RAILS + TOTEMS + ARCHIVE_TEETH + RUBY_STAIRS
     for box in boxes:
         x0, y0, x1, y1 = box
         draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=SOLID)
     # Shaft under the catwalk lip — the service cab travels here.
     draw.rectangle([SHAFT[0], SHAFT[1], SHAFT[2] - 1, SHAFT[3] - 1], fill=EMPTY)
-    # Far wall and exits.
-    draw.rectangle([MOUTH[0], FLOOR, W - 1, H - 1], fill=SOLID)
+    draw.rectangle([END_WALL[0], END_WALL[1], END_WALL[2] - 1, END_WALL[3] - 1], fill=SOLID)
     draw.rectangle([SUN_DOOR[0], SUN_DOOR[1], SUN_DOOR[2] - 1, SUN_DOOR[3] - 1], fill=BLUE)
-    draw.rectangle([MOUTH[0], 200, MOUTH[2] - 1, FLOOR - 1], fill=EXIT)
-    draw.rectangle([W - 24, 0, W - 1, H - 1], fill=SOLID)
+    draw.rectangle([EARTH_EXIT[0], EARTH_EXIT[1], EARTH_EXIT[2] - 1, EARTH_EXIT[3] - 1], fill=EXIT)
     return np.asarray(image).copy()
 
 
