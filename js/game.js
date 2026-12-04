@@ -413,7 +413,7 @@ function drawBody(b, view) {
   const w = b.w + 2 * pad.side;
   const h = b.h + pad.top + pad.bottom;
   if (x + w < view.x || x > view.x + view.w || y + h < view.y || y > view.y + view.h) return;
-  const sprite = picturesOf(b)[b.shown];
+  const sprite = picturesOf(b)[b.pose ?? b.shown];
   if (sprite && sprite.naturalWidth) ctx.drawImage(sprite, Math.round(x - view.x), Math.round(y - view.y), w, h);
 }
 
@@ -1227,7 +1227,74 @@ function guard(low, high) {
   };
 }
 
+// The Rookie commits to one direction when he raises his net. The player can
+// bait the charge and cross during the net-fumble recovery.
+const ROOKIE_TELL = 28;
+const ROOKIE_DASH = 18;
+const ROOKIE_RECOVERY = 48;
+
+function tickRookie(e) {
+  if (e.gone || !near(e, 2)) return;
+  const dx = player.x + player.w / 2 - (e.x + e.w / 2);
+  const grounded = onGround(e);
+  e.speed = 0;
+  e.pose = null;
+
+  if (e.phase === "patrol" && grounded) {
+    if (!player.hidden && Math.abs(dx) <= 105 && Math.abs(player.y - e.y) <= 48) {
+      e.facing = dx < 0 ? -1 : 1;
+      e.phase = "windup";
+      e.timer = ROOKIE_TELL;
+    } else {
+      if (e.x <= e.patrolLeft) e.facing = 1;
+      if (e.x >= e.patrolRight) e.facing = -1;
+      e.speed = e.facing * 0.85;
+    }
+  }
+
+  if (e.phase === "windup") e.pose = 2;
+  if (e.phase === "dash") {
+    e.pose = 1;
+    e.speed = e.facing * 4.5;
+  }
+  if (e.phase === "recover") e.pose = 3;
+
+  // Check the lead foot so a charge stops at the lip of the ledge.
+  if (e.speed && !solidAt(leading(e) + e.speed, e.y + e.h + 10)) e.speed = 0;
+  walk(e);
+
+  if (e.phase === "patrol") {
+    if (grounded && !e.speed) e.facing *= -1;
+    return;
+  }
+  if (e.phase === "dash") catchMomo(e);
+
+  e.timer -= 1;
+  if (e.phase === "dash" && (!e.speed || e.timer <= 0)) {
+    e.phase = "recover";
+    e.timer = ROOKIE_RECOVERY;
+  } else if (e.timer <= 0 && e.phase === "windup") {
+    e.phase = "dash";
+    e.timer = ROOKIE_DASH;
+  } else if (e.timer <= 0 && e.phase === "recover") {
+    e.phase = "patrol";
+  }
+}
+
 const ENEMIES = {
+  rookie: {
+    sprite: "rookie", w: 40, h: 40, bonk: true,
+    setup: function (e, spot) {
+      e.patrolLeft = spot[3];
+      e.patrolRight = spot[4];
+      e.phase = "patrol";
+      e.timer = 0;
+      e.loopTo = 2;
+      e.rate = 10;
+      e.pad = { side: 13, top: 14, bottom: 0 };
+    },
+    tick: tickRookie
+  },
   catcher: {
     sprite: "catcher", w: 40, h: 40, bonk: true,
     setup: function (e) {

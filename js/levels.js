@@ -21,6 +21,7 @@ function same(prefix, count) {
 // Enemy pictures. Momo has her own sprite sheets: see "Momo" in game.js.
 const SPRITES = {
   catcher: pair("art/sprites/mrcatcher", 2),
+  rookie: pair("art/sprites/rookie_", 4),
   warden: pair("art/sprites/warden_", 2),
   sentry: pair("art/sprites/sentry_", 2),
   sleeper: same("art/sprites/mrcatcher_asleep", 1),
@@ -127,8 +128,7 @@ const LEVELS = {
     dust: "#f4f1c9",
     alive: ["pollen", ["beacon", { spots: [[685, 74, 150]] }], ["shimmer", { per: 4 }]],
     player: { x: 48, y: 80, speed: 7, jumpGain: 1, jumpLimit: 6 },
-    catcher: { speed: 0.2, hop: 0, jumpGain: 1.5, jumpLimit: 2 },
-    enemies: [["catcher", 700, 100]],
+    enemies: [["rookie", 700, 100, 695, 780]],
     caught: MODALS.capturedFirst,
     pit: null,
     next: "volcano"
