@@ -382,6 +382,7 @@ function picturesOf(b) {
 }
 
 function animate(b) {
+  if (b.pose != null) return;
   const frames = picturesOf(b);
   let mode = "animate";
   if (!b.always) {
@@ -1238,7 +1239,7 @@ function tickRookie(e) {
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const grounded = onGround(e);
   e.speed = 0;
-  e.pose = null;
+  e.pose = 0;
 
   if (e.phase === "patrol" && grounded) {
     if (!player.hidden && Math.abs(dx) <= 105 && Math.abs(player.y - e.y) <= 48) {
@@ -1254,7 +1255,8 @@ function tickRookie(e) {
 
   if (e.phase === "windup") e.pose = 2;
   if (e.phase === "dash") {
-    e.pose = 1;
+    // Alternate extended and compressed strides during the short charge.
+    e.pose = 4 + Math.floor((ROOKIE_DASH - e.timer) / 4) % 2;
     e.speed = e.facing * 4.5;
   }
   if (e.phase === "recover") e.pose = 3;
@@ -1264,7 +1266,12 @@ function tickRookie(e) {
   walk(e);
 
   if (e.phase === "patrol") {
-    if (grounded && !e.speed) e.facing *= -1;
+    if (e.speed) {
+      e.walkTicks += 1;
+      e.pose = Math.floor(e.walkTicks / 8) % 2;
+    } else if (grounded) {
+      e.facing *= -1;
+    }
     return;
   }
   if (e.phase === "dash") catchMomo(e);
@@ -1289,8 +1296,7 @@ const ENEMIES = {
       e.patrolRight = spot[4];
       e.phase = "patrol";
       e.timer = 0;
-      e.loopTo = 2;
-      e.rate = 10;
+      e.walkTicks = 0;
       e.pad = { side: 13, top: 14, bottom: 0 };
     },
     tick: tickRookie

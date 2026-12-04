@@ -21,7 +21,7 @@ function same(prefix, count) {
 // Enemy pictures. Momo has her own sprite sheets: see "Momo" in game.js.
 const SPRITES = {
   catcher: pair("art/sprites/mrcatcher", 2),
-  rookie: pair("art/sprites/rookie_", 4),
+  rookie: pair("art/sprites/rookie_", 6),
   warden: pair("art/sprites/warden_", 2),
   sentry: pair("art/sprites/sentry_", 2),
   sleeper: same("art/sprites/mrcatcher_asleep", 1),
