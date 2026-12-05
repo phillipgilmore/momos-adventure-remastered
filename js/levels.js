@@ -23,7 +23,8 @@ const SPRITES = {
   catcher: pair("art/sprites/mrcatcher", 2),
   rookie: pair("art/sprites/rookie_", 8),
   caveWarden: pair("art/sprites/cave_warden_", 5),
-  gateWarden: pair("art/sprites/gate_warden_", 5),
+  gateWarden: pair("art/sprites/earth_warden_", 5),
+  solarWarden: pair("art/sprites/solar_warden_", 5),
   sentry: pair("art/sprites/sentry_", 2),
   sleeper: same("art/sprites/mrcatcher_asleep", 1),
   lavaBall: same("art/sprites/lava_ball", 2),
@@ -263,7 +264,7 @@ const LEVELS = {
     belt: [5150, 5850, 600, -2],
     checkpoints: [[2350, 2350, 255], [2800, 2800, 555], [3670, 3580, 555], [5000, 4990, 555], [6000, 6000, 555], [7210, 7205, 555]],
     enemies: [
-      ["patrol", 980, 540, 980, 1200, 0],
+      ["gateWarden", 1060, 540, 985, 1190],
       ["patrol", 2060, 540, 2060, 2060, 0, -1],
       ["patrol", 2130, 540, 2130, 2130, 0, -1],
       ["patrol", 2260, 550, 2260, 2440, 0],
@@ -274,6 +275,7 @@ const LEVELS = {
     ],
     spotted: MODALS.spotted,
     zapped: MODALS.zapped,
+    netted: { ...MODALS.netted, action: "Try Again" },
     next: "ruby"
   },
   ruby: {
@@ -326,7 +328,7 @@ const LEVELS = {
       ["caveWarden", 1400, 540], ["caveWarden", 4530, 217],
       ["catcher", 600, 540], ["catcher", 2100, 540],
       ["rookie", 4300, 230, 4220, 4380], ["rookie", 4800, 230, 4730, 4880],
-      ["gateWarden", 7530, 108, 7495, 7590],
+      ["gateWarden", 7530, 108, 7495, 7590, "solar"],
       ["gateWarden", 7780, 500, 7725, 7855]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },

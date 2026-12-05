@@ -1256,6 +1256,31 @@ function clearGrabwellSight(e, dx, dy, range, height) {
   return true;
 }
 
+function startWardenHop(e) {
+  if (e.downwardForce !== 0 || !onGround(e) || solidAt(e.x + 6, e.y - 32) || solidAt(e.x + e.w - 6, e.y - 32)) return;
+  e.downwardForce = -1.35;
+  e.jumpHeight = 0;
+  e.jumpGain = 1;
+  e.jumpLimit = 32 / e.h;
+}
+
+function drawWardenThrust(e, view) {
+  if (e.downwardForce >= 0) return;
+  const x = e.x + e.w / 2 - e.facing * 13 - view.x;
+  const y = e.y + e.h - 9 - view.y;
+  ctx.save();
+  ctx.fillStyle = "#f68143";
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y);
+  ctx.lineTo(x + 5, y);
+  ctx.lineTo(x - e.facing * 3, y + 13 + tickCount % 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#fff0b0";
+  ctx.fillRect(x - 2, y, 4, 7);
+  ctx.restore();
+}
+
 function tickMineWarden(e) {
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
@@ -1280,6 +1305,7 @@ function tickMineWarden(e) {
   if (e.plodding) {
     e.call = null;
     if (Math.abs(dx) > 4 && onGround(e)) e.speed = e.facing * 1.1;
+    if (levelId === "ruby" && dy < -20 && Math.abs(dx) < 70) startWardenHop(e);
     walkGrabwell(e);
     if (e.speed) e.plodTicks += 1;
     e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
@@ -1309,7 +1335,7 @@ function tickGateWarden(e) {
     e.pose = 3;
     e.windup -= 1;
     if (e.windup === 0) {
-      e.net = { x: e.x + e.w / 2 + e.facing * 14, y: e.y + 14, vx: e.facing * 5.5, vy: -2.5, age: 0 };
+      launchGuardNet(e);
       e.netCooldown = 125;
       e.recover = 32;
       e.pose = 4;
@@ -1323,6 +1349,9 @@ function tickGateWarden(e) {
 
     if (sees && Math.abs(dx) >= 64 && Math.abs(dx) <= 235 && !e.net && e.netCooldown === 0) {
       e.windup = 24;
+      e.netAimX = player.x + player.w / 2;
+      e.netAimY = player.y + player.h / 2;
+      startWardenHop(e);
       e.pose = 3;
     } else if (!sees || Math.abs(dx) > 8) {
       const pace = sees ? 2.65 : 0.85;
@@ -1337,14 +1366,24 @@ function tickGateWarden(e) {
   catchMomo(e);
 }
 
+function launchGuardNet(e) {
+  const x = e.x + e.w / 2 + e.facing * 14;
+  const y = e.y + 14;
+  const dx = e.netAimX - x;
+  const dy = e.netAimY - y;
+  const flight = e.solar ? Math.hypot(dx, dy) / 7.2 : Math.max(24, Math.abs(dx) / 5.5);
+  const gravity = e.solar ? 0 : 0.18;
+  e.net = { x, y, vx: dx / flight, vy: dy / flight - gravity * (flight - 1) / 2, gravity, solar: e.solar, age: 0 };
+}
+
 function tickGuardNet(e) {
   const net = e.net;
   net.x += net.vx;
   net.y += net.vy;
-  net.vy += 0.16;
+  net.vy += net.gravity;
   net.age += 1;
   const radius = Math.min(13, 4 + net.age * 0.6);
-  if (net.age >= 47 || solidAt(net.x + Math.sign(net.vx) * radius, net.y) ||
+  if (net.age >= 53 || solidAt(net.x + Math.sign(net.vx) * radius, net.y) ||
       solidAt(net.x, net.y + radius)) {
     e.net = null;
     return;
@@ -1358,11 +1397,11 @@ function drawGuardNet(net, view) {
   const radius = Math.min(13, 4 + net.age * 0.6);
   ctx.save();
   ctx.translate(net.x - view.x, net.y - view.y);
-  ctx.rotate(net.age * 0.11 * Math.sign(net.vx));
-  ctx.strokeStyle = "#33291f";
+  ctx.rotate(net.solar ? Math.atan2(net.vy, net.vx) : net.age * 0.11 * Math.sign(net.vx));
+  ctx.strokeStyle = net.solar ? "#aa244a" : "#33291f";
   ctx.lineWidth = 3;
   ctx.strokeRect(-radius, -radius, radius * 2, radius * 2);
-  ctx.strokeStyle = "#f5ae66";
+  ctx.strokeStyle = net.solar ? "#ffb0b9" : "#f5ae66";
   ctx.lineWidth = 1.5;
   ctx.strokeRect(-radius, -radius, radius * 2, radius * 2);
   ctx.beginPath();
@@ -1498,6 +1537,7 @@ const ENEMIES = {
     },
     tick: tickMineWarden,
     draw: function (e, view) {
+      if (levelId === "ruby") drawWardenThrust(e, view);
       const call = e.call;
       if (call && (tickCount - call.since) % 95 < 62) drawGrabwellCall("OVER THERE!", e, view);
     }
@@ -1543,6 +1583,12 @@ const ENEMIES = {
     setup: function (e, spot) {
       e.postLeft = spot[3];
       e.postRight = spot[4];
+      e.solar = spot[5] === "solar";
+      if (e.solar) {
+        e.right = spriteFrames(SPRITES.solarWarden.right);
+        e.left = spriteFrames(SPRITES.solarWarden.left);
+      }
+      e.pull = 1.25;
       e.netCooldown = 24;
       e.windup = 0;
       e.recover = 0;
@@ -1551,7 +1597,8 @@ const ENEMIES = {
     },
     tick: tickGateWarden,
     draw: function (e, view) {
-      if (e.windup > 0) drawGrabwellCall("NET!", e, view);
+      drawWardenThrust(e, view);
+      if (e.windup > 0) drawGrabwellCall(e.solar ? "LASER NET!" : "NET!", e, view);
       if (e.net) drawGuardNet(e.net, view);
     }
   },
