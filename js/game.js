@@ -1470,9 +1470,10 @@ function tickMineWarden(e) {
 
 // A pack has a vertical beat of its own. In the vault the gravity lane also
 // nudges the Warden's patrol toward the ceiling or floor.
-function flyGateWarden(e, x, y) {
-  const nextX = e.x + clamp(x - e.x, -2.25, 2.25);
-  const climb = e.solar ? 2.1 : 1.45;
+function flyGateWarden(e, x, y, unstable = false) {
+  const pace = unstable ? 4.2 : 2.25;
+  const nextX = e.x + clamp(x - e.x, -pace, pace);
+  const climb = unstable ? 3.4 : e.solar ? 2.1 : 1.45;
   const nextY = e.y + clamp(y - e.y, -climb, climb);
   const clear = function (px, py) {
     return !solidAt(px + 5, py + 3) && !solidAt(px + e.w - 5, py + 3) &&
@@ -1483,13 +1484,53 @@ function flyGateWarden(e, x, y) {
   e.thrusting = true;
 }
 
+function tickWardenBurnout(e) {
+  if (!e.burnout) {
+    if (e.packHeat < (e.solar ? 128 : 246)) return false;
+    e.burnout = e.solar ? 106 : 181;
+    e.windup = 0;
+    e.recover = 0;
+    e.speed = 0;
+    e.downwardForce = 0;
+    e.stallX = e.postLeft - 35;
+    e.stallY = Math.max(42, e.y - 77);
+  }
+
+  e.pose = e.burnout % 12 < 6 ? 3 : 4;
+  if (e.solar) {
+    // Kick into the ceiling-side wall and sputter away from the approach to the portal.
+    const jitter = Math.sin(e.burnout * 0.29);
+    flyGateWarden(e, e.stallX + jitter * 15, e.stallY + jitter * 22, true);
+    e.thrusting = e.burnout % 12 < 6;
+    if (e.burnout % 9 === 0 && near(e, 1)) {
+      addEffect("sparkle", e.x + e.w / 2 - e.facing * 13, e.y + e.h - 9, 1.5, 0.7, 4, "#ff9259");
+    }
+    e.burnout -= 1;
+  } else {
+    e.thrusting = false;
+    e.pose = 4;
+    walk(e);
+    if (e.downwardForce === 0 && onGround(e)) e.burnout -= 1;
+  }
+  if (e.burnout === 0) {
+    e.packHeat = 0;
+    e.netCooldown = Math.max(e.netCooldown, 32);
+  }
+  return true;
+}
+
 function tickGateWarden(e) {
   if (e.net) tickGuardNet(e);
-  if (endState || e.gone) return;
+  if (endState || e.gone || tickWardenBurnout(e)) return;
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
   const sees = clearGrabwellSight(e, dx, dy, e.solar ? 345 : 310, e.solar ? 210 : 155);
   const rally = grabwellRally(e, 190);
+  if (e.solar) {
+    e.packHeat = sees || e.windup ? e.packHeat + 1 : Math.max(0, e.packHeat - 0.45);
+  } else if (e.thrusting) {
+    e.packHeat += 1;
+  }
   const previousX = e.x;
   e.speed = 0;
   e.pose = 0;
@@ -1532,6 +1573,7 @@ function tickGateWarden(e) {
     e.windup -= 1;
     if (e.windup === 0) {
       launchGuardNet(e);
+      e.packHeat += e.solar ? 108 : 18;
       e.netCooldown = e.solar ? 82 : 122;
       e.recover = e.solar ? 18 : 30;
       e.pose = 4;
@@ -1788,6 +1830,8 @@ const ENEMIES = {
         e.left = spriteFrames(SPRITES.solarWarden.left);
       }
       e.netCooldown = 24;
+      e.packHeat = 0;
+      e.burnout = 0;
       e.windup = 0;
       e.recover = 0;
       e.stride = 0;
@@ -1796,7 +1840,8 @@ const ENEMIES = {
     tick: tickGateWarden,
     draw: function (e, view) {
       drawWardenThrust(e, view);
-      if (e.windup > 0) drawGrabwellCall(e.solar ? "LASER NET!" : "NET!", e, view);
+      if (e.burnout) drawGrabwellCall(e.solar ? "THRUSTER FAULT!" : "RECHARGING", e, view);
+      else if (e.windup > 0) drawGrabwellCall(e.solar ? "LASER NET!" : "NET!", e, view);
       if (e.net) drawGuardNet(e.net, view);
     }
   },
