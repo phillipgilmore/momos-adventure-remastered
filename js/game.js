@@ -1247,21 +1247,26 @@ function walkGrabwell(e) {
   walk(e);
 }
 
-function tickCaveWarden(e) {
+function clearGrabwellSight(e, dx, dy, range, height) {
+  if (e.gone || anyScripted() || Math.abs(dx) > range || Math.abs(dy) > height) return false;
+  const samples = Math.ceil(Math.hypot(dx, dy) / 12);
+  for (let i = 1; i < samples; i += 1) {
+    if (solidAt(e.x + e.w / 2 + dx * i / samples, e.y + e.h / 2 + dy * i / samples)) return false;
+  }
+  return true;
+}
+
+function tickMineWarden(e) {
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
-  let sees = !e.gone && !anyScripted() && Math.abs(dx) <= 330 && Math.abs(dy) <= 86;
-  const samples = Math.ceil(Math.hypot(dx, dy) / 12);
-  for (let i = 1; sees && i < samples; i += 1) {
-    sees = !solidAt(e.x + e.w / 2 + dx * i / samples, e.y + e.h / 2 + dy * i / samples);
-  }
+  const sees = clearGrabwellSight(e, dx, dy, 330, 86);
 
   e.speed = 0;
   e.pose = 0;
   if (!sees) {
     e.hiddenTicks = 0;
     e.plodding = false;
-    shared.wardenCall = null;
+    e.call = null;
     walk(e);
     return;
   }
@@ -1273,22 +1278,103 @@ function tickCaveWarden(e) {
   }
 
   if (e.plodding) {
-    shared.wardenCall = null;
+    e.call = null;
     if (Math.abs(dx) > 4 && onGround(e)) e.speed = e.facing * 1.1;
     walkGrabwell(e);
     if (e.speed) e.plodTicks += 1;
     e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
     catchMomo(e);
   } else {
-    const previous = shared.wardenCall;
-    shared.wardenCall = {
+    const previous = e.call;
+    e.call = {
       x: player.hidden && previous ? previous.x : player.x,
-      since: previous ? previous.since : tickCount,
-      warden: e
+      since: previous ? previous.since : tickCount
     };
-    e.pose = 1 + Math.floor((tickCount - shared.wardenCall.since) / 10) % 2;
+    e.pose = 1 + Math.floor((tickCount - e.call.since) / 10) % 2;
     walk(e);
   }
+}
+
+function tickGateWarden(e) {
+  const dx = player.x + player.w / 2 - (e.x + e.w / 2);
+  const dy = player.y + player.h / 2 - (e.y + e.h / 2);
+  const sees = clearGrabwellSight(e, dx, dy, 310, 95);
+  if (e.net) tickGuardNet(e);
+  if (endState || e.gone) return;
+
+  e.speed = 0;
+  e.pose = 0;
+  if (e.netCooldown > 0) e.netCooldown -= 1;
+  if (e.windup > 0) {
+    e.pose = 3;
+    e.windup -= 1;
+    if (e.windup === 0) {
+      e.net = { x: e.x + e.w / 2 + e.facing * 14, y: e.y + 14, vx: e.facing * 5.5, vy: -2.5, age: 0 };
+      e.netCooldown = 125;
+      e.recover = 32;
+      e.pose = 4;
+    }
+  } else if (e.recover > 0) {
+    e.recover -= 1;
+    e.pose = 4;
+  } else if (onGround(e)) {
+    if (sees) e.facing = dx < 0 ? -1 : 1;
+    else if (e.x <= e.postLeft || e.x >= e.postRight) e.facing = e.x <= e.postLeft ? 1 : -1;
+
+    if (sees && Math.abs(dx) >= 64 && Math.abs(dx) <= 235 && !e.net && e.netCooldown === 0) {
+      e.windup = 24;
+      e.pose = 3;
+    } else if (!sees || Math.abs(dx) > 8) {
+      const pace = sees ? 2.65 : 0.85;
+      e.speed = clamp(e.x + e.facing * pace, e.postLeft, e.postRight) - e.x;
+    }
+  }
+  walkGrabwell(e);
+  if (e.speed) {
+    e.stride += 1;
+    e.pose = 1 + Math.floor(e.stride / (sees ? 6 : 12)) % 2;
+  }
+  catchMomo(e);
+}
+
+function tickGuardNet(e) {
+  const net = e.net;
+  net.x += net.vx;
+  net.y += net.vy;
+  net.vy += 0.16;
+  net.age += 1;
+  const radius = Math.min(13, 4 + net.age * 0.6);
+  if (net.age >= 47 || solidAt(net.x + Math.sign(net.vx) * radius, net.y) ||
+      solidAt(net.x, net.y + radius)) {
+    e.net = null;
+    return;
+  }
+  if (!anyScripted() && touching({ x: net.x - radius, y: net.y - radius, w: radius * 2, h: radius * 2 }, player, true)) {
+    finish("netted");
+  }
+}
+
+function drawGuardNet(net, view) {
+  const radius = Math.min(13, 4 + net.age * 0.6);
+  ctx.save();
+  ctx.translate(net.x - view.x, net.y - view.y);
+  ctx.rotate(net.age * 0.11 * Math.sign(net.vx));
+  ctx.strokeStyle = "#33291f";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-radius, -radius, radius * 2, radius * 2);
+  ctx.strokeStyle = "#f5ae66";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-radius, -radius, radius * 2, radius * 2);
+  ctx.beginPath();
+  for (let line = -2; line <= 2; line += 1) {
+    const at = line * radius / 3;
+    ctx.moveTo(at, -radius);
+    ctx.lineTo(at, radius);
+    ctx.moveTo(-radius, at);
+    ctx.lineTo(radius, at);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawGrabwellCall(text, e, view) {
@@ -1312,9 +1398,12 @@ function tickRookie(e) {
   const previousSpeed = e.speed;
   e.speed = 0;
   e.pose = 0;
-  const call = shared.wardenCall;
-  const recruited = call && Math.abs(e.homeX - call.warden.x) <= 310 && Math.abs(e.y - call.warden.y) <= 95;
-  const searchX = recruited ? call.x + (e.homeX < call.warden.x ? -52 : 52) : null;
+  const recruited = shared.wardens?.find(function (warden) {
+    return warden.call && !warden.gone &&
+      Math.abs(e.homeX - warden.x) <= 310 && Math.abs(e.y - warden.y) <= 95;
+  });
+  const call = recruited?.call;
+  const searchX = call ? call.x + (e.homeX < recruited.x ? -52 : 52) : null;
 
   if (recruited && player.hidden) {
     e.phase = "patrol";
@@ -1405,10 +1494,11 @@ const ENEMIES = {
       e.hiddenTicks = 0;
       e.plodTicks = 0;
       e.pad = { side: 20, top: 16, bottom: 0 };
+      (shared.wardens ??= []).push(e);
     },
-    tick: tickCaveWarden,
+    tick: tickMineWarden,
     draw: function (e, view) {
-      const call = shared.wardenCall;
+      const call = e.call;
       if (call && (tickCount - call.since) % 95 < 62) drawGrabwellCall("OVER THERE!", e, view);
     }
   },
@@ -1448,53 +1538,21 @@ const ENEMIES = {
     },
     draw: drawSleeper
   },
-  // Corp security on the sun stair. He keeps to his post, shows the lunge, then dashes.
-  warden: {
-    sprite: "warden", w: 44, h: 44,
+  gateWarden: {
+    sprite: "gateWarden", w: 48, h: 48,
     setup: function (e, spot) {
-      e.leftBound = spot[3];
-      e.rightBound = spot[4];
-      e.facing = 1;
-      e.jumpGain = 1.2;
-      e.jumpLimit = 2;
-      e.tell = 0;
-      e.lamp = 0;
+      e.postLeft = spot[3];
+      e.postRight = spot[4];
+      e.netCooldown = 24;
+      e.windup = 0;
+      e.recover = 0;
+      e.stride = 0;
+      e.pad = { side: 20, top: 16, bottom: 0 };
     },
-    tick: function (e) {
-      if (e.gone || !near(e, 2)) return;
-      const see = !player.hidden && Math.abs(player.y - e.y) < 90 && Math.abs(player.x - e.x) < 300;
-      let dir = see ? (player.x < e.x ? -1 : 1) : e.facing;
-      const ahead = e.x + dir * 10;
-      if (ahead < e.leftBound || ahead + e.w > e.rightBound) dir *= -1;
-      const close = see && Math.abs(player.x - e.x) < 100;
-      e.tell = close ? e.tell + 1 : 0;
-      e.lamp = see ? Math.min(1, e.lamp + 0.08) : Math.max(0, e.lamp - 0.04);
-      if (close && e.tell % 76 < 20) {
-        e.speed = 0;
-        e.facing = player.x < e.x ? -1 : 1;
-      } else {
-        e.speed = dir * (see ? 2.5 : 1.15);
-        e.facing = dir;
-        if (close && e.tell % 76 === 20 && e.downwardForce === 0) e.downwardForce = -7;
-      }
-      walk(e);
-      catchMomo(e);
-    },
+    tick: tickGateWarden,
     draw: function (e, view) {
-      if (e.lamp < 0.05) return;
-      const x = e.x + e.w / 2 - view.x;
-      const y = e.y + 10 - view.y;
-      const reach = 70 * e.lamp;
-      ctx.save();
-      ctx.globalAlpha = 0.35 * e.lamp;
-      ctx.fillStyle = "#ffe9a0";
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + e.facing * reach, y - 16);
-      ctx.lineTo(x + e.facing * reach, y + 18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      if (e.windup > 0) drawGrabwellCall("NET!", e, view);
+      if (e.net) drawGuardNet(e.net, view);
     }
   },
   // A miner who wandered down the old stair. Slow, and he shows the hop before he takes it.

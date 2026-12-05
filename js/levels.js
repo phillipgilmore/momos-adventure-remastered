@@ -23,7 +23,7 @@ const SPRITES = {
   catcher: pair("art/sprites/mrcatcher", 2),
   rookie: pair("art/sprites/rookie_", 8),
   caveWarden: pair("art/sprites/cave_warden_", 5),
-  warden: pair("art/sprites/warden_", 2),
+  gateWarden: pair("art/sprites/gate_warden_", 5),
   sentry: pair("art/sprites/sentry_", 2),
   sleeper: same("art/sprites/mrcatcher_asleep", 1),
   lavaBall: same("art/sprites/lava_ball", 2),
@@ -321,16 +321,15 @@ const LEVELS = {
     ],
     zapped: MODALS.zapped,
     checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [6240, 6180, 372], [7700, 7600, 518], [7520, 7420, 136]],
-    enemies: spots("catcher", [
-      [600, 540],
-      [1400, 540],
-      [2100, 540],
-      [4300, 230],
-      [4800, 230]
-    ]).concat([
-      ["warden", 7420, 136, 7400, 7520],
-      ["sentry", 7460, 518]
-    ]),
+    // The gallery foreman can rally the two Rookies. Each gate has its own armored guard.
+    enemies: [
+      ["caveWarden", 1400, 540], ["caveWarden", 4530, 217],
+      ["catcher", 600, 540], ["catcher", 2100, 540],
+      ["rookie", 4300, 230, 4220, 4380], ["rookie", 4800, 230, 4730, 4880],
+      ["gateWarden", 7530, 108, 7495, 7590],
+      ["gateWarden", 7780, 500, 7725, 7855]
+    ],
+    netted: { ...MODALS.netted, action: "Try Again" },
     next: "beach",
     blueNext: "sun"
   },
