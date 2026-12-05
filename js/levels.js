@@ -21,7 +21,8 @@ function same(prefix, count) {
 // Enemy pictures. Momo has her own sprite sheets: see "Momo" in game.js.
 const SPRITES = {
   catcher: pair("art/sprites/mrcatcher", 2),
-  rookie: pair("art/sprites/rookie_", 6),
+  rookie: pair("art/sprites/rookie_", 8),
+  caveWarden: pair("art/sprites/cave_warden_", 5),
   warden: pair("art/sprites/warden_", 2),
   sentry: pair("art/sprites/sentry_", 2),
   sleeper: same("art/sprites/mrcatcher_asleep", 1),
@@ -469,6 +470,7 @@ const LEVELS = {
       ["beacon", { spots: [[6390, 120, 220]], color: "#ffe9a0" }]],
     player: { x: 200, y: 10, outfit: "miner" },
     enemies: [
+      ["caveWarden", 830, 140],
       ["rookie", 700, 100, 635, 770], ["rookie", 185, 395, 125, 195],
       ["rookie", 1000, 195, 985, 1060], ["rookie", 1570, 200, 1500, 1590],
       ["rookie", 2000, 100, 1975, 2070], ["rookie", 2500, 50, 2430, 2570],

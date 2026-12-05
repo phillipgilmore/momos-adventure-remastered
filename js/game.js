@@ -1234,6 +1234,77 @@ const ROOKIE_TELL = 28;
 const ROOKIE_DASH = 18;
 const ROOKIE_RECOVERY = 48;
 
+function walkGrabwell(e) {
+  // Probe under the next lead foot so the crew can follow a slope and stop at a drop.
+  if (e.speed) {
+    const foot = leading(e) + e.speed - e.facing * 6;
+    let supported = false;
+    for (let drop = 0; drop <= 20 && !supported; drop += 1) {
+      supported = solidAt(foot, e.y + e.h + drop);
+    }
+    if (!supported) e.speed = 0;
+  }
+  walk(e);
+}
+
+function tickCaveWarden(e) {
+  const dx = player.x + player.w / 2 - (e.x + e.w / 2);
+  const dy = player.y + player.h / 2 - (e.y + e.h / 2);
+  let sees = !e.gone && !anyScripted() && Math.abs(dx) <= 330 && Math.abs(dy) <= 86;
+  const samples = Math.ceil(Math.hypot(dx, dy) / 12);
+  for (let i = 1; sees && i < samples; i += 1) {
+    sees = !solidAt(e.x + e.w / 2 + dx * i / samples, e.y + e.h / 2 + dy * i / samples);
+  }
+
+  e.speed = 0;
+  e.pose = 0;
+  if (!sees) {
+    e.hiddenTicks = 0;
+    e.plodding = false;
+    shared.wardenCall = null;
+    walk(e);
+    return;
+  }
+
+  e.facing = dx < 0 ? -1 : 1;
+  if (!e.plodding) {
+    e.hiddenTicks = player.hidden ? e.hiddenTicks + 1 : 0;
+    e.plodding = e.hiddenTicks * STEP > 5000;
+  }
+
+  if (e.plodding) {
+    shared.wardenCall = null;
+    if (Math.abs(dx) > 4 && onGround(e)) e.speed = e.facing * 1.1;
+    walkGrabwell(e);
+    if (e.speed) e.plodTicks += 1;
+    e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
+    catchMomo(e);
+  } else {
+    const previous = shared.wardenCall;
+    shared.wardenCall = {
+      x: player.hidden && previous ? previous.x : player.x,
+      since: previous ? previous.since : tickCount,
+      warden: e
+    };
+    e.pose = 1 + Math.floor((tickCount - shared.wardenCall.since) / 10) % 2;
+    walk(e);
+  }
+}
+
+function drawGrabwellCall(text, e, view) {
+  ctx.save();
+  ctx.font = "bold 13px sans-serif";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#252b23";
+  ctx.fillStyle = "#fff1cd";
+  const x = e.x + e.w / 2 - view.x;
+  const y = e.y - 19 - view.y;
+  ctx.strokeText(text, x, y);
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
 function tickRookie(e) {
   if (e.gone || !near(e, 2)) return;
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
@@ -1241,12 +1312,34 @@ function tickRookie(e) {
   const previousSpeed = e.speed;
   e.speed = 0;
   e.pose = 0;
+  const call = shared.wardenCall;
+  const recruited = call && Math.abs(e.homeX - call.warden.x) <= 310 && Math.abs(e.y - call.warden.y) <= 95;
+  const searchX = recruited ? call.x + (e.homeX < call.warden.x ? -52 : 52) : null;
+
+  if (recruited && player.hidden) {
+    e.phase = "patrol";
+    e.timer = 0;
+    e.searching = true;
+    if (grounded && Math.abs(searchX - e.x) > 8) {
+      e.facing = searchX < e.x ? -1 : 1;
+      e.speed = e.facing * 1.2;
+    }
+    walkGrabwell(e);
+    e.pose = 6 + Math.floor((tickCount - call.since) / 20) % 2;
+    return;
+  }
+  e.searching = false;
 
   if (e.phase === "patrol" && grounded) {
     if (!player.hidden && Math.abs(dx) <= 105 && Math.abs(player.y - e.y) <= 48) {
       e.facing = dx < 0 ? -1 : 1;
       e.phase = "windup";
       e.timer = ROOKIE_TELL;
+    } else if (recruited) {
+      if (Math.abs(searchX - e.x) > 8) {
+        e.facing = searchX < e.x ? -1 : 1;
+        e.speed = e.facing * 1.2;
+      }
     } else {
       if (e.x <= e.patrolLeft) e.facing = 1;
       if (e.x >= e.patrolRight) e.facing = -1;
@@ -1264,16 +1357,7 @@ function tickRookie(e) {
   }
   if (e.phase === "recover") e.pose = 3;
 
-  // Probe under the next lead foot. A short slope is walkable, but a ledge or lava stops the charge.
-  if (e.speed) {
-    const foot = leading(e) + e.speed - e.facing * 6;
-    let supported = false;
-    for (let drop = 0; drop <= 20 && !supported; drop += 1) {
-      supported = solidAt(foot, e.y + e.h + drop);
-    }
-    if (!supported) e.speed = 0;
-  }
-  walk(e);
+  walkGrabwell(e);
 
   if (e.phase === "patrol") {
     if (e.speed) {
@@ -1302,6 +1386,7 @@ const ENEMIES = {
   rookie: {
     sprite: "rookie", w: 40, h: 40, bonk: true,
     setup: function (e, spot) {
+      e.homeX = spot[1];
       e.patrolLeft = spot[3];
       e.patrolRight = spot[4];
       e.phase = "patrol";
@@ -1309,7 +1394,23 @@ const ENEMIES = {
       e.walkTicks = 0;
       e.pad = { side: 13, top: 14, bottom: 0 };
     },
-    tick: tickRookie
+    tick: tickRookie,
+    draw: function (e, view) {
+      if (e.searching) drawGrabwellCall("?", e, view);
+    }
+  },
+  caveWarden: {
+    sprite: "caveWarden", w: 48, h: 48,
+    setup: function (e) {
+      e.hiddenTicks = 0;
+      e.plodTicks = 0;
+      e.pad = { side: 20, top: 16, bottom: 0 };
+    },
+    tick: tickCaveWarden,
+    draw: function (e, view) {
+      const call = shared.wardenCall;
+      if (call && (tickCount - call.since) % 95 < 62) drawGrabwellCall("OVER THERE!", e, view);
+    }
   },
   catcher: {
     sprite: "catcher", w: 40, h: 40, bonk: true,
