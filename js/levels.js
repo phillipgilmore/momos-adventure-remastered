@@ -296,7 +296,6 @@ const LEVELS = {
       ["beacon", { spots: [[8060, 470, 200]], color: "#6aff90", alpha: 0.28 }]],
     dust: "#f7c3dc",
     player: { x: 60, y: 380, outfit: "miner", jump: -10 },
-    catcher: { speed: 2.1, sight: 360, hop: 0, jumpGain: 1.5, jumpLimit: 2.2, clever: true },
     rubies: [
       { box: [280, 360, 358, 394], hold: 38 },
       { box: [420, 300, 498, 334], hold: 38 },
@@ -329,12 +328,13 @@ const LEVELS = {
       [7540, 148, 7760, 148, 210, 80, 0]
     ],
     zapped: MODALS.zapped,
-    checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [6240, 6180, 372], [7700, 7600, 518], [7520, 7420, 136]],
+    checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [6240, 6180, 316],
+      [7700, 7600, 518, [390, 558]], [7520, 7420, 136, [0, 220]]],
     enemies: [
       // The first floor, first lift landing, then the established gallery encounter.
       ["caveWarden", 480, 539, 245], ["caveWarden", 2560, 210, 90], ["caveWarden", 4530, 217],
       ["rookie", 255, 550, 225, 315], ["rookie", 840, 550, 780, 910],
-      ["catcher", 1400, 540], ["catcher", 2100, 540],
+      ["rookie", 1400, 540, 1320, 1470], ["rookie", 2100, 540, 2030, 2170],
       ["rookie", 2390, 217, 2370, 2430], ["rookie", 2610, 217, 2575, 2618],
       ["rookie", 4300, 230, 4220, 4380], ["rookie", 4800, 230, 4730, 4880],
       // The second lift opens onto two routes, with a foreman on each.

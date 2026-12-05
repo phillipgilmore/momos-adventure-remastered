@@ -1234,10 +1234,88 @@ const ROOKIE_TELL = 28;
 const ROOKIE_DASH = 18;
 const ROOKIE_RECOVERY = 48;
 
-function walkGrabwell(e) {
-  // Probe under the next lead foot so the crew can follow a slope and stop at a drop.
-  if (e.speed) {
-    const foot = leading(e) + e.speed - e.facing * 6;
+// Try a nearby landing when a step is too tall to walk or the floor drops away.
+function grabwellFits(e, x, y) {
+  if (x < 0 || x + e.w > collision.width || y < 0) return false;
+  for (const sx of [x + 6, x + e.w / 2, x + e.w - 6]) {
+    for (const sy of [y + 2, y + e.h / 2, y + e.h - 1]) {
+      if (solidAt(sx, sy) || cellAt(sx, sy) === PIT) return false;
+    }
+  }
+  return true;
+}
+
+function grabwellArc(arc, t) {
+  const across = clamp((t - 0.30) / 0.35, 0, 1);
+  const up = Math.min(1, t / 0.30);
+  const down = Math.max(0, (t - 0.65) / 0.35);
+  const y = arc.y0 + (arc.top - arc.y0) * up + (arc.y1 - arc.top) * down;
+  return { x: arc.x0 + (arc.x1 - arc.x0) * across, y };
+}
+
+function beginGrabwellTraverse(e) {
+  const rookie = e.kind === ENEMIES.rookie;
+  const rise = rookie ? 70 : 108;
+  const drop = rookie ? 105 : 148;
+  const feet = e.y + e.h;
+  for (const distance of [30, 44, 60, 76]) {
+    const x = e.x + e.facing * distance;
+    for (let step = -rise; step <= drop; step += 1) {
+      if (Math.abs(step) <= 20) continue;
+      const floor = feet + step;
+      const y = e.y + step;
+      if (!solidAt(x + 6, floor) || !solidAt(x + e.w - 6, floor) || !grabwellFits(e, x, y)) continue;
+      const arc = { x0: e.x, y0: e.y, x1: x, y1: y, top: Math.min(e.y, y) - 12,
+        age: 0, duration: rookie ? 32 : 24, up: step < 0 };
+      let clear = true;
+      for (let i = 1; i <= arc.duration && clear; i += 1) {
+        const point = grabwellArc(arc, i / arc.duration);
+        clear = grabwellFits(e, point.x, point.y);
+      }
+      if (clear) {
+        e.ledge = arc;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function tickGrabwellTraverse(e) {
+  if (!e.ledge) return false;
+  const arc = e.ledge;
+  arc.age += 1;
+  const point = grabwellArc(arc, arc.age / arc.duration);
+  if (!grabwellFits(e, point.x, point.y)) {
+    e.ledge = null;
+    e.speed = 0;
+    e.downwardForce = 0;
+    walk(e);
+    return true;
+  }
+  e.x = point.x;
+  e.y = point.y;
+  e.speed = 0;
+  e.downwardForce = arc.age === arc.duration ? 0 : -1;
+  const rookie = e.kind === ENEMIES.rookie;
+  e.pose = rookie ? (arc.up ? 2 : 5) : 3 + Math.floor(arc.age / 6) % 2;
+  if (arc.age === arc.duration) {
+    e.ledge = null;
+    if (rookie) {
+      e.phase = "patrol";
+      e.ledgeRest = arc.up ? 36 : 24;
+      e.ledgeStumble = !arc.up;
+      e.ledgeRestText = arc.up ? "HUFF..." : "WHOA!";
+    }
+  }
+  return true;
+}
+
+function walkGrabwell(e, canTraverse = false) {
+  const x = e.x;
+  const wanted = e.speed;
+  if (wanted) {
+    const foot = leading(e) + wanted - Math.sign(wanted) * 6;
     let supported = false;
     for (let drop = 0; drop <= 20 && !supported; drop += 1) {
       supported = solidAt(foot, e.y + e.h + drop);
@@ -1245,6 +1323,10 @@ function walkGrabwell(e) {
     if (!supported) e.speed = 0;
   }
   walk(e);
+  if (canTraverse && wanted && e.x === x && !e.buried && e.downwardForce === 0 &&
+      tickCount >= (e.nextLedgeCheck || 0) && onGround(e)) {
+    if (!beginGrabwellTraverse(e)) e.nextLedgeCheck = tickCount + 9;
+  }
 }
 
 function clearGrabwellSight(e, dx, dy, range, height) {
@@ -1254,14 +1336,6 @@ function clearGrabwellSight(e, dx, dy, range, height) {
     if (solidAt(e.x + e.w / 2 + dx * i / samples, e.y + e.h / 2 + dy * i / samples)) return false;
   }
   return true;
-}
-
-function startWardenHop(e) {
-  if (e.downwardForce !== 0 || !onGround(e) || solidAt(e.x + 6, e.y - 32) || solidAt(e.x + e.w - 6, e.y - 32)) return;
-  e.downwardForce = -1.35;
-  e.jumpHeight = 0;
-  e.jumpGain = 1;
-  e.jumpLimit = 32 / e.h;
 }
 
 function drawWardenThrust(e, view) {
@@ -1313,18 +1387,32 @@ function answerGrabwellCall(e) {
     e.facing = dx < 0 ? -1 : 1;
     e.speed = e.facing * (seesPlayer ? 2.15 : 1.55);
   }
-  walkGrabwell(e);
+  walkGrabwell(e, e.kind === ENEMIES.caveWarden);
   if (seesPlayer) catchMomo(e);
   return true;
 }
 
 function tickMineWarden(e) {
+  if (e.gone) return;
+  if (tickGrabwellTraverse(e)) {
+    catchMomo(e);
+    return;
+  }
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
   const sees = clearGrabwellSight(e, dx, dy, 330, 86);
 
   e.speed = 0;
   e.pose = 0;
+  if (!sees && e.plodding && e.pursuit && tickCount < e.pursuit.until) {
+    const approach = e.pursuit.x - e.x;
+    e.facing = approach < 0 ? -1 : 1;
+    if (Math.abs(approach) > 6) e.speed = e.facing * 1.4;
+    walkGrabwell(e, true);
+    if (e.speed) e.plodTicks += 1;
+    e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
+    return;
+  }
   if (!sees) {
     e.hiddenTicks = 0;
     e.seenTicks = 0;
@@ -1347,6 +1435,7 @@ function tickMineWarden(e) {
   }
 
   e.facing = dx < 0 ? -1 : 1;
+  e.pursuit = { x: player.x, until: tickCount + 100 };
   if (!e.plodding) {
     e.hiddenTicks = player.hidden ? e.hiddenTicks + 1 : 0;
     e.seenTicks = player.hidden ? 0 : e.seenTicks + 1;
@@ -1369,8 +1458,7 @@ function tickMineWarden(e) {
       e.speed = e.facing * (player.hidden ? 1.1 : 1.55);
       if (e.postRadius > 0) e.speed = clamp(e.x + e.speed, e.homeX - e.postRadius, e.homeX + e.postRadius) - e.x;
     }
-    if (levelId === "ruby" && dy < -20 && Math.abs(dx) < 70) startWardenHop(e);
-    walkGrabwell(e);
+    walkGrabwell(e, true);
     if (e.speed) e.plodTicks += 1;
     e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
     catchMomo(e);
@@ -1525,6 +1613,16 @@ function drawGrabwellCall(text, e, view) {
 
 function tickRookie(e) {
   if (e.gone || !near(e, 2)) return;
+  if (tickGrabwellTraverse(e)) return;
+  if (e.ledgeRest > 0) {
+    e.ledgeRest -= 1;
+    // His momentum carries him into a short stagger. The fumble pose is safe to pass.
+    const stumbling = e.ledgeStumble && e.ledgeRest > 17;
+    e.speed = stumbling ? e.facing * (e.ledgeRest > 20 ? 1.2 : -0.6) : 0;
+    e.pose = stumbling && e.ledgeRest > 20 ? 5 : 3;
+    walkGrabwell(e);
+    return;
+  }
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const grounded = onGround(e);
   const previousSpeed = e.speed;
@@ -1533,6 +1631,8 @@ function tickRookie(e) {
   const recruited = grabwellRally(e);
   const call = recruited?.call;
   const searchX = recruited ? grabwellSearchX(e, recruited) : null;
+  const heightGap = Math.abs(player.y - e.y);
+  const canPursue = !player.hidden && Math.abs(dx) <= 145 && heightGap <= 150;
 
   if (recruited && player.hidden) {
     e.phase = "patrol";
@@ -1542,7 +1642,7 @@ function tickRookie(e) {
       e.facing = searchX < e.x ? -1 : 1;
       e.speed = e.facing * 1.55;
     }
-    walkGrabwell(e);
+    walkGrabwell(e, true);
     e.pose = 6 + Math.floor((tickCount - call.since) / 20) % 2;
     return;
   }
@@ -1553,6 +1653,9 @@ function tickRookie(e) {
       e.facing = dx < 0 ? -1 : 1;
       e.phase = "windup";
       e.timer = ROOKIE_TELL;
+    } else if (canPursue && heightGap > 48) {
+      e.facing = dx < 0 ? -1 : 1;
+      e.speed = e.facing * 1.75;
     } else if (recruited) {
       if (Math.abs(searchX - e.x) > 8) {
         e.facing = searchX < e.x ? -1 : 1;
@@ -1575,7 +1678,8 @@ function tickRookie(e) {
   }
   if (e.phase === "recover") e.pose = 3;
 
-  walkGrabwell(e);
+  walkGrabwell(e, !!recruited || canPursue);
+  if (e.ledge) return;
 
   if (e.phase === "patrol") {
     if (e.speed) {
@@ -1613,7 +1717,8 @@ const ENEMIES = {
     },
     tick: tickRookie,
     draw: function (e, view) {
-      if (e.searching) drawGrabwellCall("?", e, view);
+      if (e.ledgeRest > 0) drawGrabwellCall(e.ledgeRestText, e, view);
+      else if (e.searching) drawGrabwellCall("?", e, view);
     }
   },
   caveWarden: {
@@ -1628,7 +1733,6 @@ const ENEMIES = {
     },
     tick: tickMineWarden,
     draw: function (e, view) {
-      if (levelId === "ruby") drawWardenThrust(e, view);
       const call = e.call;
       if (call && (tickCount - call.since) % 95 < 62) {
         drawGrabwellCall(call === e.rubyAlarm ? "WHO'S THERE?" : "OVER THERE!", e, view);
@@ -4338,14 +4442,17 @@ function drawBelt(view) {
 
 // ---------------------------------------------------------------- starting again part of the way through
 
-// A long level can have checkpoints: [how far she has to get, and the x and y she starts again from after a
-// fall]. Only a fall brings her back to one. Coming to the level any other way starts it from the beginning.
+// Checkpoints store [trigger x, spawn x, spawn y], optionally followed by a route's trigger y range.
+// A retry starts at the last checkpoint. Entering the level starts at the beginning.
 let savedSpot = null;      // { level, spot }: the last checkpoint she reached, and in which level
 
 function saveSpot() {
   level.checkpoints.forEach(function (spot) {
-    if (player.x < spot[0]) return;
-    if (!savedSpot || savedSpot.level !== levelId || savedSpot.spot[0] < spot[0]) savedSpot = { level: levelId, spot: spot };
+    if (player.x < spot[0] || (spot[3] && (player.y < spot[3][0] || player.y > spot[3][1]))) return;
+    const changedRoute = spot[3] && savedSpot?.spot[3] && spot !== savedSpot.spot;
+    if (!savedSpot || savedSpot.level !== levelId || savedSpot.spot[0] < spot[0] || changedRoute) {
+      savedSpot = { level: levelId, spot: spot };
+    }
   });
 }
 
