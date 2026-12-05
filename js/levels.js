@@ -252,8 +252,13 @@ const LEVELS = {
       { box: [4275, 330, 4355, 600], pull: -4 },
       { box: [4355, 330, 4960, 410], pull: -4 },
       { box: [6190, 150, 7190, 600], pull: -4, every: [180, 180, 180], other: 4, carries: "ore" },
-      { box: [7290, 150, 7370, 600], pull: -4 },
-      { box: [7370, 150, 8150, 240], pull: -4 },
+      { box: [7290, 150, 7410, 600], pull: -4 },
+      { box: [7430, 150, 7545, 600], pull: 4 },
+      { box: [7565, 150, 7685, 600], pull: -4 },
+      { box: [7705, 150, 7820, 600], pull: 4 },
+      { box: [7840, 150, 7940, 600], pull: -4 },
+      { box: [7960, 150, 8030, 600], pull: 4 },
+      { box: [8030, 150, 8150, 600], pull: -4 },
       { box: [8150, 150, 8270, 675], pull: -4, name: "lift", carries: "rubies" }
     ],
     core: { x: 6530, y: 250, r: 46, field: 6 },
@@ -264,14 +269,16 @@ const LEVELS = {
     belt: [5150, 5850, 600, -2],
     checkpoints: [[2350, 2350, 255], [2800, 2800, 555], [3670, 3580, 555], [5000, 4990, 555], [6000, 6000, 555], [7210, 7205, 555]],
     enemies: [
-      ["gateWarden", 1060, 540, 985, 1190],
+      // Warden spots end with kit, then the top and bottom of the flight patrol.
+      ["gateWarden", 1060, 540, 985, 1190, "earth", 497, 549],
       ["patrol", 2060, 540, 2060, 2060, 0, -1],
       ["patrol", 2130, 540, 2130, 2130, 0, -1],
       ["patrol", 2260, 550, 2260, 2440, 0],
       ["patrol", 3880, 550, 3880, 4140, 0],
-      ["patrol", 4430, 550, 4430, 4690, 0.5],
-      ["patrol", 7500, 550, 7500, 7740, 0],
-      ["patrol", 7800, 550, 7800, 8040, 0.5]
+      ["gateWarden", 4540, 491, 4290, 4800, "earth", 383, 535],
+      ["gateWarden", 5960, 488, 5860, 6050, "earth", 335, 535],
+      ["gateWarden", 7520, 285, 7370, 7660, "earth", 174, 525],
+      ["gateWarden", 7920, 385, 7750, 8090, "earth", 174, 525]
     ],
     spotted: MODALS.spotted,
     zapped: MODALS.zapped,
@@ -323,13 +330,16 @@ const LEVELS = {
     ],
     zapped: MODALS.zapped,
     checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [6240, 6180, 372], [7700, 7600, 518], [7520, 7420, 136]],
-    // The gallery foreman can rally the two Rookies. Each gate has its own armored guard.
     enemies: [
-      ["caveWarden", 1400, 540], ["caveWarden", 4530, 217],
-      ["catcher", 600, 540], ["catcher", 2100, 540],
+      // The first floor, first lift landing, then the established gallery encounter.
+      ["caveWarden", 480, 539, 110], ["caveWarden", 2560, 210, 55], ["caveWarden", 4530, 217],
+      ["catcher", 1400, 540], ["catcher", 2100, 540],
       ["rookie", 4300, 230, 4220, 4380], ["rookie", 4800, 230, 4730, 4880],
-      ["gateWarden", 7530, 108, 7495, 7590, "solar"],
-      ["gateWarden", 7780, 500, 7725, 7855]
+      // The second lift opens onto two routes, with a foreman on each.
+      ["caveWarden", 5490, 539, 105], ["caveWarden", 5670, 239, 100],
+      // The elite guards intercept at the stair approaches to the two gates.
+      ["gateWarden", 7270, 155, 7170, 7350, "solar", 65, 169],
+      ["gateWarden", 7250, 474, 7060, 7460, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
     next: "beach",

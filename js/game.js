@@ -1265,7 +1265,7 @@ function startWardenHop(e) {
 }
 
 function drawWardenThrust(e, view) {
-  if (e.downwardForce >= 0) return;
+  if (!e.thrusting && e.downwardForce >= 0) return;
   const x = e.x + e.w / 2 - e.facing * 13 - view.x;
   const y = e.y + e.h - 9 - view.y;
   ctx.save();
@@ -1291,7 +1291,14 @@ function tickMineWarden(e) {
   if (!sees) {
     e.hiddenTicks = 0;
     e.plodding = false;
-    e.call = null;
+    if (e.rubyAlarm && tickCount < e.rubyAlarm.until) {
+      e.facing = e.rubyAlarm.x < e.x + e.w / 2 ? -1 : 1;
+      e.call = e.rubyAlarm;
+      e.pose = 1 + Math.floor((tickCount - e.call.since) / 10) % 2;
+    } else {
+      e.call = null;
+    }
+    e.seenTicks = 0;
     walk(e);
     return;
   }
@@ -1299,12 +1306,16 @@ function tickMineWarden(e) {
   e.facing = dx < 0 ? -1 : 1;
   if (!e.plodding) {
     e.hiddenTicks = player.hidden ? e.hiddenTicks + 1 : 0;
-    e.plodding = e.hiddenTicks * STEP > 5000;
+    e.seenTicks = !player.hidden && Math.abs(dx) < 170 ? e.seenTicks + 1 : 0;
+    e.plodding = e.hiddenTicks * STEP > 5000 || (e.postRadius > 0 && e.seenTicks > 40);
   }
 
   if (e.plodding) {
     e.call = null;
-    if (Math.abs(dx) > 4 && onGround(e)) e.speed = e.facing * 1.1;
+    if (Math.abs(dx) > 4 && onGround(e)) {
+      e.speed = e.facing * 1.1;
+      if (e.postRadius > 0) e.speed = clamp(e.x + e.speed, e.homeX - e.postRadius, e.homeX + e.postRadius) - e.x;
+    }
     if (levelId === "ruby" && dy < -20 && Math.abs(dx) < 70) startWardenHop(e);
     walkGrabwell(e);
     if (e.speed) e.plodTicks += 1;
@@ -1321,48 +1332,81 @@ function tickMineWarden(e) {
   }
 }
 
+// A pack has a vertical beat of its own. In the vault the gravity lane also
+// nudges the Warden's patrol toward the ceiling or floor.
+function flyGateWarden(e, x, y) {
+  const nextX = e.x + clamp(x - e.x, -2.25, 2.25);
+  const climb = e.solar ? 2.1 : 1.45;
+  const nextY = e.y + clamp(y - e.y, -climb, climb);
+  const clear = function (px, py) {
+    return !solidAt(px + 5, py + 3) && !solidAt(px + e.w - 5, py + 3) &&
+      !solidAt(px + 5, py + e.h - 1) && !solidAt(px + e.w - 5, py + e.h - 1);
+  };
+  if (clear(nextX, e.y)) e.x = nextX;
+  if (clear(e.x, nextY)) e.y = nextY;
+  e.thrusting = true;
+}
+
 function tickGateWarden(e) {
-  const dx = player.x + player.w / 2 - (e.x + e.w / 2);
-  const dy = player.y + player.h / 2 - (e.y + e.h / 2);
-  const sees = clearGrabwellSight(e, dx, dy, 310, 95);
   if (e.net) tickGuardNet(e);
   if (endState || e.gone) return;
-
+  const dx = player.x + player.w / 2 - (e.x + e.w / 2);
+  const dy = player.y + player.h / 2 - (e.y + e.h / 2);
+  const sees = clearGrabwellSight(e, dx, dy, e.solar ? 345 : 310, e.solar ? 210 : 155);
+  const previousX = e.x;
   e.speed = 0;
   e.pose = 0;
   if (e.netCooldown > 0) e.netCooldown -= 1;
+
+  if (!e.windup && !e.recover) {
+    if (sees) e.facing = dx < 0 ? -1 : 1;
+    else if (e.x <= e.postLeft + 0.1 || e.x >= e.postRight - 0.1) e.facing = e.x <= e.postLeft + 0.1 ? 1 : -1;
+
+    if (sees && Math.abs(dx) >= 58 && Math.abs(dx) <= (e.solar ? 278 : 235) && !e.net && e.netCooldown === 0) {
+      e.windup = e.solar ? 22 : 26;
+      e.netAimX = player.x + player.w / 2;
+      e.netAimY = player.y + player.h / 2;
+      e.attackHeight = clamp(e.y - (e.solar ? 43 : 34), e.airTop, e.airBottom);
+    } else {
+      const span = e.airBottom - e.airTop;
+      const field = level.fields ? fieldAt(e) : 0;
+      const laneBias = span > 140 ? Math.sign(field) * span * 0.12 : 0;
+      const patrolY = (e.airTop + e.airBottom) / 2 + Math.sin(tickCount / 60 + e.homeX / 113) * span * 0.43 + laneBias;
+      const targetY = sees ? player.y - (e.solar ? 32 : 52) : patrolY;
+      const pace = sees ? (e.solar ? 2.25 : 1.65) : 0.95;
+      // Keep a firing gap. Close targets prompt a retreat instead of a dive into Momo.
+      const direction = !sees || Math.abs(dx) > 175 ? e.facing : Math.abs(dx) < 80 ? -e.facing : 0;
+      const targetX = e.x + direction * pace;
+      flyGateWarden(e, clamp(targetX, e.postLeft, e.postRight), clamp(targetY, e.airTop, e.airBottom));
+      e.stride += 1;
+      e.pose = 1 + Math.floor(e.stride / (sees ? 7 : 13)) % 2;
+    }
+  }
+
   if (e.windup > 0) {
+    // The Solar guard can correct its aim early in the windup. Its last
+    // twelve ticks are locked so Momo gets a readable dodge window.
+    if (e.solar && sees && e.windup > 12 && Math.sign(dx) === e.facing) {
+      e.netAimX = player.x + player.w / 2;
+      e.netAimY = player.y + player.h / 2;
+    }
+    flyGateWarden(e, e.x, e.attackHeight);
     e.pose = 3;
     e.windup -= 1;
     if (e.windup === 0) {
       launchGuardNet(e);
-      e.netCooldown = 125;
-      e.recover = 32;
+      e.netCooldown = e.solar ? 82 : 122;
+      e.recover = e.solar ? 18 : 30;
       e.pose = 4;
     }
   } else if (e.recover > 0) {
     e.recover -= 1;
+    flyGateWarden(e, e.x, e.airBottom);
     e.pose = 4;
-  } else if (onGround(e)) {
-    if (sees) e.facing = dx < 0 ? -1 : 1;
-    else if (e.x <= e.postLeft || e.x >= e.postRight) e.facing = e.x <= e.postLeft ? 1 : -1;
+  }
 
-    if (sees && Math.abs(dx) >= 64 && Math.abs(dx) <= 235 && !e.net && e.netCooldown === 0) {
-      e.windup = 24;
-      e.netAimX = player.x + player.w / 2;
-      e.netAimY = player.y + player.h / 2;
-      startWardenHop(e);
-      e.pose = 3;
-    } else if (!sees || Math.abs(dx) > 8) {
-      const pace = sees ? 2.65 : 0.85;
-      e.speed = clamp(e.x + e.facing * pace, e.postLeft, e.postRight) - e.x;
-    }
-  }
-  walkGrabwell(e);
-  if (e.speed) {
-    e.stride += 1;
-    e.pose = 1 + Math.floor(e.stride / (sees ? 6 : 12)) % 2;
-  }
+  // A wall can stop this beat before the room's nominal patrol boundary.
+  if (!sees && e.pose <= 2 && previousX === e.x) e.facing *= -1;
   catchMomo(e);
 }
 
@@ -1529,8 +1573,11 @@ const ENEMIES = {
   },
   caveWarden: {
     sprite: "caveWarden", w: 48, h: 48,
-    setup: function (e) {
+    setup: function (e, spot) {
+      e.homeX = e.x;
+      e.postRadius = spot[3] || 0;
       e.hiddenTicks = 0;
+      e.seenTicks = 0;
       e.plodTicks = 0;
       e.pad = { side: 20, top: 16, bottom: 0 };
       (shared.wardens ??= []).push(e);
@@ -1539,7 +1586,9 @@ const ENEMIES = {
     draw: function (e, view) {
       if (levelId === "ruby") drawWardenThrust(e, view);
       const call = e.call;
-      if (call && (tickCount - call.since) % 95 < 62) drawGrabwellCall("OVER THERE!", e, view);
+      if (call && (tickCount - call.since) % 95 < 62) {
+        drawGrabwellCall(call === e.rubyAlarm ? "WHO'S THERE?" : "OVER THERE!", e, view);
+      }
     }
   },
   catcher: {
@@ -1584,11 +1633,13 @@ const ENEMIES = {
       e.postLeft = spot[3];
       e.postRight = spot[4];
       e.solar = spot[5] === "solar";
+      e.homeX = e.x;
+      e.airTop = spot[6];
+      e.airBottom = spot[7];
       if (e.solar) {
         e.right = spriteFrames(SPRITES.solarWarden.right);
         e.left = spriteFrames(SPRITES.solarWarden.left);
       }
-      e.pull = 1.25;
       e.netCooldown = 24;
       e.windup = 0;
       e.recover = 0;
@@ -3340,7 +3391,7 @@ function tickServiceLifts() {
 
 function prepareRubies() {
   if (!level.rubies) return;
-  shared.ruby = level.rubies.map(function () { return { stood: 0, fallenAt: 0 }; });
+  shared.ruby = level.rubies.map(function () { return { stood: 0, fallenAt: 0, landed: false, landingY: 0 }; });
 }
 
 function tickRubies() {
@@ -3352,6 +3403,22 @@ function tickRubies() {
     const gem = level.rubies[i];
     const b = gem.box;
     if (st.fallenAt) {
+      const bottom = b[3] - b[1];
+      if (!st.landed && rubyFallY(b, st) >= st.landingY) {
+        st.landed = true;
+      }
+      if (st.landed && st.landingY != null && st.landingY + bottom < collision.height) {
+        const x = (b[0] + b[2]) / 2;
+        const y = st.landingY + bottom;
+        st.landingY = null;  // The impact is a single event.
+        for (const warden of shared.wardens || []) {
+          if (warden.gone || Math.abs(warden.x - x) > 450 || Math.abs(warden.y - y) > 350) continue;
+          warden.rubyAlarm = { x, since: tickCount, until: tickCount + 165 };
+        }
+        for (let k = 0; k < 6; k += 1) {
+          addEffect("grit", x, y - 2, (k - 2.5) * 0.6, -1.5, 3, "#ff8496");
+        }
+      }
       if (tickCount - st.fallenAt >= gone) {
         st.fallenAt = 0;
         st.stood = 0;
@@ -3374,6 +3441,11 @@ function tickRubies() {
       }
       if (st.stood >= (gem.hold || 38)) {
         st.fallenAt = tickCount;
+        st.landed = false;
+        const x = (b[0] + b[2]) / 2;
+        let floor = b[3];
+        while (floor < collision.height && cellAt(x, floor) !== SOLID) floor += 1;
+        st.landingY = floor - (b[3] - b[1]);
         for (let k = 0; k < 5; k += 1) {
           addEffect("sparkle", (b[0] + b[2]) / 2 + (k - 2) * 8, b[1] + 8, (k - 2) * 0.6, -1.2 - Math.random(),
             5 + Math.random() * 4, "#ff8496");
@@ -3468,6 +3540,10 @@ function drawGemPlatform(x, y, w, h, shake) {
   ctx.fill();
 }
 
+function rubyFallY(b, st) {
+  return b[1] + 0.45 * (tickCount - st.fallenAt) ** 2;
+}
+
 function drawRubies(view) {
   if (!level.rubies || !shared.ruby) return;
   level.rubies.forEach(function (gem, i) {
@@ -3477,9 +3553,8 @@ function drawRubies(view) {
     let y = b[1];
     let shake = 0;
     if (st.fallenAt) {
-      const age = tickCount - st.fallenAt;
-      if (age > 50) return;
-      y = b[1] + 0.45 * age * age;
+      if (st.landed) return;
+      y = rubyFallY(b, st);
     } else if (st.stood > (gem.hold || 38) * 0.5) {
       shake = Math.sin(tickCount * 1.8) * (1 + 2 * st.stood / (gem.hold || 38));
     }
@@ -4303,7 +4378,7 @@ function tick() {
   tickEffects();
   for (let i = 0; i < enemies.length && !endState; i += 1) {
     enemies[i].kind.tick(enemies[i]);
-    if (level.lifts) carryOnLifts(enemies[i]);
+    if (level.lifts && !enemies[i].thrusting) carryOnLifts(enemies[i]);
     animate(enemies[i]);
   }
   // Carpets move in the enemy tick; ride them after, then update surface heat.

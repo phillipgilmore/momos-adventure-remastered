@@ -107,8 +107,14 @@ FIELDS = [
     {"box": [4275, 330, 4355, 600], "pull": BEAM},                      # second half, out over its end wall
     {"box": [4355, 330, 4960, 410], "pull": BEAM},
     {"box": [6190, 150, 7190, 600], "pull": BEAM, "every": [180, 180, 180], "other": 4, "carries": "ore"},
-    {"box": [7290, 150, 7370, 600], "pull": BEAM},                      # vault: up, along to the lever
-    {"box": [7370, 150, 8150, 240], "pull": BEAM},
+    # Alternating full-height gravity lanes in the vault. The last lane lifts to the lever.
+    {"box": [7290, 150, 7410, 600], "pull": BEAM},
+    {"box": [7430, 150, 7545, 600], "pull": 4},
+    {"box": [7565, 150, 7685, 600], "pull": BEAM},
+    {"box": [7705, 150, 7820, 600], "pull": 4},
+    {"box": [7840, 150, 7940, 600], "pull": BEAM},
+    {"box": [7960, 150, 8030, 600], "pull": 4},
+    {"box": [8030, 150, 8150, 600], "pull": BEAM},
     {"box": [SHAFT[0], 150, SHAFT[1], H], "pull": BEAM, "name": "lift", "carries": "rubies"},
 ]
 LEVER = {"box": [8060, 150, 8100, 215], "off": "lift"}
