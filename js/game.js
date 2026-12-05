@@ -1238,6 +1238,7 @@ function tickRookie(e) {
   if (e.gone || !near(e, 2)) return;
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const grounded = onGround(e);
+  const previousSpeed = e.speed;
   e.speed = 0;
   e.pose = 0;
 
@@ -1257,12 +1258,21 @@ function tickRookie(e) {
   if (e.phase === "dash") {
     // Alternate extended and compressed strides during the short charge.
     e.pose = 4 + Math.floor((ROOKIE_DASH - e.timer) / 4) % 2;
-    e.speed = e.facing * 4.5;
+    const dashSpeed = e.facing * 4.5;
+    // The Rookie needs a few strides to get traction on bare ice.
+    e.speed = standingOn(e) === ICE ? toward(previousSpeed, dashSpeed, 0.35) : dashSpeed;
   }
   if (e.phase === "recover") e.pose = 3;
 
-  // Check the lead foot so a charge stops at the lip of the ledge.
-  if (e.speed && !solidAt(leading(e) + e.speed, e.y + e.h + 10)) e.speed = 0;
+  // Probe under the next lead foot. A short slope is walkable, but a ledge or lava stops the charge.
+  if (e.speed) {
+    const foot = leading(e) + e.speed - e.facing * 6;
+    let supported = false;
+    for (let drop = 0; drop <= 20 && !supported; drop += 1) {
+      supported = solidAt(foot, e.y + e.h + drop);
+    }
+    if (!supported) e.speed = 0;
+  }
   walk(e);
 
   if (e.phase === "patrol") {

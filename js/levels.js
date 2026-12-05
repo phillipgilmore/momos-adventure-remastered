@@ -147,8 +147,12 @@ const LEVELS = {
       ["pterosaurs", { far: "#8a80dc", count: 3, lap: 2300, high: [70, 220], size: [0.32, 0.5], speed: [0.5, 0.9],
         alpha: 0.9, behind: [[3690, 4150], [4710, 4800]] }], "pterosaurs"],
     player: { x: 40, y: 100 },
-    // The last catcher is before the long-neck.
-    enemies: spots("catcher", [[700, 100], [200, 400], [2000, 100], [3700, 100], [4000, 100], [4600, 100]]),
+    // Rookie patrols keep to their own stretches of ground; the last is before the long-neck.
+    enemies: [
+      ["rookie", 700, 100, 630, 745], ["rookie", 200, 400, 140, 265],
+      ["rookie", 2000, 100, 1930, 2010], ["rookie", 3700, 98, 3690, 3775],
+      ["rookie", 4000, 98, 3925, 4030], ["rookie", 4600, 100, 4570, 4650]
+    ],
     // The way out is the long-neck at the end, with its head in the last tree: see rideDino and drawLongNeck
     // in game.js. Its shape and its pictures come from tools/build_volcano_dino.py, and these numbers go with it.
     dinoRide: {
@@ -187,9 +191,6 @@ const LEVELS = {
       air: 0.2,        // how much she can steer in the air
       max: 10          // the fastest she can slide
     },
-    // Mr. Catcher stands about until she is within `sight`. On bare ice he slips too: `grip` is how slowly he
-    // gets going, stops and turns, so he can be led a dance, and off an edge.
-    catcher: { speed: 3, grip: 0.06, sight: 480, hop: 700, jumpGain: 1.5, jumpLimit: 2 },
     // Mr. Catchers asleep above the glacier. Each hears her within `hears` of him: trotting makes 1 noise a
     // tick, a jump or a landing wakes him at once, and gliding with the keys let go makes none. Noise he has
     // heard drains away at half that while it is quiet, and he wakes when it reaches `wakeAt`.
@@ -212,8 +213,10 @@ const LEVELS = {
       window: { x: 90, y: 150, r: 21 },                 // on the rocket's picture: where she looks out
       nozzle: 8                                         // how far above the ground its flame starts
     },
-    enemies: spots("catcher", [[2860, 540], [8600, 440], [9200, 490], [10800, 460]])
-      .concat(spots("sleeper", [[4850, 90], [5330, 145], [5740, 200]])),
+    enemies: [
+      ["rookie", 2860, 540, 2790, 2930], ["rookie", 8600, 440, 8530, 8670],
+      ["rookie", 9200, 489, 9130, 9270], ["rookie", 10800, 459, 10730, 10870]
+    ].concat(spots("sleeper", [[4850, 90], [5330, 145], [5740, 200]])),
     pit: MODALS.chilly,
     next: "moon",
     blueNext: "lavaCave"
@@ -465,8 +468,13 @@ const LEVELS = {
     alive: ["embers", "magma", "flames", ["beacon", { spots: [[250, 0, 170]], color: "#dcebff" }],
       ["beacon", { spots: [[6390, 120, 220]], color: "#ffe9a0" }]],
     player: { x: 200, y: 10, outfit: "miner" },
-    enemies: spots("catcher", [[700, 100], [200, 400], [1000, 200], [1600, 200], [2000, 100], [2500, 50],
-      [3700, 100], [4000, 100], [5200, 100], [6300, 50]]),
+    enemies: [
+      ["rookie", 700, 100, 635, 770], ["rookie", 185, 395, 125, 195],
+      ["rookie", 1000, 195, 985, 1060], ["rookie", 1570, 200, 1500, 1590],
+      ["rookie", 2000, 100, 1975, 2070], ["rookie", 2500, 50, 2430, 2570],
+      ["rookie", 3630, 100, 3555, 3650], ["rookie", 3970, 100, 3910, 3985],
+      ["rookie", 5320, 460, 5260, 5380], ["rookie", 6300, 50, 6290, 6340]
+    ],
     next: "lavaRun"
   },
   lavaRun: {
