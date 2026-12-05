@@ -1281,6 +1281,43 @@ function drawWardenThrust(e, view) {
   ctx.restore();
 }
 
+function grabwellRally(e, reachY = 130) {
+  let nearest = null;
+  let best = Infinity;
+  for (const warden of shared.wardens || []) {
+    if (warden === e || !warden.call || warden.gone) continue;
+    const distance = Math.abs(e.homeX - warden.homeX);
+    if (distance > VIEW_W || distance >= best || Math.abs(e.y - warden.y) > reachY) continue;
+    nearest = warden;
+    best = distance;
+  }
+  return nearest;
+}
+
+function grabwellSearchX(e, warden) {
+  const offset = Math.min(138, 46 + Math.abs(e.homeX - warden.homeX) * 0.15);
+  return warden.call.x + (e.homeX < warden.homeX ? -offset : offset);
+}
+
+function answerGrabwellCall(e) {
+  const warden = grabwellRally(e);
+  if (!warden) return false;
+  const dxToPlayer = player.x + player.w / 2 - (e.x + e.w / 2);
+  const dyToPlayer = player.y + player.h / 2 - (e.y + e.h / 2);
+  const seesPlayer = !player.hidden && clearGrabwellSight(e, dxToPlayer, dyToPlayer, 110, 50);
+  let target = seesPlayer ? player.x : grabwellSearchX(e, warden);
+  if (e.postRadius > 0) target = clamp(target, e.homeX - e.postRadius, e.homeX + e.postRadius);
+  const dx = target - e.x;
+  e.speed = 0;
+  if (Math.abs(dx) > 8 && onGround(e)) {
+    e.facing = dx < 0 ? -1 : 1;
+    e.speed = e.facing * (seesPlayer ? 2.15 : 1.55);
+  }
+  walkGrabwell(e);
+  if (seesPlayer) catchMomo(e);
+  return true;
+}
+
 function tickMineWarden(e) {
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
@@ -1290,15 +1327,21 @@ function tickMineWarden(e) {
   e.pose = 0;
   if (!sees) {
     e.hiddenTicks = 0;
+    e.seenTicks = 0;
     e.plodding = false;
     if (e.rubyAlarm && tickCount < e.rubyAlarm.until) {
-      e.facing = e.rubyAlarm.x < e.x + e.w / 2 ? -1 : 1;
       e.call = e.rubyAlarm;
-      e.pose = 1 + Math.floor((tickCount - e.call.since) / 10) % 2;
-    } else {
+    } else if (!e.call?.until || tickCount >= e.call.until) {
       e.call = null;
     }
-    e.seenTicks = 0;
+    if (e.call) {
+      e.facing = e.call.x < e.x + e.w / 2 ? -1 : 1;
+      e.pose = 1 + Math.floor((tickCount - e.call.since) / 10) % 2;
+    } else if (answerGrabwellCall(e)) {
+      if (e.speed) e.plodTicks += 1;
+      e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
+      return;
+    }
     walk(e);
     return;
   }
@@ -1306,14 +1349,24 @@ function tickMineWarden(e) {
   e.facing = dx < 0 ? -1 : 1;
   if (!e.plodding) {
     e.hiddenTicks = player.hidden ? e.hiddenTicks + 1 : 0;
-    e.seenTicks = !player.hidden && Math.abs(dx) < 170 ? e.seenTicks + 1 : 0;
-    e.plodding = e.hiddenTicks * STEP > 5000 || (e.postRadius > 0 && e.seenTicks > 40);
+    e.seenTicks = player.hidden ? 0 : e.seenTicks + 1;
+    e.plodding = e.hiddenTicks * STEP > 5000 || e.seenTicks >= (Math.abs(dx) < 90 ? 24 : 52);
+  }
+
+  if (e.plodding && player.hidden) {
+    e.call = null;
+  } else {
+    const previous = e.call;
+    e.call = {
+      x: player.hidden && previous ? previous.x : player.x,
+      since: previous ? previous.since : tickCount,
+      until: tickCount + 140
+    };
   }
 
   if (e.plodding) {
-    e.call = null;
     if (Math.abs(dx) > 4 && onGround(e)) {
-      e.speed = e.facing * 1.1;
+      e.speed = e.facing * (player.hidden ? 1.1 : 1.55);
       if (e.postRadius > 0) e.speed = clamp(e.x + e.speed, e.homeX - e.postRadius, e.homeX + e.postRadius) - e.x;
     }
     if (levelId === "ruby" && dy < -20 && Math.abs(dx) < 70) startWardenHop(e);
@@ -1322,11 +1375,6 @@ function tickMineWarden(e) {
     e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
     catchMomo(e);
   } else {
-    const previous = e.call;
-    e.call = {
-      x: player.hidden && previous ? previous.x : player.x,
-      since: previous ? previous.since : tickCount
-    };
     e.pose = 1 + Math.floor((tickCount - e.call.since) / 10) % 2;
     walk(e);
   }
@@ -1353,6 +1401,7 @@ function tickGateWarden(e) {
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
   const sees = clearGrabwellSight(e, dx, dy, e.solar ? 345 : 310, e.solar ? 210 : 155);
+  const rally = grabwellRally(e, 190);
   const previousX = e.x;
   e.speed = 0;
   e.pose = 0;
@@ -1376,7 +1425,7 @@ function tickGateWarden(e) {
       const pace = sees ? (e.solar ? 2.25 : 1.65) : 0.95;
       // Keep a firing gap. Close targets prompt a retreat instead of a dive into Momo.
       const direction = !sees || Math.abs(dx) > 175 ? e.facing : Math.abs(dx) < 80 ? -e.facing : 0;
-      const targetX = e.x + direction * pace;
+      const targetX = !sees && rally ? grabwellSearchX(e, rally) : e.x + direction * pace;
       flyGateWarden(e, clamp(targetX, e.postLeft, e.postRight), clamp(targetY, e.airTop, e.airBottom));
       e.stride += 1;
       e.pose = 1 + Math.floor(e.stride / (sees ? 7 : 13)) % 2;
@@ -1481,12 +1530,9 @@ function tickRookie(e) {
   const previousSpeed = e.speed;
   e.speed = 0;
   e.pose = 0;
-  const recruited = shared.wardens?.find(function (warden) {
-    return warden.call && !warden.gone &&
-      Math.abs(e.homeX - warden.x) <= 310 && Math.abs(e.y - warden.y) <= 95;
-  });
+  const recruited = grabwellRally(e);
   const call = recruited?.call;
-  const searchX = call ? call.x + (e.homeX < recruited.x ? -52 : 52) : null;
+  const searchX = recruited ? grabwellSearchX(e, recruited) : null;
 
   if (recruited && player.hidden) {
     e.phase = "patrol";
@@ -1494,7 +1540,7 @@ function tickRookie(e) {
     e.searching = true;
     if (grounded && Math.abs(searchX - e.x) > 8) {
       e.facing = searchX < e.x ? -1 : 1;
-      e.speed = e.facing * 1.2;
+      e.speed = e.facing * 1.55;
     }
     walkGrabwell(e);
     e.pose = 6 + Math.floor((tickCount - call.since) / 20) % 2;
@@ -1510,7 +1556,7 @@ function tickRookie(e) {
     } else if (recruited) {
       if (Math.abs(searchX - e.x) > 8) {
         e.facing = searchX < e.x ? -1 : 1;
-        e.speed = e.facing * 1.2;
+        e.speed = e.facing * 1.55;
       }
     } else {
       if (e.x <= e.patrolLeft) e.facing = 1;
@@ -1558,7 +1604,6 @@ const ENEMIES = {
   rookie: {
     sprite: "rookie", w: 40, h: 40, bonk: true,
     setup: function (e, spot) {
-      e.homeX = spot[1];
       e.patrolLeft = spot[3];
       e.patrolRight = spot[4];
       e.phase = "patrol";
@@ -1574,7 +1619,6 @@ const ENEMIES = {
   caveWarden: {
     sprite: "caveWarden", w: 48, h: 48,
     setup: function (e, spot) {
-      e.homeX = e.x;
       e.postRadius = spot[3] || 0;
       e.hiddenTicks = 0;
       e.seenTicks = 0;
@@ -1598,7 +1642,7 @@ const ENEMIES = {
       e.jumpLimit = level.catcher.jumpLimit;
     },
     tick: function (e) {
-      if (e.gone || !near(e, 2)) return;
+      if (e.gone || !near(e, 2) || answerGrabwellCall(e)) return;
       // Where he has a `sight`, he stands about until Momo comes that close, and only then goes after her.
       if (level.catcher.sight && !e.seen) {
         if (Math.abs(player.x - e.x) > level.catcher.sight) return walk(e);
@@ -1633,7 +1677,6 @@ const ENEMIES = {
       e.postLeft = spot[3];
       e.postRight = spot[4];
       e.solar = spot[5] === "solar";
-      e.homeX = e.x;
       e.airTop = spot[6];
       e.airBottom = spot[7];
       if (e.solar) {
@@ -1662,7 +1705,7 @@ const ENEMIES = {
       e.seen = false;
     },
     tick: function (e) {
-      if (e.gone || !near(e, 2)) return;
+      if (e.gone || !near(e, 2) || answerGrabwellCall(e)) return;
       if (!e.seen) {
         if (Math.abs(player.x - e.x) > 220 || Math.abs(player.y - e.y) > 120) return walk(e);
         e.seen = true;
@@ -1685,7 +1728,7 @@ const ENEMIES = {
       e.stuck = 0;
     },
     tick: function (e) {
-      if (near(e, 2)) runPatrol(e);
+      if (!e.gone && near(e, 2) && !answerGrabwellCall(e)) runPatrol(e);
     },
     draw: drawPatrol
   },
@@ -1930,6 +1973,7 @@ const ENEMIES = {
 function makeEnemy(spot) {
   const kind = ENEMIES[spot[0]];
   const e = makeBody(spot[1], spot[2], kind.w, kind.h);
+  e.homeX = e.x;
   e.kind = kind;
   e.right = spriteFrames(SPRITES[kind.sprite].right);
   e.left = spriteFrames(SPRITES[kind.sprite].left);

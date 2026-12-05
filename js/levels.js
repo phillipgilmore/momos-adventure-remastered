@@ -332,11 +332,15 @@ const LEVELS = {
     checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [6240, 6180, 372], [7700, 7600, 518], [7520, 7420, 136]],
     enemies: [
       // The first floor, first lift landing, then the established gallery encounter.
-      ["caveWarden", 480, 539, 110], ["caveWarden", 2560, 210, 55], ["caveWarden", 4530, 217],
+      ["caveWarden", 480, 539, 245], ["caveWarden", 2560, 210, 90], ["caveWarden", 4530, 217],
+      ["rookie", 255, 550, 225, 315], ["rookie", 840, 550, 780, 910],
       ["catcher", 1400, 540], ["catcher", 2100, 540],
+      ["rookie", 2390, 217, 2370, 2430], ["rookie", 2610, 217, 2575, 2618],
       ["rookie", 4300, 230, 4220, 4380], ["rookie", 4800, 230, 4730, 4880],
       // The second lift opens onto two routes, with a foreman on each.
-      ["caveWarden", 5490, 539, 105], ["caveWarden", 5670, 239, 100],
+      ["caveWarden", 5490, 539, 165], ["caveWarden", 5670, 239, 140],
+      ["rookie", 5320, 540, 5240, 5370], ["rookie", 5780, 540, 5715, 5830],
+      ["rookie", 5505, 210, 5440, 5520], ["rookie", 5900, 242, 5830, 5915],
       // The elite guards intercept at the stair approaches to the two gates.
       ["gateWarden", 7270, 155, 7170, 7350, "solar", 65, 169],
       ["gateWarden", 7250, 474, 7060, 7460, "earth", 430, 507]
