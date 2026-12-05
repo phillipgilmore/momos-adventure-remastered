@@ -1368,7 +1368,7 @@ function tickRookie(e) {
     }
     return;
   }
-  if (e.phase === "dash") catchMomo(e);
+  if (e.phase === "dash" && !player.hidden) catchMomo(e);
 
   e.timer -= 1;
   if (e.phase === "dash" && (!e.speed || e.timer <= 0)) {
