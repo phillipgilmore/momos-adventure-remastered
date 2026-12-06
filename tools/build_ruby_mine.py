@@ -56,11 +56,12 @@ DECKS = [
 # Restricted header. Floor level is open so she can walk into the shaft.
 # The header hangs low enough that a jump cannot clear it onto the gallery.
 SEAL = (2840, 0, 2990, 470)
-SHAFT = (2990, 300, 3090, FLOOR)     # punched empty below the catwalk lip
+SHAFT = (2990, DECK_TOP, 3090, FLOOR)  # clear through the deck so the lift can reach it
 SHAFT_CAP = (2990, 0, 3090, 220)
-PIT_LIP = (3360, 420, 3440, FLOOR)   # stops a stroll into the army; the lift bay stays open
+SHAFT_WALL = (3090, 300, 3160, FLOOR)  # lift opens onto the catwalk, with the gallery floor sealed from this side
+PIT_LIP = (3360, 420, 3440, FLOOR)
 # Gallery catwalk above the relics. Meets the down-lift just before x=5040.
-CATWALK = (3010, DECK_TOP, 5010, DECK_BOT)
+CATWALK = (3090, DECK_TOP, 5010, DECK_BOT)
 # Ceiling teeth over the gallery (well above the walk).
 ARCHIVE_TEETH = [
     (3300, 70, 3480, 140),
@@ -171,7 +172,7 @@ def build_cells():
     for x0, x1 in PITS:
         draw.rectangle([x0, FLOOR, x1 - 1, H - 1], fill=EMPTY)
         draw.rectangle([x0, LAVA, x1 - 1, H - 1], fill=PIT)
-    boxes = [START, LEDGE, SEAL, SHAFT_CAP, PIT_LIP, CATWALK]
+    boxes = [START, LEDGE, SEAL, SHAFT_CAP, SHAFT_WALL, PIT_LIP, CATWALK]
     boxes += PILLARS + DECKS + RAILS + TOTEMS + ARCHIVE_TEETH + RUBY_STAIRS
     for box in boxes:
         x0, y0, x1, y1 = box

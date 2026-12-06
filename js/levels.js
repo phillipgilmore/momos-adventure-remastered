@@ -287,8 +287,8 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?15",
-    collision: "maps/ruby_block.png?8",
+    art: "art/ruby.png?16",
+    collision: "maps/ruby_block.png?9",
     music: "sound/rubycave_music.mp3",
     alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 9200, 500] }], "dust",
       ["beacon", { spots: [[7740, 70, 180]], color: "#ffe27a" }],
@@ -318,6 +318,7 @@ const LEVELS = {
       { box: [6500, 322, 6578, 356], hold: 18 }
     ],
     rubyGone: 200,
+    relicDiscovery: [4660, 4825, 480],
     lifts: [
       { x: 2680, w: 110, low: 560, high: 270, period: 400, hold: 65 },
       { x: 5040, w: 110, low: 560, high: 270, period: 460, hold: 75 },

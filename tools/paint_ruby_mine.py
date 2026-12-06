@@ -1,288 +1,175 @@
-"""Paints Ruby Mine from maps/ruby_block.png and build_ruby_mine.py."""
-import os
-import random
+"""Assemble Ruby Mine's painted props over the authored collision map."""
+
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFont, ImageOps
 
 import build_ruby_mine as world
-from paint_levels import C, SS, Tile, blur, comp, crumple, noise, paste, paste_base, ramp, rgbf
+from paint_levels import C, SS, Tile, comp, crumple, paste, paste_base, ramp, rgbf
+from paint_worlds import aa, depth_below_top, glow, grids, scatter_sparkles
+
+ASSETS = Path(world.REMASTER) / "art" / "ruby_mine"
 
 
-def zebra_idol(tall=150, seed=0):
-    """One kyber shard, cut into a proto-zebra. Every mark is clipped to that crystal."""
-    from PIL import Image, ImageChops, ImageDraw
-    w = 86
-    tile = Tile(w, tall)
-    scale = tall / 150.0
-    cx = w / 2.0
-
-    def Y(v):
-        return v * scale
-
-    # Left half, crown to base. The right half is this list mirrored, so both sides meet.
-    left = [
-        (cx, Y(1)),
-        (cx - 8, Y(12)), (cx - 20, Y(3)), (cx - 24, Y(16)),
-        (cx - 22, Y(32)), (cx - 7, Y(56)), (cx - 12, Y(70)),
-        (12, Y(84)), (16, Y(128)), (20, Y(140)),
-        (cx, Y(140)),
-    ]
-    right = [(w - x, yy) for x, yy in reversed(left[1:-1])]
-    sil = left + right
-    glows = ("#E7FBFF", "#F4F0FF", "#E4FFF6")
-    deeps = ("#5A46E0", "#6A38C8", "#3E62D8")
-    tile.poly(sil, C(glows[seed % 3]))
-    tile.poly(left, C(deeps[seed % 3]))
-    # The zebra is light caught in the cut: full-width bands, clipped to the shard.
-    yy = 78
-    band = 0
-    while yy < 132:
-        h = 6 if band % 2 == 0 else 3
-        col = C("#1A1038", 235) if band % 2 == 0 else C("#F7FEFF", 220)
-        tile.poly([(8, Y(yy)), (w - 8, Y(yy)), (w - 8, Y(yy + h)), (8, Y(yy + h))], col)
-        yy += 11
-        band += 1
-    # Center facet stays on the midline. A second crease marks the bright face.
-    tile.poly([(cx - 1.05, Y(6)), (cx + 1.05, Y(6)), (cx + 0.7, Y(136)), (cx - 0.7, Y(136))], C("#FFFFFF", 235))
-    for sign in (-1, 1):
-        ey = Y(29)
-        tile.poly([
-            (cx + sign * 5.5, ey), (cx + sign * 14, ey + Y(0.4)),
-            (cx + sign * 13.4, ey + Y(4.2)), (cx + sign * 5.5, ey + Y(3.6)),
-        ], C("#0C0614"))
-        tile.poly([
-            (cx + sign * 7.2, ey + Y(1.3)), (cx + sign * 12.2, ey + Y(1.6)),
-            (cx + sign * 11.4, ey + Y(2.9)),
-        ], C("#FFFFFF"))
-    tile.poly([(cx - 2.2, Y(46)), (cx + 2.2, Y(46)), (cx + 1.2, Y(55)), (cx - 1.2, Y(55))], C("#160E28"))
-    tile.line(sil + [sil[0]], C("#F4FEFF", 210), 1.15)
-    mask = Image.new("L", tile.im.size, 0)
-    ImageDraw.Draw(mask).polygon([(px * SS, py * SS) for px, py in sil], fill=255)
-    tile.im.putalpha(ImageChops.multiply(tile.im.getchannel("A"), mask))
-    tile.poly([(16, Y(138)), (w - 16, Y(138)), (w - 8, tall - 1), (8, tall - 1)], C("#2C1848"))
-    tile.poly([(24, Y(138)), (w - 24, Y(138)), (cx, Y(147))], C("#C4B8F0"))
-    return tile.done()
-
-def seal_shaft(rgb, X, Y):
-    """Striped jambs around the service-elevator shaft. The shaft itself stays open."""
-    from paint_worlds import aa, glow
-    x0, y0, x1, y1 = world.SHAFT
-    cx = (x0 + x1) / 2
-    glow(rgb, X, Y, cx, (y0 + y1) / 2, 120, (180, 70, 110), 0.55)
-    glow(rgb, X, Y, cx, world.DECK_TOP, 70, (255, 210, 120), 0.45)
-    jamb = 14
-    # Stripes mark the shaft above the walk-in only. The floor of the bay stays clear.
-    left = (X >= x0 - jamb) & (X < x0) & (Y >= world.SHAFT_CAP[3]) & (Y < world.SEAL[3])
-    right = (X >= x1) & (X < x1 + jamb) & (Y >= world.SHAFT_CAP[3]) & (Y < world.SEAL[3])
-    stripe = (((Y.astype(np.int32) // 16) % 2) == 0) & (left | right)
-    comp(rgb, rgbf("#5A2438"), aa(left | right) * 0.35)
-    comp(rgb, rgbf("#FFE45C"), aa(stripe) * 0.9)
-    # Floor chevrons pointing into the open bay.
-    for ax in range(x0 - 70, x0 - 8, 22):
-        chev = Tile(12, 10)
-        chev.poly([(2, 1), (10, 5), (2, 9), (4, 5)], C("#FFE45C"))
-        paste(rgb, chev.done(), ax, world.FLOOR - 22, 0.9)
+@lru_cache(maxsize=None)
+def prop(name, width, height=None, mirror=False):
+    with Image.open(ASSETS / f"{name}.png") as source:
+        if height is None:
+            height = round(source.height * width / source.width)
+        tile = source.resize((width, height), Image.Resampling.LANCZOS)
+    return ImageOps.mirror(tile) if mirror else tile
 
 
-def sealed_earth_gate(rgb, X, Y, box):
-    """Open Earth portal: meadow light in a crystal ring on the old stair."""
-    from paint_worlds import aa, glow
-    x0, y0, x1, y1 = world.EARTH_DOOR
-    for jx0, jx1 in ((x0 - 28, x0 - 4), (x1 + 4, x1 + 28)):
-        jamb = (X >= jx0) & (X < jx1) & (Y >= y0 - 16) & (Y < y1 - 8)
-        comp(rgb, rgbf("#E7FFF4"), aa(jamb) * 0.9)
-        vein = jamb & (((Y + jx0) % 18) < 5)
-        comp(rgb, rgbf("#7C6AD8"), aa(vein) * 0.55)
-    lintel = (X >= x0 - 28) & (X < x1 + 28) & (Y >= y0 - 28) & (Y < y0 - 4)
-    comp(rgb, rgbf("#D8FFE8"), aa(lintel) * 0.85)
-    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-    glow(rgb, X, Y, cx, cy, 170, (70, 190, 110), 0.75)
-    glow(rgb, X, Y, cx, cy, 70, (230, 255, 220), 0.55)
+def cave_wall(width, height):
+    with Image.open(ASSETS / "cave-wall.jpg") as source:
+        strip = np.asarray(source.resize((4540, height), Image.Resampling.LANCZOS), dtype=np.float32)
+    joined = np.concatenate((strip, strip[:, ::-1], strip[:, :width - 2 * strip.shape[1]]), axis=1)
+    joined *= np.linspace(0.69, 0.94, height, dtype=np.float32)[:, None, None]
+    return joined
+
+
+def ironwork(rgb, x0, x1, y):
+    """A rear handrail and timber truss; the bright foreground lip is painted from the map."""
+    for x in range(x0, x1, 126):
+        span = min(126, x1 - x)
+        tile = Tile(span, 98)
+        for n, wide, color in ((3, 9, "#231924"), (0, 5, "#967866")):
+            tile.line([(4, 3 + n), (span - 1, 3 + n)], C(color), wide)
+            tile.line([(5, 5), (5, 48)], C(color), wide)
+        tile.line([(8, 45), (span - 5, 89), (span - 5, 45)], C("#2b1e26"), 10)
+        tile.line([(8, 45), (span - 5, 89)], C("#986b48"), 4)
+        tile.circle(5, 14, 2, C("#dbaf76"))
+        paste(rgb, tile.done(), x, y - 43)
+
+
+def lift_headframe(rgb, lift):
+    x, width = lift["x"], lift["w"]
+    high, low = lift["high"], lift["low"]
+    tile = Tile(width + 34, low - high + 95)
+    for col in (10, width + 23):
+        tile.line([(col, 5), (col, tile.h - 1)], C("#282029"), 10)
+        tile.line([(col, 5), (col, tile.h - 1)], C("#747963"), 5)
+        tile.line([(col - 1, 5), (col - 1, tile.h - 1)], C("#a89979"), 1.5)
+        for y in range(50, tile.h, 39):
+            tile.line([(col - 5, y), (col + 5, y)], C("#483336"), 4)
+    paste(rgb, tile.done(), x - 17, high - 75)
+    paste_base(rgb, prop("headframe", width + 40, 58), x + width / 2, high - 80)
+
+
+def plaque(rgb, x, y, lines, face="#364535", words="#ffe6b6", width=152):
+    tile = Tile(width, 44)
+    tile.d.rounded_rectangle((0, 0, (width - 1) * SS, 43 * SS), radius=5 * SS, fill=C("#241d24"))
+    tile.d.rounded_rectangle((3 * SS, 3 * SS, (width - 4) * SS, 40 * SS), radius=4 * SS, fill=C(face))
+    tile.line([(6, 5), (width - 7, 5)], C("#946449"), 1.5)
+    for cx in (8, width - 9):
+        for cy in (9, 34):
+            tile.circle(cx, cy, 1.75, C("#dda66b"))
+    for index, (text, size) in enumerate(lines):
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", size * SS)
+        except OSError:
+            font = ImageFont.load_default(size=size * SS)
+        line_y = 22 if len(lines) == 1 else 15 + index * 15
+        tile.d.text((width * SS / 2, line_y * SS), text, font=font, fill=C(words), anchor="mm")
+    paste(rgb, tile.done(), x - width / 2, y - 6)
+
+
+def grapple_badge(rgb, x, y):
+    tile = Tile(36, 25)
+    tile.d.rounded_rectangle((0, 0, 35 * SS, 24 * SS), radius=4 * SS, fill=C("#c86a42"))
+    tile.poly([(15, 4), (21, 4), (21, 7), (28, 7), (34, 14), (22, 21), (26, 10),
+               (10, 10), (14, 21), (2, 14), (8, 7), (15, 7)], C("#2d3b32"))
+    paste(rgb, tile.done(), x - 18, y - 12)
 
 
 def paint():
-    from paint_worlds import (aa, depth_below_top, facets, gem, glow, grids, ridges, scatter_sparkles,
-                              shards, sign_words, sun_door)
+    cells = np.asarray(Image.open(world.MAP).convert("RGB"))
+    solid = np.all(cells < 40, axis=2)
+    X, Y, height, width = grids(solid)
+    rgb = cave_wall(width, height)
 
-    im = np.asarray(Image.open(world.MAP).convert("RGB")).astype(np.int16)
-    r, g, b = (im[..., i] for i in range(3))
-    solid = (r < 40) & (g < 40) & (b < 40)
-    pit = (r > 180) & (g < 80) & (b < 80)
-    leave = (g > 180) & (r < 80) & (b < 80)
-    blue = (b > 180) & (r < 90) & (g < 60)
-    X, Y, H, W = grids(solid)
+    # Amber work lights and colored spill from the old gates, behind the playable edges.
+    for x in (550, 1250, 2460, 2740, 3040, 5110):
+        glow(rgb, X, Y, x, 450 if x < 2000 else 200, 132, (238, 146, 78), 0.23)
+    for x, y, color in ((7740, 95, (247, 137, 39)), (8060, 475, (66, 200, 121))):
+        glow(rgb, X, Y, x, y, 200, color, 0.42)
+    scatter_sparkles(rgb, ~solid & (Y < 530) & (Y > 45), 115, 36, (2, 5),
+                     ("#d8b0db", "#ffe6bc", "#f28a91"), 0.5)
 
-    floor = solid & (Y >= world.FLOOR)
-    deck = solid & (Y >= world.DECK_TOP) & (Y < world.DECK_BOT)
-    structure = solid & ~floor
+    for deck in (*world.DECKS, world.CATWALK):
+        ironwork(rgb, deck[0], deck[2], deck[1])
+    for lift in world.LIFTS:
+        lift_headframe(rgb, lift)
 
-    # Cave wall: Corp wine → archive violet → chamber gold toward the Sun gate.
-    rgb = ramp(Y / (H - 1) * np.ones((1, W), np.float32),
-               [(0, "#1E0B33"), (0.45, "#4A1240"), (0.8, "#7A1B3C"), (1, "#8E2238")])
-    rgb *= (1 + 0.09 * crumple(H, W, 31, 60))[..., None]
-    back, edge = facets(H, W, 32, 120)
-    rgb *= (0.94 + 0.12 * back)[..., None]
-    archive = np.clip((X - 3000) / 2200, 0, 1) * np.clip((5600 - X) / 800, 0, 1)
-    comp(rgb, rgbf("#2A1858"), archive * 0.35 * np.ones((H, 1), np.float32))
-    chamber = np.clip((X - 5600) / 2800, 0, 1)
-    comp(rgb, rgbf("#A03828"), chamber * 0.28 * np.ones((H, 1), np.float32))
-    ridges(rgb, Y, W, 33, [(430, 110, "#6A2058", 0.45), (470, 80, "#8A2A5C", 0.5), (505, 46, "#A8385E", 0.6)],
-           seg=(26, 90))
-    ridges(rgb, Y, W, 34, [(70, 70, "#2A0E3A", 0.75), (34, 44, "#14061F", 0.9)], seg=(24, 80), from_top=True)
+    # Blend the roof teeth into the cavern above so they read as hanging rock.
+    for x0, y0, x1, _ in world.ARCHIVE_TEETH:
+        taper = (y0 - Y) * 0.46
+        shoulder = (Y < y0) & (X >= x0 - taper) & (X < x1 + taper)
+        comp(rgb, rgbf("#3c283b"), aa(shoulder) * 0.54)
 
-    # Ore chutes.
-    for x0, x1 in world.PITS:
-        chute = pit & (X >= x0) & (X < x1)
-        depth = np.clip((Y - world.FLOOR) / (H - world.FLOOR), 0, 1)
-        comp(rgb, ramp(depth * np.ones((1, W), np.float32),
-                       [(0, "#2A0A18"), (0.4, "#5A1020"), (1, "#1A0810")]), aa(chute))
+    # Paint every solid pixel from the collision map. Keep a high-contrast upper edge.
+    rocky = np.clip(0.38 + crumple(height, width, 35, 30) * 0.35, 0, 1)
+    stone = ramp(rocky, [(0, "#30202e"), (0.46, "#64414a"), (1, "#994e55")])
+    comp(stone, rgb, aa(solid) * 0.24)
+    depth = depth_below_top(solid)
+    comp(stone, rgbf("#ca857b"), aa(solid & (depth < 3)) * 0.87)
+    comp(stone, rgbf("#271b29"), aa(solid & (depth >= 9)) * 0.24)
+    comp(rgb, stone, aa(solid))
 
-    # Light from the two old gates.
-    ex0, ey0, ex1, ey1 = world.EARTH_DOOR
-    glow(rgb, X, Y, (ex0 + ex1) / 2, (ey0 + ey1) / 2, 220, (30, 110, 60), 0.55)
-    sx0, sy0, sx1, sy1 = world.SUN_DOOR
-    cx, cy = (sx0 + sx1) / 2, (sy0 + sy1) / 2
-    glow(rgb, X, Y, cx, cy, 280, (140, 70, 10), 0.9)
-    scatter_sparkles(rgb, ~solid & (Y < 500) & (Y > 40), 220, 36, (2, 6), ("#FFB0C8", "#FFFFFF", "#FF7090"), 0.7)
-    # Ancient gold dust in the chamber.
-    scatter_sparkles(rgb, ~solid & (X > 5600) & (Y < 480), 80, 41, (3, 7), ("#FFE45C", "#FFFFFF", "#FFB060"), 0.85)
+    for x0, y0, x1, y1 in (*world.DECKS, world.CATWALK, world.SHAFT_WALL, world.SEAL, world.SHAFT_CAP, *world.RAILS):
+        face = solid & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
+        comp(rgb, rgbf("#4a5146"), aa(face) * 0.85)
+        joints = face & ((((X - x0) % 62) < 2) | (((Y - y0) % 35) < 2))
+        comp(rgb, rgbf("#222126"), aa(joints) * 0.83)
+        lip = face & (Y < y0 + 4)
+        comp(rgb, rgbf("#dca770"), aa(lip) * 0.92)
 
-    # Ruby floor.
-    depth = np.clip((Y - world.FLOOR) / 80.0, 0, 1) * np.ones((1, W), np.float32)
-    ground = ramp(depth, [(0, "#FF6274"), (0.15, "#F52C46"), (0.55, "#C81232"), (1, "#8A0A2C")])
-    shade, edge = facets(H, W, 37, 64)
-    ground *= (0.86 + 0.28 * shade)[..., None]
-    comp(ground, rgbf("#FFB4C4"), np.clip(1 - edge / 2.0, 0, 1) * 0.45)
-    top = depth_below_top(floor)
-    comp(ground, rgbf("#FFE4EA"), np.clip(4 - top, 0, 1) * 0.85 * floor)
-    # Archive floor shifts cooler/stone.
-    arch_floor = floor & (X >= 3060) & (X < 5600)
-    comp(ground, rgbf("#6A4A88"), aa(arch_floor) * 0.35)
-    # Chamber dais floor warmer.
-    dais = solid & (Y >= world.DAIS[1]) & (Y < world.DAIS[3]) & (X >= world.DAIS[0]) & (X < world.DAIS[2])
-    comp(ground, rgbf("#FFB060"), aa(dais) * 0.4)
-    comp(rgb, ground, aa(floor))
-    # Paint dais / steps as metal-gold after structure pass — included in structure via solid.
+    # Bolted reinforcement and painted warning chevrons on the closed lower access.
+    x0, y0, x1, y1 = world.SHAFT_WALL
+    wall = solid & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
+    diagonal = ((X + Y) % 26 < 12) & wall & (Y > 480) & (Y < 525)
+    comp(rgb, rgbf("#c86a42"), aa(diagonal) * 0.93)
+    for y in range(322, 600, 48):
+        tile = Tile(10, 10)
+        tile.circle(5, 5, 4, C("#2c2528"))
+        tile.circle(4, 4, 2, C("#a79879"))
+        for x in (x0 + 6, x1 - 16):
+            paste(rgb, tile.done(), x, y)
 
-    # Metal scaffolds / deck / rails / seal / totems.
-    shade, edge = facets(H, W, 40, 40)
-    metal = ramp(0.3 + 0.5 * shade, [(0, "#3A3058"), (0.5, "#8A82B8"), (1, "#D0CAF0")])
-    seams = (((X % 36) < 1.4) | ((Y % 28) < 1.2)) & structure
-    comp(metal, rgbf("#1A1438"), seams * 0.55)
-    rim = np.clip(1 - (blur(structure.astype(np.float32), 1.3) - 0.5) * 5, 0, 1) * structure
-    comp(metal, rgbf("#2A2466"), rim * 0.7)
-    comp(metal, rgbf("#FF8496"), aa(deck) * 0.2)
-    # Gallery walk: warm grate over the army, with a lip rail along the near edge.
-    cx0, cy0, cx1, cy1 = world.CATWALK
-    walk = deck & (X >= cx0) & (X < cx1)
-    comp(metal, rgbf("#E0B060"), aa(walk) * 0.45)
-    rail = walk & (Y >= cy0) & (Y < cy0 + 6)
-    comp(metal, rgbf("#FFE45C"), aa(rail) * 0.7)
-    # Archive plinths: warm carved stone.
-    for x0, y0, x1, y1 in world.TOTEMS:
-        totem = structure & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
-        comp(metal, rgbf("#C8B090"), aa(totem) * 0.7)
-    # Roof teeth: darker violet overhangs.
-    for x0, y0, x1, y1 in world.ARCHIVE_TEETH:
-        tooth = structure & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
-        comp(metal, rgbf("#3A2060"), aa(tooth) * 0.45)
-    # Seal wall: warning red.
-    seal = structure & (X >= world.SEAL[0]) & (X < world.SEAL[2])
-    comp(metal, rgbf("#8A2030"), aa(seal) * 0.4)
-    comp(rgb, metal, aa(structure))
-    # The old stairs are ruby, not Corp plate.
     for x0, y0, x1, y1 in world.RUBY_STAIRS:
-        step = structure & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
-        comp(rgb, rgbf("#E23A58"), aa(step) * 0.72)
-        lip = step & (Y < y0 + 5)
-        comp(rgb, rgbf("#FFD0DC"), aa(lip) * 0.85)
+        tread = solid & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
+        comp(rgb, rgbf("#91444d"), aa(tread) * 0.6)
+        comp(rgb, rgbf("#f2b68d"), aa(tread & (Y < y0 + 4)) * 0.92)
 
-    # Earth gate carved face is no longer a locked wall. The door itself is the exit.
-    sealed_earth_gate(rgb, X, Y, (world.EARTH_DOOR[0] - 30, world.EARTH_DOOR[1] - 20,
-                                  world.EARTH_DOOR[0] + 16, world.EARTH_DOOR[3]))
-    seal_shaft(rgb, X, Y)
+    for x0, x1 in world.PITS:
+        hot = (X >= x0) & (X < x1) & (Y >= world.LAVA)
+        comp(rgb, rgbf("#d15e42"), aa(hot) * 0.85)
 
-    # Arrival ledge glow (moon shaft).
-    lx0, ly0, lx1, ly1 = world.LEDGE
-    glow(rgb, X, Y, (lx0 + lx1) / 2, ly0, 90, (180, 40, 80), 0.5)
+    for x, name, size in ((660, "supply-crates", 66), (1040, "ore-cart", 105),
+                          (1630, "supply-crates", 61), (2135, "ore-cart", 115), (2770, "supply-crates", 48),
+                          (5220, "supply-crates", 68)):
+        paste_base(rgb, prop(name, size), x, world.FLOOR)
+        if name == "ore-cart":
+            grapple_badge(rgb, x, world.FLOOR - 40)
 
-    # Decorative shards / hanging crystals.
-    rng = random.Random(39)
-    x = 80.0
-    while x < W - 200:
-        xi = int(x)
-        if floor[:, xi].any() and not any(abs(xi - (box[0] + box[2]) / 2) < 60 for box in world.RUBIES):
-            paste_base(rgb, shards(rng.uniform(14, 30), rng.randrange(10 ** 6)), xi, world.FLOOR + 2)
-        x += rng.uniform(140, 320)
-    x = 60.0
-    while x < 5600:
-        paste(rgb, shards(rng.uniform(28, 56), rng.randrange(10 ** 6), hang=True), x, -2, 0.85)
-        x += rng.uniform(180, 400)
+    # Deliberately spaced and differently shaped relics. The plinth on the right is the first discovery.
+    for index, name, scale, mirror in ((1, "ancestor-bust", 116, True), (3, "ancestor-seated", 110, False),
+                                      (6, "ancestor-bust", 132, False), (9, "ancestor-seated", 114, True),
+                                      (12, "ancestor-bust", 146, True)):
+        x0, y0, x1, _ = world.TOTEMS[index]
+        x = (x0 + x1) / 2
+        glow(rgb, X, Y, x, y0 - 100, 118, (154, 89, 154), 0.22)
+        paste_base(rgb, prop(name, scale, min(195, y0 - 310), mirror), x, y0 + 3)
 
-    for i, box in enumerate(world.RUBIES):
-        x0, y0, x1, y1 = box
-        glow(rgb, X, Y, (x0 + x1) / 2, (y0 + y1) / 2, 36, (160, 20, 60), 0.35)
+    paste_base(rgb, prop("earth-portal", 302, 216), 8060, 558)
+    paste_base(rgb, prop("sun-portal", 256, 171), 7740, 176)
 
-    # Crystalline relics under the gallery only. The gates are ahead, not more statues in the stairs.
-    idol_spots = []
-    for i, (x0, y0, x1, y1) in enumerate(world.TOTEMS):
-        tall = 156 if i % 2 else 136
-        idol_spots.append((x0 - 16, y0 - tall + 6, tall, 30 + i))
-    for tx, ty, tall, seed in idol_spots:
-        paste(rgb, zebra_idol(tall, seed), tx, ty, 0.96)
-
-    def board(x, y, lines, face="#1B1848", words="#FFE45C", wide=168, tall=56):
-        tile = Tile(wide, tall + 28)
-        tile.line([(wide / 2, tall + 24), (wide / 2, tall - 2)], C("#2A2466"), 5)
-        tile.d.rounded_rectangle([4 * SS, 4 * SS, (wide - 4) * SS, (tall - 4) * SS], radius=8 * SS, fill=C("#2A2466"))
-        tile.d.rounded_rectangle([8 * SS, 8 * SS, (wide - 8) * SS, (tall - 8) * SS], radius=6 * SS, fill=C(face))
-        paste(rgb, tile.done(), x - wide / 2, y - tall - 24)
-        sign_words(rgb, (x - wide / 2 + 8, y - tall - 16, x + wide / 2 - 8, y - 36), lines, words)
-
-    board(world.SIGNS["mine"], world.FLOOR, [("ZEBRA CORP", 13), ("RUBY MINE", 14)])
-    board(world.SIGNS["careful"], world.FLOOR, [("Don't linger", 12), ("on the gems", 12)], words="#FF8496")
-    board(world.SIGNS["lift"], world.FLOOR, [("ORE LIFT", 14), ("Ride up >>>", 12)])
-    board(world.SIGNS["seal"], world.FLOOR, [("SERVICE LIFT", 13), ("Step on, ride up", 11)], face="#4A1020", words="#FF8A9A")
-    board(world.SIGNS["archive"], world.CATWALK[1], [("GALLERY", 14), ("Ancient relics", 12)], face="#201040", words="#E8D0FF")
-    board(world.SIGNS["relic"], world.CATWALK[1], [("Look down", 13), ("Older than Corp", 11)], face="#201040", words="#FFE45C")
-    board(world.SIGNS["chamber"], world.FORK[1], [("Two old gates", 13), ("Down, or up", 12)], face="#3A1028")
-    board(world.SIGNS["earth"], world.EARTH_STEPS[2][1], [("EARTH GATE", 13), ("To the beach", 12)], face="#143020", words="#A8F090", wide=160)
-    board(world.SIGNS["sun"], world.SUN_STEPS[1][1], [("SUN GATE", 14), ("Corp barred this", 11)], face="#2A1020", wide=170)
-
-    # Zebra Corp badge (stage 1 only).
-    badge = Tile(70, 70)
-    badge.circle(35, 35, 32, C("#2A2466"))
-    badge.circle(35, 35, 28, C("#FFFFFF"))
-    for i in range(-2, 3):
-        x0 = 35 + i * 12
-        badge.poly([(x0 - 4, 8), (x0 + 4, 8), (x0 + 2, 62), (x0 - 6, 62)], C("#1B1848"))
-    paste(rgb, badge.done(), 2490, 340)
-
-    for i, cart_x in enumerate((780, 1680, 2400)):
-        cart = Tile(70, 40)
-        cart.d.rounded_rectangle([4 * SS, 10 * SS, 66 * SS, 34 * SS], radius=4 * SS, fill=C("#2A2466"))
-        cart.d.rounded_rectangle([8 * SS, 14 * SS, 62 * SS, 28 * SS], radius=3 * SS, fill=C("#6A2840"))
-        cart.circle(18, 34, 6, C("#1A1438"))
-        cart.circle(52, 34, 6, C("#1A1438"))
-        paste(rgb, cart.done(), cart_x, world.FLOOR - 38)
-        paste(rgb, gem(22, 18, 500 + i), cart_x + 20, world.FLOOR - 48)
-
-    # Carved stone ring around the open Sun portal (the real exit off the dais).
-    sun_cx, sun_cy = (sx0 + sx1) / 2, (sy0 + sy1) / 2
-    ring = Tile(int(sx1 - sx0) + 80, int(sy1 - sy0) + 80)
-    rw, rh = ring.w, ring.h
-    ring.circle(rw / 2, rh / 2, min(rw, rh) * 0.48, C("#5A2A18"))
-    ring.circle(rw / 2, rh / 2, min(rw, rh) * 0.40, C("#1A0C08"))
-    for i in range(16):
-        a0 = i * 22.5
-        col = C("#FFE45C") if i % 2 == 0 else C("#8A3A18")
-        ring.d.pieslice([(rw / 2 - min(rw, rh) * 0.48) * SS, (rh / 2 - min(rw, rh) * 0.48) * SS,
-                         (rw / 2 + min(rw, rh) * 0.48) * SS, (rh / 2 + min(rw, rh) * 0.48) * SS],
-                        a0, a0 + 22.5, fill=col)
-    ring.circle(rw / 2, rh / 2, min(rw, rh) * 0.34, C("#1A0C08"))
-    paste(rgb, ring.done(), sun_cx - rw / 2, sun_cy - rh / 2, 0.9)
-    sun_door(rgb, X, Y, sun_cx, sun_cy, (sx1 - sx0) * 0.42, 42)
-    leave_a = aa(leave)
-    comp(rgb, rgbf("#B6F0C0"), leave_a * 0.55)
+    plaque(rgb, 160, 330, [("GRABWELL MINING", 13), ("RUBY WORKS", 11)])
+    plaque(rgb, 938, 340, [("UNSTABLE RUBIES", 12), ("Jump before impact", 10)])
+    plaque(rgb, 2560, 308, [("ORE LIFT", 13)])
+    plaque(rgb, 2870, 490, [("GALLERY LIFT", 13), ("Step on to ride up", 10)])
+    plaque(rgb, 3300, 168, [("RELIC GALLERY", 13)], face="#49354c")
+    plaque(rgb, 6040, 291, [("EARTH ↓   SUN ↑", 13)], face="#49354c")
     return np.clip(rgb, 0, 255)

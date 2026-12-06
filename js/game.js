@@ -2741,6 +2741,10 @@ function controlMomo() {
     if (!keys.left && !keys.right) player.speed = 0;
     if (player.speed !== 0) player.facing = player.speed < 0 ? -1 : 1;
   }
+  if (player.rubyRide != null) {
+    const b = level.rubies[player.rubyRide].box;
+    if (player.x + player.w <= b[0] || player.x >= b[2]) player.rubyRide = null;
+  }
   if (p.swim) {
     // Swimming and flying: hold up to keep rising.
     if (keys.up) {
@@ -2749,7 +2753,8 @@ function controlMomo() {
         playEffect(level.jumpSound);
       }
     }
-  } else if (keys.up && !jumpHeld && onGround(player)) {
+  } else if (keys.up && !jumpHeld && (onGround(player) || player.rubyRide != null)) {
+    player.rubyRide = null;
     player.downwardForce = p.jump;
     player.jumpHeight = 0;
     player.squash = -1;  // stretch as she takes off
@@ -3601,6 +3606,7 @@ function tickRubies() {
     const gem = level.rubies[i];
     const b = gem.box;
     if (st.fallenAt) {
+      if (player.rubyRide === i) rideFallingRuby(b, st);
       const bottom = b[3] - b[1];
       if (!st.landed && rubyFallY(b, st) >= st.landingY) {
         st.landed = true;
@@ -3643,6 +3649,7 @@ function tickRubies() {
       if (st.stood >= (gem.hold || 38)) {
         st.fallenAt = tickCount;
         st.landed = false;
+        if (player.rubyRide == null) player.rubyRide = i;
         const x = (b[0] + b[2]) / 2;
         let floor = b[3];
         while (floor < collision.height && cellAt(x, floor) !== SOLID) floor += 1;
@@ -3656,6 +3663,26 @@ function tickRubies() {
       st.stood = 0;
     }
   }
+}
+
+function rideFallingRuby(box, state) {
+  const y = Math.min(rubyFallY(box, state), state.landingY ?? Infinity) - player.h;
+  const feet = player.y + player.h;
+  const previousTop = box[1] + 0.45 * (tickCount - state.fallenAt - 1) ** 2;
+  if (state.landed || player.downwardForce < 0 || player.x + player.w <= box[0] ||
+      player.x >= box[2] || Math.abs(feet - previousTop) > level.gravity + 8) {
+    player.rubyRide = null;
+    return;
+  }
+  for (let floor = Math.min(feet, y + player.h); floor < y + player.h; floor += 1) {
+    if (footXs(player).some(function (x) { return solidAt(x, floor); })) {
+      player.rubyRide = null;
+      return;
+    }
+  }
+  player.y = y;
+  player.downwardForce = 0;
+  if (y + player.h >= state.landingY) player.rubyRide = null;
 }
 
 function carryOnLifts(b) {
@@ -3680,65 +3707,44 @@ function carryOnLifts(b) {
   }
 }
 
+const RUBY_GEM_ART = "art/ruby_mine/ruby.png";
+const RUBY_LIFT_ART = "art/ruby_mine/lift-deck.png";
+
+async function preloadRubyArt() {
+  await Promise.all([RUBY_GEM_ART, RUBY_LIFT_ART].map(async function (path) {
+    spriteImages[path] ||= await loadImage(path);
+  }));
+}
+
 function drawGemPlatform(x, y, w, h, shake) {
-  // Faceted cut gem (flat table, chamfered crown) — not a smooth bubble.
-  const cx = x + w / 2 + (shake || 0), cy = y + h / 2;
-  const rx = w / 2 - 1, ry = h / 2 - 1;
-  const ch = Math.min(rx, ry) * 0.32;
-  const inset = Math.min(rx, ry) * 0.38;
-  const outer = [
-    [cx - rx + ch, cy - ry], [cx + rx - ch, cy - ry], [cx + rx, cy - ry + ch], [cx + rx, cy + ry - ch],
-    [cx + rx - ch, cy + ry], [cx - rx + ch, cy + ry], [cx - rx, cy + ry - ch], [cx - rx, cy - ry + ch]
-  ];
-  const inner = [
-    [cx - rx + inset + ch * 0.4, cy - ry + inset], [cx + rx - inset - ch * 0.4, cy - ry + inset],
-    [cx + rx - inset, cy - ry + inset + ch * 0.4], [cx + rx - inset, cy + ry - inset - ch * 0.4],
-    [cx + rx - inset - ch * 0.4, cy + ry - inset], [cx - rx + inset + ch * 0.4, cy + ry - inset],
-    [cx - rx + inset, cy + ry - inset - ch * 0.4], [cx - rx + inset, cy - ry + inset + ch * 0.4]
-  ];
-  const faces = ["#ff8496", "#ff4f66", "#f4283f", "#c5122f", "#9e0b2b", "#860826", "#b80f2e", "#ee3a52"];
-  const order = [0, 7, 6, 5, 4, 3, 2, 1];
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = "#5a0620";
-  ctx.beginPath();
-  ctx.moveTo(outer[0][0], outer[0][1]);
-  for (let i = 1; i < 8; i += 1) ctx.lineTo(outer[i][0], outer[i][1]);
-  ctx.closePath();
-  ctx.fillStyle = "#5a0620";
-  ctx.fill();
-  for (let i = 0; i < 8; i += 1) {
-    const j = (i + 1) % 8;
-    ctx.beginPath();
-    ctx.moveTo(outer[i][0], outer[i][1]);
-    ctx.lineTo(outer[j][0], outer[j][1]);
-    ctx.lineTo(inner[j][0], inner[j][1]);
-    ctx.lineTo(inner[i][0], inner[i][1]);
-    ctx.closePath();
-    ctx.fillStyle = faces[order.indexOf(i)];
-    ctx.fill();
-    ctx.stroke();
+  const gem = spriteImages[RUBY_GEM_ART];
+  if (gem.naturalWidth) ctx.drawImage(gem, x + shake, y, w, h);
+}
+
+function tickRubyDiscovery() {
+  const [left, right, floor] = level.relicDiscovery;
+  const center = player.x + player.w / 2;
+  if (!shared.relicFoundAt && center >= left && center <= right && player.y + player.h >= floor) {
+    shared.relicFoundAt = tickCount;
   }
-  ctx.beginPath();
-  ctx.moveTo(inner[0][0], inner[0][1]);
-  for (let i = 1; i < 8; i += 1) ctx.lineTo(inner[i][0], inner[i][1]);
-  ctx.closePath();
-  ctx.fillStyle = "#f5243f";
-  ctx.fill();
-  ctx.stroke();
-  // Table highlight (top-left facet light).
-  ctx.fillStyle = "#ff6c7e";
-  ctx.beginPath();
-  ctx.moveTo(inner[0][0], inner[0][1] + (inner[5][1] - inner[0][1]) * 0.42);
-  ctx.lineTo(inner[0][0] + (inner[1][0] - inner[0][0]) * 0.42, inner[0][1]);
-  ctx.lineTo(inner[0][0] + (inner[1][0] - inner[0][0]) * 0.62, inner[0][1]);
-  ctx.lineTo(inner[0][0] - ch * 0.2, inner[0][1] + (inner[5][1] - inner[0][1]) * 0.55);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.arc(inner[0][0] + 3, inner[0][1] + 3, 2.2, 0, Math.PI * 2);
-  ctx.fill();
+}
+
+function drawRubyDiscovery() {
+  const age = tickCount - (shared.relicFoundAt || -999);
+  if (age >= 255) return;
+  ctx.save();
+  ctx.globalAlpha = clamp(Math.min(age / 12, (255 - age) / 25), 0, 1);
+  ctx.fillStyle = "#271b2bec";
+  ctx.fillRect((VIEW_W - 552) / 2, VIEW_H - 94, 552, 67);
+  ctx.strokeStyle = "#b68080";
+  ctx.strokeRect((VIEW_W - 552) / 2, VIEW_H - 94, 552, 67);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#fff0de";
+  ctx.font = "21px Georgia, serif";
+  ctx.fillText("Those stripes look like mine.", VIEW_W / 2, VIEW_H - 65);
+  ctx.font = "17px Georgia, serif";
+  ctx.fillText("They were here long before Grabwell.", VIEW_W / 2, VIEW_H - 42);
+  ctx.restore();
 }
 
 function rubyFallY(b, st) {
@@ -3765,26 +3771,22 @@ function drawRubies(view) {
 
 function drawLifts(view) {
   if (!level.lifts) return;
-  level.lifts.forEach(function (L, n) {
+  const deck = spriteImages[RUBY_LIFT_ART];
+  level.lifts.forEach(function (L) {
     const cab = liftFloor(L);
     if (cab.x1 < view.x - 20 || cab.x0 > view.x + view.w + 20) return;
-    const x = cab.x0 - view.x, y = cab.y - view.y, w = L.w;
-    ctx.strokeStyle = "#6a6490";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x + w / 2, Math.min(L.high, L.low) - view.y - 40);
-    ctx.lineTo(x + w / 2, y);
-    ctx.stroke();
-    ctx.fillStyle = "#2a2466";
-    ctx.fillRect(x - 4, y, w + 8, 14);
-    ctx.fillStyle = "#c8c2ee";
-    ctx.fillRect(x, y + 2, w, 8);
-    for (let k = 0; k * 18 < w; k += 1) {
-      ctx.fillStyle = k % 2 ? "#ffc83a" : "#2a2466";
-      ctx.fillRect(x + k * 18, y + 3, 12, 6);
+    const x = cab.x0 - view.x, y = cab.y - view.y;
+    const top = L.high - 112 - view.y;
+    ctx.save();
+    // Twin cables stay attached to the same deck. The rollers ride the painted guide rails.
+    for (const edge of [12, L.w - 12]) {
+      ctx.fillStyle = "#211c23";
+      ctx.fillRect(x + edge - 2, top, 5, y - top);
+      ctx.fillStyle = "#9c8e78";
+      ctx.fillRect(x + edge, top, 1, y - top);
     }
-    if ((tickCount + n * 40) % 90 < 70) drawRuby(x + w * 0.35, y - 8, 8);
-    if ((tickCount + n * 40) % 90 < 50) drawRuby(x + w * 0.7, y - 10, 7);
+    if (deck.naturalWidth) ctx.drawImage(deck, x - 3, y, L.w + 6, 26);
+    ctx.restore();
   });
 }
 
@@ -4570,6 +4572,7 @@ function tick() {
   if (level.poolErupt) tickPoolErupt();
   if (level.magmaPoolX) tickMagmaPool();
   if (level.rubies) tickRubies();
+  if (level.relicDiscovery) tickRubyDiscovery();
   if (level.icicles) tickIcicles();
   if (level.lights) tickLights();
   if (level.lasers) tickLasers();
@@ -4736,6 +4739,7 @@ function draw() {
   if (level.lights) drawLights(view);
   drawScenery(view, true);
   ctx.restore();
+  if (level.relicDiscovery) drawRubyDiscovery();
   drawTubeLighting(view, zoom);
   if (level.tubeLight || (shared.sunIntro && shared.sunIntro.bangUntil)) {
     ctx.save();
@@ -4796,7 +4800,8 @@ async function startLevel(id, retry) {
     loaded = await Promise.all([loadImage(level.art), loadImage(level.collision),
       loadImage("art/sprites/momo_" + level.player.outfit + ".png"),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
-      level.rocket ? loadImage(level.rocket.sheet) : null]);
+      level.rocket ? loadImage(level.rocket.sheet) : null,
+      level.rubies ? preloadRubyArt() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
