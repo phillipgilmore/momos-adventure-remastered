@@ -1492,8 +1492,8 @@ function flyGateWarden(e, x, y, unstable = false) {
 
 function tickWardenBurnout(e) {
   if (!e.burnout) {
-    if (e.packHeat < (e.solar ? 128 : 246)) return false;
-    e.burnout = e.solar ? 106 : 181;
+    if (e.solar ? e.laserShots < 2 : e.packHeat < 246) return false;
+    e.burnout = e.solar ? 106 : 121;
     e.windup = 0;
     e.recover = 0;
     e.speed = 0;
@@ -1520,6 +1520,7 @@ function tickWardenBurnout(e) {
   }
   if (e.burnout === 0) {
     e.packHeat = 0;
+    e.laserShots = 0;
     e.netCooldown = Math.max(e.netCooldown, 32);
   }
   return true;
@@ -1532,11 +1533,7 @@ function tickGateWarden(e) {
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
   const sees = clearGrabwellSight(e, dx, dy, e.solar ? 345 : 310, e.solar ? 210 : 155);
   const rally = grabwellRally(e, 190);
-  if (e.solar) {
-    e.packHeat = sees || e.windup ? e.packHeat + 1 : Math.max(0, e.packHeat - 0.45);
-  } else if (e.thrusting) {
-    e.packHeat += 1;
-  }
+  if (!e.solar && e.thrusting) e.packHeat += 1;
   const previousX = e.x;
   e.speed = 0;
   e.pose = 0;
@@ -1579,7 +1576,8 @@ function tickGateWarden(e) {
     e.windup -= 1;
     if (e.windup === 0) {
       launchGuardNet(e);
-      e.packHeat += e.solar ? 108 : 18;
+      if (e.solar) e.laserShots += 1;
+      else e.packHeat += 18;
       e.netCooldown = e.solar ? 82 : 122;
       e.recover = e.solar ? 18 : 30;
       e.pose = 4;
@@ -1837,6 +1835,7 @@ const ENEMIES = {
       }
       e.netCooldown = 24;
       e.packHeat = 0;
+      e.laserShots = 0;
       e.burnout = 0;
       e.windup = 0;
       e.recover = 0;
