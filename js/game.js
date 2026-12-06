@@ -1259,7 +1259,10 @@ function beginGrabwellTraverse(e) {
   const drop = rookie ? 105 : 148;
   const feet = e.y + e.h;
   for (const distance of [30, 44, 60, 76]) {
-    const x = e.x + e.facing * distance;
+    const landing = e.x + e.facing * distance;
+    const x = grabwellPostTarget(e, landing);
+    // A ledge move cannot carry a posted Warden past his chase boundary.
+    if ((x - e.x) * e.facing < 18) continue;
     for (let step = -rise; step <= drop; step += 1) {
       if (Math.abs(step) <= 20) continue;
       const floor = feet + step;
@@ -1373,15 +1376,18 @@ function grabwellSearchX(e, warden) {
   return warden.call.x + (e.homeX < warden.homeX ? -offset : offset);
 }
 
+function grabwellPostTarget(e, x) {
+  return e.postRadius > 0 ? clamp(x, e.homeX - e.postRadius, e.homeX + e.postRadius) : x;
+}
+
 function answerGrabwellCall(e) {
   const warden = grabwellRally(e);
   if (!warden) return false;
   const dxToPlayer = player.x + player.w / 2 - (e.x + e.w / 2);
   const dyToPlayer = player.y + player.h / 2 - (e.y + e.h / 2);
   const seesPlayer = !player.hidden && clearGrabwellSight(e, dxToPlayer, dyToPlayer, 110, 50);
-  let target = seesPlayer ? player.x : grabwellSearchX(e, warden);
-  if (e.postRadius > 0) target = clamp(target, e.homeX - e.postRadius, e.homeX + e.postRadius);
-  const dx = target - e.x;
+  const target = seesPlayer ? e.x + dxToPlayer : grabwellSearchX(e, warden);
+  const dx = grabwellPostTarget(e, target) - e.x;
   e.speed = 0;
   if (Math.abs(dx) > 8 && onGround(e)) {
     e.facing = dx < 0 ? -1 : 1;
@@ -1390,6 +1396,17 @@ function answerGrabwellCall(e) {
   walkGrabwell(e, e.kind === ENEMIES.caveWarden);
   if (seesPlayer) catchMomo(e);
   return true;
+}
+
+function advanceMineWarden(e, targetX, pace) {
+  const distance = grabwellPostTarget(e, targetX) - e.x;
+  if (Math.abs(distance) > 4 && onGround(e)) {
+    e.facing = Math.sign(distance);
+    e.speed = clamp(distance, -pace, pace);
+  }
+  walkGrabwell(e, true);
+  if (e.speed) e.plodTicks += 1;
+  e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
 }
 
 function tickMineWarden(e) {
@@ -1405,12 +1422,7 @@ function tickMineWarden(e) {
   e.speed = 0;
   e.pose = 0;
   if (!sees && e.plodding && e.pursuit && tickCount < e.pursuit.until) {
-    const approach = e.pursuit.x - e.x;
-    e.facing = approach < 0 ? -1 : 1;
-    if (Math.abs(approach) > 6) e.speed = e.facing * 1.4;
-    walkGrabwell(e, true);
-    if (e.speed) e.plodTicks += 1;
-    e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
+    advanceMineWarden(e, e.pursuit.x, 1.4);
     return;
   }
   if (!sees) {
@@ -1435,7 +1447,7 @@ function tickMineWarden(e) {
   }
 
   e.facing = dx < 0 ? -1 : 1;
-  e.pursuit = { x: player.x, until: tickCount + 100 };
+  e.pursuit = { x: e.x + dx, until: tickCount + 100 };
   if (!e.plodding) {
     e.hiddenTicks = player.hidden ? e.hiddenTicks + 1 : 0;
     e.seenTicks = player.hidden ? 0 : e.seenTicks + 1;
@@ -1454,13 +1466,7 @@ function tickMineWarden(e) {
   }
 
   if (e.plodding) {
-    if (Math.abs(dx) > 4 && onGround(e)) {
-      e.speed = e.facing * (player.hidden ? 1.1 : 1.55);
-      if (e.postRadius > 0) e.speed = clamp(e.x + e.speed, e.homeX - e.postRadius, e.homeX + e.postRadius) - e.x;
-    }
-    walkGrabwell(e, true);
-    if (e.speed) e.plodTicks += 1;
-    e.pose = 3 + Math.floor(e.plodTicks / 14) % 2;
+    advanceMineWarden(e, e.pursuit.x, player.hidden ? 1.1 : 1.55);
     catchMomo(e);
   } else {
     e.pose = 1 + Math.floor((tickCount - e.call.since) / 10) % 2;
