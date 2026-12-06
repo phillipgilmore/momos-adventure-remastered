@@ -3618,7 +3618,10 @@ function tickRubies() {
           addEffect("grit", x, y - 2, (k - 2.5) * 0.6, -1.5, 3, "#ff8496");
         }
       }
-      if (tickCount - st.fallenAt >= gone) {
+      // A ruby that grows back inside Momo can pin her against the floor or a lift.
+      const occupied = player.x < b[2] && player.x + player.w > b[0] &&
+        player.y < b[3] && player.y + player.h > b[1];
+      if (tickCount - st.fallenAt >= gone && !occupied) {
         st.fallenAt = 0;
         st.stood = 0;
       }
