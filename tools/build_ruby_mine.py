@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REMASTER = os.path.dirname(HERE)
 MAP = os.path.join(REMASTER, "maps", "ruby_block.png")
 
-W, H = 9200, 675
+W, H = 11000, 675
 EMPTY, SOLID, PIT, EXIT, BLUE = (255, 255, 255), (0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255)
 
 FLOOR = 600
@@ -44,67 +44,55 @@ LAVA = 640
 
 # Working mine (stage 1): floor open; short scaffold by the first lift only.
 PITS = [
-    (1880, 1960),           # early ore chute
+    (1060, 1168), (1880, 1996), (3710, 3834),
 ]
 PILLARS = [
-    (2480, DECK_TOP, 2520, 470),
+    (4280, DECK_TOP, 4320, 470),
 ]
 DECKS = [
-    (2360, DECK_TOP, 2660, DECK_BOT),   # landing by first lift
-    (5200, DECK_TOP, 5580, DECK_BOT),   # landing by second lift → chamber approach
+    (4160, DECK_TOP, 4460, DECK_BOT),   # landing by first lift
+    (7000, DECK_TOP, 7380, DECK_BOT),   # landing by second lift → chamber approach
 ]
 # Restricted header. Floor level is open so she can walk into the shaft.
 # The header hangs low enough that a jump cannot clear it onto the gallery.
-SEAL = (2840, 0, 2990, 470)
-SHAFT = (2990, DECK_TOP, 3090, FLOOR)  # clear through the deck so the lift can reach it
-SHAFT_CAP = (2990, 0, 3090, 220)
-SHAFT_WALL = (3090, 300, 3160, FLOOR)  # lift opens onto the catwalk, with the gallery floor sealed from this side
-PIT_LIP = (3360, 420, 3440, FLOOR)
-# Gallery catwalk above the relics. Meets the down-lift just before x=5040.
-CATWALK = (3090, DECK_TOP, 5010, DECK_BOT)
-# Ceiling teeth over the gallery (well above the walk).
-ARCHIVE_TEETH = [
-    (3300, 70, 3480, 140),
-    (3900, 60, 4080, 130),
-    (4500, 80, 4680, 145),
-]
-# Relic plinths on the excavated floor, under the catwalk. Two staggered rows.
-TOTEMS = []
-for i, x in enumerate(range(3280, 4900, 240)):
-    TOTEMS.append((x, 548, x + 46, FLOOR))
-    TOTEMS.append((x + 110, 528, x + 156, FLOOR))
+SEAL = (4640, 0, 4790, 470)
+SHAFT = (4790, DECK_TOP, 4890, FLOOR)  # clear through the deck so the lift can reach it
+SHAFT_CAP = (4790, 0, 4890, 220)
+SHAFT_WALL = (4890, 300, 4960, FLOOR)  # lift opens onto the catwalk, with the gallery floor sealed from this side
+# Gallery catwalk above the relics. Meets the down-lift just before x=6840.
+CATWALK = (4890, DECK_TOP, 6810, DECK_BOT)
 # The dig breaks into the old site. A terrace, then two ruby stairs.
 # Down is the Earth gate. Up is the Sun gate, which Corp tried to lock down.
 # Each tread overlaps the next and shares an edge, so the stair reads as carved ruby.
 FORK_STEPS = [
-    (5480, 300, 5940, 356),
-    (5840, 356, 6260, 412),
+    (7280, 300, 7740, 356),
+    (7640, 356, 8060, 412),
 ]
-FORK = (6160, 412, 6440, 470)
+FORK = (7960, 412, 8240, 470)
 EARTH_STEPS = [
-    (6340, 470, 6720, 528),
-    (6620, 528, 7000, 586),
-    (6900, 558, 8400, 600),
+    (8140, 470, 8520, 528),
+    (8420, 528, 8800, 586),
+    (8700, 558, 10200, 600),
 ]
 SUN_STEPS = [
-    (6680, 340, 7000, 412),
-    (6920, 280, 7240, 340),
-    (7160, 220, 7480, 280),
-    (7400, 176, 7860, 220),
+    (8480, 340, 8800, 412),
+    (8720, 280, 9040, 340),
+    (8960, 220, 9280, 280),
+    (9200, 176, 9660, 220),
 ]
 RUBY_STAIRS = FORK_STEPS + [FORK] + EARTH_STEPS + SUN_STEPS
 # Earth gate is a real exit on the low stair. Sun gate is the high, guarded one.
-EARTH_DOOR = (7920, 400, 8200, FLOOR)
-SUN_DOOR = (7640, 30, 7840, 176)
+EARTH_DOOR = (9720, 400, 10000, 558)
+SUN_DOOR = (9440, 30, 9640, 176)
 # Kept so older paint calls have a box. Not a solid wall.
 EARTH_GATE = EARTH_DOOR
 DAIS = SUN_STEPS[-1]
 ORE_LIFTS = [
-    {"x": 2680, "w": 110, "low": 560, "high": 270, "period": 400, "hold": 65},
-    {"x": 5040, "w": 110, "low": 560, "high": 270, "period": 460, "hold": 75},
+    {"x": 4480, "w": 110, "low": 560, "high": 270, "period": 400, "hold": 65},
+    {"x": 6840, "w": 110, "low": 560, "high": 270, "period": 460, "hold": 75},
 ]
 # Service elevator, flush with the mine floor. It waits there until she steps on.
-SERVICE_LIFT = {"x": 2996, "w": 88, "low": 600, "high": 270, "period": 460, "hold": 90, "summon": True}
+SERVICE_LIFT = {"x": 4796, "w": 88, "low": 600, "high": 270, "period": 460, "hold": 90, "summon": True}
 LIFTS = ORE_LIFTS + [SERVICE_LIFT]
 RAILS = []
 for L in ORE_LIFTS:
@@ -116,52 +104,52 @@ def _ruby(x, y, w=78, h=34):
     return [x, y, x + w, y + h]
 
 
-# Stage 1 gems (normal hold). Stage 2 gems use a shorter hold in levels.js.
+# The works have falling rubies. Only the sun-stair stepping stone remains past the gallery.
 RUBIES = [
     # stage 1: off the ledge and across the works
     _ruby(280, 360), _ruby(420, 300), _ruby(580, 240), _ruby(760, 300), _ruby(940, 220),
     _ruby(1120, 280), _ruby(1300, 200), _ruby(1480, 260),
     _ruby(1700, 210), _ruby(1920, 170), _ruby(2140, 230), _ruby(2320, 280),
-    # stage 2: hops along the gallery
-    _ruby(3340, 200), _ruby(3680, 160), _ruby(4020, 210), _ruby(4360, 170),
-    _ruby(4680, 200), _ruby(4900, 180),
     # the jump from the terrace onto the sun stair
-    _ruby(6500, 322),
+    _ruby(8300, 322),
 ]
 HOLD = 38
-HOLD_TIGHT = 26
 GONE = 200
 SIGNS = {
     "mine": 160,
     "careful": 900,
-    "lift": 2540,
-    "seal": 2680,
-    "archive": 3860,
-    "relic": 4520,
-    "chamber": 6120,
-    "earth": 7600,
-    "sun": 7000,
+    "lift": 4340,
+    "seal": 4480,
+    "archive": 5660,
+    "relic": 6320,
+    "chamber": 7920,
+    "earth": 9400,
+    "sun": 8800,
 }
+
+# Parked tubs share the same dimensions in the collision map and painted layer.
+PARKED_CARTS = [(1260, 544, 1352, FLOOR), (2075, 544, 2167, FLOOR), (3920, 544, 4012, FLOOR)]
 
 # Floor workers, archive hunters, chamber elite.
 GUARDS = [
     [600, 540], [1400, 540], [2100, 540],
-    [4300, 230], [4800, 230],
+    [6100, 230], [6600, 230],
 ]
 # Warden paces the sun shelf. Sentry waits on the earth stair.
-WARDENS = [[7420, 136, 7400, 7520]]
-SENTRIES = [[7460, 518]]
+WARDENS = [[9220, 136, 9200, 9320]]
+SENTRIES = [[9260, 518]]
 
 # Earth gate (green) on the low stair. Sun gate (blue) on the high shelf.
 # The old full-height mouth is a wall now, so the stairs are the only ways out.
 EARTH_EXIT = EARTH_DOOR
-END_WALL = (8600, 0, W, H)
+END_WALL = (10400, 0, W, H)
 CHECKPOINTS = [
-    [2500, 2420, 230],
-    [3600, 3480, 230],
-    [6240, 6180, 372],
-    [7700, 7600, 518],
-    [7520, 7420, 136],
+    [2348, 2305, 559], [3900, 3860, 559],
+    [4300, 4220, 230],
+    [5400, 5280, 230],
+    [8040, 7980, 316],
+    [9500, 9400, 518, [390, 558]],
+    [9320, 9220, 136, [0, 220]],
 ]
 
 
@@ -172,8 +160,8 @@ def build_cells():
     for x0, x1 in PITS:
         draw.rectangle([x0, FLOOR, x1 - 1, H - 1], fill=EMPTY)
         draw.rectangle([x0, LAVA, x1 - 1, H - 1], fill=PIT)
-    boxes = [START, LEDGE, SEAL, SHAFT_CAP, SHAFT_WALL, PIT_LIP, CATWALK]
-    boxes += PILLARS + DECKS + RAILS + TOTEMS + ARCHIVE_TEETH + RUBY_STAIRS
+    boxes = [START, LEDGE, SEAL, SHAFT_CAP, SHAFT_WALL, CATWALK]
+    boxes += PILLARS + DECKS + RAILS + PARKED_CARTS + RUBY_STAIRS
     for box in boxes:
         x0, y0, x1, y1 = box
         draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=SOLID)
@@ -194,7 +182,7 @@ def build_map():
 def listing():
     rubies = []
     for i, r in enumerate(RUBIES):
-        hold = HOLD_TIGHT if i >= 12 else HOLD
+        hold = 18 if i == len(RUBIES) - 1 else HOLD
         rubies.append({"box": r, "hold": hold})
     return {
         "size": [W, H],

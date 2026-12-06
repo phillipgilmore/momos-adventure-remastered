@@ -287,13 +287,13 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?17",
-    collision: "maps/ruby_block.png?9",
+    art: "art/ruby.png?18",
+    collision: "maps/ruby_block.png?10",
     music: "sound/rubycave_music.mp3",
-    alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 9200, 500] }], "dust",
-      ["beacon", { spots: [[7740, 70, 180]], color: "#ffe27a" }],
-      ["beacon", { spots: [[6260, 340, 140]], color: "#ffd0e0", alpha: 0.22, every: 160 }],
-      ["beacon", { spots: [[8060, 470, 200]], color: "#6aff90", alpha: 0.28 }]],
+    alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 11000, 500] }], "dust",
+      ["beacon", { spots: [[9540, 70, 180]], color: "#ffe27a" }],
+      ["beacon", { spots: [[8060, 340, 140]], color: "#ffd0e0", alpha: 0.22, every: 160 }],
+      ["beacon", { spots: [[9860, 470, 200]], color: "#6aff90", alpha: 0.28 }]],
     dust: "#f7c3dc",
     player: { x: 60, y: 380, outfit: "miner", jump: -10 },
     rubies: [
@@ -309,46 +309,49 @@ const LEVELS = {
       { box: [1920, 170, 1998, 204], hold: 38 },
       { box: [2140, 230, 2218, 264], hold: 38 },
       { box: [2320, 280, 2398, 314], hold: 38 },
-      { box: [3340, 200, 3418, 234], hold: 26 },
-      { box: [3680, 160, 3758, 194], hold: 26 },
-      { box: [4020, 210, 4098, 244], hold: 26 },
-      { box: [4360, 170, 4438, 204], hold: 26 },
-      { box: [4680, 200, 4758, 234], hold: 26 },
-      { box: [4900, 180, 4978, 214], hold: 26 },
-      { box: [6500, 322, 6578, 356], hold: 18 }
+      { box: [8300, 322, 8378, 356], hold: 18 }
     ],
     rubyGone: 200,
-    relicDiscovery: [4660, 4825, 480],
+    mineTracks: [
+      { left: 2370, right: 2825, start: 2720, speed: -2.65 },
+      { left: 2970, right: 3555, start: 3060, speed: 2.8 }
+    ],
+    rubblePits: [
+      { left: 1060, right: 1168, period: 235, offset: 45 },
+      { left: 1880, right: 1996, period: 224, offset: 135 },
+      { left: 3710, right: 3834, period: 208, offset: 88 }
+    ],
+    relicDiscovery: [6460, 6625, 480],
     rubyPortals: [
-      { x: 7740, y: 102, rx: 45, ry: 43, color: "255, 222, 136", turn: 1 },
-      { x: 8060, y: 469, rx: 58, ry: 53, color: "153, 255, 222", turn: -1 }
+      { x: 9540, y: 102, rx: 45, ry: 43, color: "255, 222, 136", turn: 1 },
+      { x: 9860, y: 469, rx: 58, ry: 53, color: "153, 255, 222", turn: -1 }
     ],
     lifts: [
-      { x: 2680, w: 110, low: 560, high: 270, period: 400, hold: 65 },
-      { x: 5040, w: 110, low: 560, high: 270, period: 460, hold: 75 },
-      { x: 2996, w: 88, low: 600, high: 270, period: 460, hold: 90, summon: true }
+      { x: 4480, w: 110, low: 560, high: 270, period: 400, hold: 65 },
+      { x: 6840, w: 110, low: 560, high: 270, period: 460, hold: 75 },
+      { x: 4796, w: 88, low: 600, high: 270, period: 460, hold: 90, summon: true }
     ],
     lasers: [
-      [7080, 200, 7080, 320, 190, 70, 40],
-      [7540, 148, 7760, 148, 210, 80, 0]
+      [8880, 200, 8880, 320, 190, 70, 40],
+      [9340, 148, 9560, 148, 210, 80, 0]
     ],
     zapped: MODALS.zapped,
-    checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [6240, 6180, 316],
-      [7700, 7600, 518, [390, 558]], [7520, 7420, 136, [0, 220]]],
+    checkpoints: [[2348, 2305, 559], [3900, 3860, 559], [4300, 4220, 230], [5400, 5280, 230], [8040, 7980, 316],
+      [9500, 9400, 518, [390, 558]], [9320, 9220, 136, [0, 220]]],
     enemies: [
       // The first floor, first lift landing, then the established gallery encounter.
-      ["caveWarden", 480, 539, 245], ["caveWarden", 2560, 210, 90], ["caveWarden", 4530, 217],
+      ["caveWarden", 480, 539, 245], ["caveWarden", 4360, 210, 90], ["caveWarden", 6330, 217],
       ["rookie", 255, 550, 225, 315], ["rookie", 840, 550, 780, 910],
-      ["rookie", 1400, 540, 1320, 1470], ["rookie", 2100, 540, 2030, 2170],
-      ["rookie", 2390, 217, 2370, 2430], ["rookie", 2610, 217, 2575, 2618],
-      ["rookie", 4300, 230, 4220, 4380], ["rookie", 4800, 230, 4730, 4880],
+      ["rookie", 1400, 540, 1320, 1470], ["rookie", 2020, 540, 2000, 2030],
+      ["rookie", 4190, 217, 4170, 4230], ["rookie", 4410, 217, 4375, 4418],
+      ["rookie", 6100, 230, 6020, 6180], ["rookie", 6600, 230, 6530, 6680],
       // The second lift opens onto two routes, with a foreman on each.
-      ["caveWarden", 5490, 539, 165], ["caveWarden", 5670, 239, 140],
-      ["rookie", 5320, 540, 5240, 5370], ["rookie", 5780, 540, 5715, 5830],
-      ["rookie", 5505, 210, 5440, 5520], ["rookie", 5900, 242, 5830, 5915],
+      ["caveWarden", 7290, 539, 165], ["caveWarden", 7470, 239, 140],
+      ["rookie", 7120, 540, 7040, 7170], ["rookie", 7580, 540, 7515, 7630],
+      ["rookie", 7305, 210, 7240, 7320], ["rookie", 7700, 242, 7630, 7715],
       // The elite guards intercept at the stair approaches to the two gates.
-      ["gateWarden", 7270, 155, 6980, 7350, "solar", 65, 169],
-      ["gateWarden", 7250, 474, 7060, 7460, "earth", 430, 507]
+      ["gateWarden", 9070, 155, 8780, 9150, "solar", 65, 169],
+      ["gateWarden", 9050, 474, 8860, 9260, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
     next: "beach",

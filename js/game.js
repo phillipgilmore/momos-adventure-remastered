@@ -2745,6 +2745,12 @@ function controlMomo() {
     const b = level.rubies[player.rubyRide].box;
     if (player.x + player.w <= b[0] || player.x >= b[2]) player.rubyRide = null;
   }
+  if (player.rubbleStun > 0) {
+    player.rubbleStun -= 1;
+    player.speed = player.rubblePush;
+    jumpHeld = keys.up;
+    return;
+  }
   if (p.swim) {
     // Swimming and flying: hold up to keep rising.
     if (keys.up) {
@@ -2838,6 +2844,8 @@ function softSolidAt(x, y) {
       if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) return true;
     }
   }
+  if (shared.mineCarts?.some(cart => x >= cart.x && x < cart.x + CART_WIDTH &&
+      y >= CART_TOP && y < CART_FLOOR)) return true;
   if (level.lifts) {
     for (let i = 0; i < level.lifts.length; i += 1) {
       const cab = liftFloor(level.lifts[i]);
@@ -3707,13 +3715,127 @@ function carryOnLifts(b) {
   }
 }
 
-const RUBY_GEM_ART = "art/ruby_mine/ruby.png?2";
+const CART_WIDTH = 92;
+const CART_TOP = 544;
+const CART_FLOOR = 600;
+
+function prepareMineCarts() {
+  if (!level.mineTracks) return;
+  shared.mineCarts = level.mineTracks.map(track => ({
+    x: track.start, left: track.left, right: track.right, speed: track.speed, wait: 0
+  }));
+}
+
+function tickMineCarts() {
+  const bodies = [player, ...enemies.filter(e => !e.gone && !e.ledge && !e.thrusting)];
+  for (const cart of shared.mineCarts) {
+    if (cart.wait > 0) {
+      cart.wait -= 1;
+      continue;
+    }
+    const next = clamp(cart.x + cart.speed, cart.left, cart.right);
+    const step = next - cart.x;
+    const edge = step > 0 ? next + CART_WIDTH : next;
+    const moves = [];
+    let blocked = false;
+    for (const b of bodies) {
+      if (b.x >= next + CART_WIDTH || b.x + b.w <= next || b.y >= CART_FLOOR) continue;
+      const feet = b.y + b.h;
+      const rider = b.downwardForce >= 0 && Math.abs(feet - CART_TOP) <= 2.5 &&
+        b.x + b.w > cart.x && b.x < cart.x + CART_WIDTH;
+      if (!rider && feet <= CART_TOP) continue;
+      const x = rider ? b.x + step : step > 0 ? edge : edge - b.w;
+      if (!grabwellFits(b, x, b.y)) {
+        blocked = true;
+        break;
+      }
+      moves.push([b, x]);
+    }
+    if (!blocked) {
+      for (const [b, x] of moves) b.x = x;
+      cart.x = next;
+    }
+    if (blocked || cart.x === cart.left || cart.x === cart.right) {
+      cart.speed *= -1;
+      cart.wait = blocked ? 14 : 32;
+    }
+  }
+}
+
+function pitRubble(pit, t) {
+  // Chute warns first; the staggered rocks then spread across both sides of the opening.
+  const cycle = (t + pit.offset) % pit.period;
+  const middle = (pit.left + pit.right) / 2;
+  const rocks = [];
+  for (let i = 0; i < 3; i += 1) {
+    const age = cycle - 38 - i * 8;
+    if (age < 0 || age > 54) continue;
+    const y = 255 + age * 2.5 + age ** 2 * 0.077;
+    if (y > 663) continue;
+    rocks.push({ x: middle + (i - 1) * (16 + age * 0.91), y, age, i });
+  }
+  return rocks;
+}
+
+function tickMineRubble() {
+  if (player.rubbleStun > 0) return;
+  for (const pit of level.rubblePits) {
+    for (const rock of pitRubble(pit, tickCount)) {
+      if (!touching({ x: rock.x - 14, y: rock.y - 12, w: 28, h: 24 }, player, true)) continue;
+      const middle = (pit.left + pit.right) / 2;
+      player.rubyRide = null;
+      player.rubbleStun = 19;
+      player.rubblePush = player.x + player.w / 2 < middle ? 3.1 : -3.1;
+      player.downwardForce = 5;
+      player.jumpHeight = 0;
+      addEffect("grit", rock.x, rock.y, -player.rubblePush * 0.35, 1, 4, "#e7abcd");
+      return;
+    }
+  }
+}
+
+function drawMineRubble(view) {
+  const image = spriteImages[RUBY_RUBBLE_ART];
+  for (const pit of level.rubblePits) {
+    const center = (pit.left + pit.right) / 2 - view.x;
+    if (center < -90 || center > view.w + 90) continue;
+    const cycle = (tickCount + pit.offset) % pit.period;
+    if (cycle < 38) {
+      ctx.fillStyle = cycle % 14 < 8 ? "#ffc56b" : "#a64c36";
+      ctx.fillRect(center - 7, 231 - view.y, 14, 8);
+      for (let i = 0; i < 5; i += 1) {
+        const x = center + (i - 2) * 7;
+        const y = 249 - view.y + (cycle + i * 7) % 36;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    for (const rock of pitRubble(pit, tickCount)) {
+      ctx.save();
+      ctx.translate(rock.x - view.x, rock.y - view.y);
+      ctx.rotate(rock.age * 0.085 * (rock.i === 1 ? -1 : 1));
+      ctx.drawImage(image, -21, -16, 42, 32);
+      ctx.restore();
+    }
+  }
+}
+
+function drawMineCarts(view) {
+  const image = spriteImages[RUBY_CART_ART];
+  for (const cart of shared.mineCarts) {
+    ctx.drawImage(image, cart.x - view.x, CART_TOP - view.y, CART_WIDTH, CART_FLOOR - CART_TOP);
+  }
+}
+
+const RUBY_GEM_ART = "art/ruby_mine/ruby.png?3";
 const RUBY_WALL_ART = "art/ruby_mine/cave-wall.jpg?2";
-const RUBY_ORE_ART = "art/ruby_mine/vein.png";
+const RUBY_GEODE_ART = "art/ruby_mine/geode-wall.jpg";
+const RUBY_CART_ART = "art/ruby_mine/ore-cart.png";
+const RUBY_STORES_ART = "art/ruby_mine/supply-crates.png";
+const RUBY_RUBBLE_ART = "art/ruby_mine/rubble.png";
 const RUBY_LIFT_ART = "art/ruby_mine/lift-deck.png";
 
 async function preloadRubyArt() {
-  await Promise.all([RUBY_GEM_ART, RUBY_WALL_ART, RUBY_ORE_ART, RUBY_LIFT_ART].map(async function (path) {
+  await Promise.all([RUBY_GEM_ART, RUBY_WALL_ART, RUBY_GEODE_ART, RUBY_CART_ART, RUBY_STORES_ART, RUBY_RUBBLE_ART, RUBY_LIFT_ART].map(async function (path) {
     spriteImages[path] ||= await loadImage(path);
   }));
 }
@@ -3733,58 +3855,71 @@ function tickRubyDiscovery() {
 
 function drawRubyParallax(view, zoom) {
   const wall = spriteImages[RUBY_WALL_ART];
-  const ore = spriteImages[RUBY_ORE_ART];
-  const slabWidth = 2500;
-  const drift = view.x * 0.27;
-  const start = Math.floor(drift / slabWidth);
+  const geode = spriteImages[RUBY_GEODE_ART];
+  const farWidth = 2150;
+  const drift = view.x * 0.30;
+  const start = Math.floor(drift / farWidth);
+  const shift = clamp((view.x + view.w * 0.5 - 4430) / 1050, 0, 1);
   ctx.save();
   ctx.scale(zoom, zoom);
-  for (let n = start; n * slabWidth - drift < view.w; n += 1) {
-    const x = n * slabWidth - drift;
+  for (let n = start; n * farWidth - drift < view.w; n += 1) {
+    const x = n * farWidth - drift;
     ctx.save();
-    if (n % 2) {
-      ctx.translate(x + slabWidth, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(wall, 0, 0, slabWidth, view.h);
-    } else {
-      ctx.drawImage(wall, x, 0, slabWidth, view.h);
+    ctx.translate(x + (n % 2 ? farWidth : 0), 0);
+    ctx.scale(n % 2 ? -1 : 1, 1);
+    ctx.drawImage(wall, 0, 0, farWidth, view.h);
+    if (shift > 0) {
+      ctx.globalAlpha = shift;
+      ctx.drawImage(geode, 0, 0, farWidth, view.h);
     }
     ctx.restore();
   }
 
-  const shade = ctx.createLinearGradient(0, 0, 0, view.h);
-  shade.addColorStop(0, "rgba(22, 23, 43, 0.15)");
-  shade.addColorStop(0.57, "rgba(23, 24, 47, 0.42)");
-  shade.addColorStop(1, "rgba(20, 21, 40, 0.12)");
-  ctx.fillStyle = shade;
+  ctx.fillStyle = "rgba(25, 26, 45, 0.53)";
   ctx.fillRect(0, 0, view.w, view.h);
+  drawDistantMine(view);
+  ctx.restore();
+}
 
-  // The nearer ore faces travel faster than the cavern wall but stay behind the walkable plane.
-  const offset = view.x * 0.68;
-  const first = Math.max(0, Math.floor((offset - 410) / 475));
-  for (let n = first; n * 475 - offset < view.w + 80; n += 1) {
-    const x = 78 + n * 475 - offset;
-    const y = [490, 119, 365, 525, 226][n % 5];
-    const w = [250, 171, 193, 290][n % 4];
-    const h = w * ore.height / ore.width;
-    ctx.globalAlpha = n % 3 === 0 ? 0.65 : 0.39;
-    ctx.save();
-    ctx.translate(x + (n % 2 ? w : 0), y);
-    ctx.scale(n % 2 ? -1 : 1, 1);
-    ctx.drawImage(ore, 0, 0, w, h);
-    ctx.restore();
-    const glint = Math.max(0, Math.cos(tickCount / 26 + n * 3.8)) ** 12;
-    if (glint > 0.02) {
-      ctx.globalAlpha = glint * 0.62;
-      ctx.strokeStyle = "#ffd4eb";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(x + w * 0.51 - 4, y + h * 0.43);
-      ctx.lineTo(x + w * 0.51 + 4, y + h * 0.43);
-      ctx.moveTo(x + w * 0.51, y + h * 0.43 - 5);
-      ctx.lineTo(x + w * 0.51, y + h * 0.43 + 5);
-      ctx.stroke();
+function drawDistantMine(view) {
+  if (view.x > 4820) return;
+  const cart = spriteImages[RUBY_CART_ART];
+  const deck = spriteImages[RUBY_LIFT_ART];
+  const stores = spriteImages[RUBY_STORES_ART];
+  const shift = view.x * 0.65;
+  const fade = 1 - clamp((view.x - 3950) / 870, 0, 1);
+  const right = 3450 - shift;
+  ctx.save();
+  ctx.globalAlpha = 0.61 * fade;
+  ctx.strokeStyle = "#695c74";
+  ctx.lineWidth = 3;
+  for (const y of [145, 174]) {
+    ctx.beginPath();
+    ctx.moveTo(-shift, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+    for (let n = Math.max(0, Math.floor(shift / 53)); n * 53 - shift < Math.min(right, view.w); n += 1) {
+      const x = n * 53 - shift;
+      ctx.fillStyle = "#4e455d";
+      ctx.fillRect(x, y + 3, 7, 13);
     }
+  }
+  ctx.filter = "saturate(35%) brightness(65%)";
+  for (const x of [505, 940, 1470, 2140, 2870, 3370]) {
+    ctx.drawImage(stores, x - shift, 130, 45, 44);
+  }
+  for (let n = 0; n < 6; n += 1) {
+    const x = (tickCount * 1.2 + n * 597) % 3460 - shift;
+    const y = n % 2 ? 145 : 174;
+    ctx.drawImage(cart, x, y - 26, 47, 26);
+  }
+  for (const [x0, offset] of [[630, 0], [1550, 111], [2350, 220], [3140, 83]]) {
+    const x = x0 - shift;
+    if (x < -60 || x > view.w + 24) continue;
+    const y = 103 + (1 - Math.cos((tickCount + offset) / 55)) * 75;
+    ctx.fillStyle = "#9890a2";
+    ctx.fillRect(x + 23, 54, 2, y - 54);
+    ctx.drawImage(deck, x, y, 48, 13);
   }
   ctx.restore();
 }
@@ -4645,6 +4780,7 @@ function tick() {
     tickTubeIntro();
   }
   tickServiceLifts();
+  if (shared.mineCarts) tickMineCarts();
   if (!riding) {
     // A conveyor carries her along on top of whatever she is doing herself.
     const own = player.speed;
@@ -4667,6 +4803,7 @@ function tick() {
   if (level.poolErupt) tickPoolErupt();
   if (level.magmaPoolX) tickMagmaPool();
   if (level.rubies) tickRubies();
+  if (level.rubblePits) tickMineRubble();
   if (level.relicDiscovery) tickRubyDiscovery();
   if (level.icicles) tickIcicles();
   if (level.lights) tickLights();
@@ -4811,6 +4948,8 @@ function draw() {
   if (level.rocket) drawRocket(view);
   if (level.lifts) drawLifts(view);
   if (level.rubies) drawRubies(view);
+  if (shared.mineCarts) drawMineCarts(view);
+  if (level.rubblePits) drawMineRubble(view);
   if (level.icicles) drawIcicles(view);
   if (level.core) drawCore(view);
   if (level.belt) drawBelt(view);
@@ -4916,6 +5055,7 @@ async function startLevel(id, retry) {
   shared = { off: {}, seen: 0 };   // beams the lever has shut off, and how long a searchlight has had her
   upsideDown = false;
   prepareRubies();
+  prepareMineCarts();
   effects = [];
   bolts = [];
   flock = null;
