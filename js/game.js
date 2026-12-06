@@ -3707,11 +3707,13 @@ function carryOnLifts(b) {
   }
 }
 
-const RUBY_GEM_ART = "art/ruby_mine/ruby.png";
+const RUBY_GEM_ART = "art/ruby_mine/ruby.png?2";
+const RUBY_WALL_ART = "art/ruby_mine/cave-wall.jpg?2";
+const RUBY_ORE_ART = "art/ruby_mine/vein.png";
 const RUBY_LIFT_ART = "art/ruby_mine/lift-deck.png";
 
 async function preloadRubyArt() {
-  await Promise.all([RUBY_GEM_ART, RUBY_LIFT_ART].map(async function (path) {
+  await Promise.all([RUBY_GEM_ART, RUBY_WALL_ART, RUBY_ORE_ART, RUBY_LIFT_ART].map(async function (path) {
     spriteImages[path] ||= await loadImage(path);
   }));
 }
@@ -3726,6 +3728,99 @@ function tickRubyDiscovery() {
   const center = player.x + player.w / 2;
   if (!shared.relicFoundAt && center >= left && center <= right && player.y + player.h >= floor) {
     shared.relicFoundAt = tickCount;
+  }
+}
+
+function drawRubyParallax(view, zoom) {
+  const wall = spriteImages[RUBY_WALL_ART];
+  const ore = spriteImages[RUBY_ORE_ART];
+  const slabWidth = 2500;
+  const drift = view.x * 0.27;
+  const start = Math.floor(drift / slabWidth);
+  ctx.save();
+  ctx.scale(zoom, zoom);
+  for (let n = start; n * slabWidth - drift < view.w; n += 1) {
+    const x = n * slabWidth - drift;
+    ctx.save();
+    if (n % 2) {
+      ctx.translate(x + slabWidth, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(wall, 0, 0, slabWidth, view.h);
+    } else {
+      ctx.drawImage(wall, x, 0, slabWidth, view.h);
+    }
+    ctx.restore();
+  }
+
+  const shade = ctx.createLinearGradient(0, 0, 0, view.h);
+  shade.addColorStop(0, "rgba(22, 23, 43, 0.15)");
+  shade.addColorStop(0.57, "rgba(23, 24, 47, 0.42)");
+  shade.addColorStop(1, "rgba(20, 21, 40, 0.12)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, view.w, view.h);
+
+  // The nearer ore faces travel faster than the cavern wall but stay behind the walkable plane.
+  const offset = view.x * 0.68;
+  const first = Math.max(0, Math.floor((offset - 410) / 475));
+  for (let n = first; n * 475 - offset < view.w + 80; n += 1) {
+    const x = 78 + n * 475 - offset;
+    const y = [490, 119, 365, 525, 226][n % 5];
+    const w = [250, 171, 193, 290][n % 4];
+    const h = w * ore.height / ore.width;
+    ctx.globalAlpha = n % 3 === 0 ? 0.65 : 0.39;
+    ctx.save();
+    ctx.translate(x + (n % 2 ? w : 0), y);
+    ctx.scale(n % 2 ? -1 : 1, 1);
+    ctx.drawImage(ore, 0, 0, w, h);
+    ctx.restore();
+    const glint = Math.max(0, Math.cos(tickCount / 26 + n * 3.8)) ** 12;
+    if (glint > 0.02) {
+      ctx.globalAlpha = glint * 0.62;
+      ctx.strokeStyle = "#ffd4eb";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.51 - 4, y + h * 0.43);
+      ctx.lineTo(x + w * 0.51 + 4, y + h * 0.43);
+      ctx.moveTo(x + w * 0.51, y + h * 0.43 - 5);
+      ctx.lineTo(x + w * 0.51, y + h * 0.43 + 5);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRubyPortals(view) {
+  for (const portal of level.rubyPortals) {
+    const x = portal.x - view.x;
+    if (x + portal.rx < 0 || x - portal.rx > view.w) continue;
+    ctx.save();
+    ctx.translate(x, portal.y - view.y);
+    ctx.scale(portal.rx, portal.ry);
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx.clip();
+    const light = ctx.createRadialGradient(0, 0, 0.02, 0, 0, 1);
+    light.addColorStop(0, "rgba(" + portal.color + ", 0.40)");
+    light.addColorStop(0.45, "rgba(" + portal.color + ", 0.7)");
+    light.addColorStop(1, "rgba(" + portal.color + ", 0)");
+    ctx.globalCompositeOperation = "screen";
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 0.095;
+    ctx.lineCap = "round";
+    for (let arm = 0; arm < 3; arm += 1) {
+      const angle = arm * Math.PI * 2 / 3 + tickCount * 0.016 * portal.turn;
+      ctx.beginPath();
+      for (let p = 0; p <= 42; p += 1) {
+        const radius = 0.10 + p * 0.021;
+        const turn = angle + portal.turn * p * 0.086;
+        const px = Math.cos(turn) * radius;
+        const py = Math.sin(turn) * radius;
+        if (p) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 }
 
@@ -4703,9 +4798,11 @@ function draw() {
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35, 0, Math.max(0, artImage.width - view.w));
   view.y = clamp(player.y - level.lookUp, 0, Math.max(0, artImage.height - view.h));
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+  if (level.rubyPortals) drawRubyParallax(view, zoom);
   ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, VIEW_W, VIEW_H);
   ctx.save();
   ctx.scale(zoom, zoom);
+  if (level.rubyPortals) drawRubyPortals(view);
   drawScenery(view, false);
   drawBeachHorizon(view);
   drawUmbrellaShade(view);

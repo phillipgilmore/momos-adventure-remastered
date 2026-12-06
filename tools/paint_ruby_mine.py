@@ -7,8 +7,8 @@ import numpy as np
 from PIL import Image, ImageFont, ImageOps
 
 import build_ruby_mine as world
-from paint_levels import C, SS, Tile, comp, crumple, paste, paste_base, ramp, rgbf
-from paint_worlds import aa, depth_below_top, glow, grids, scatter_sparkles
+from paint_levels import C, SS, Tile, comp, crumple, ramp, rgbf
+from paint_worlds import aa, depth_below_top, grids
 
 ASSETS = Path(world.REMASTER) / "art" / "ruby_mine"
 
@@ -22,12 +22,12 @@ def prop(name, width, height=None, mirror=False):
     return ImageOps.mirror(tile) if mirror else tile
 
 
-def cave_wall(width, height):
-    with Image.open(ASSETS / "cave-wall.jpg") as source:
-        strip = np.asarray(source.resize((4540, height), Image.Resampling.LANCZOS), dtype=np.float32)
-    joined = np.concatenate((strip, strip[:, ::-1], strip[:, :width - 2 * strip.shape[1]]), axis=1)
-    joined *= np.linspace(0.69, 0.94, height, dtype=np.float32)[:, None, None]
-    return joined
+def paste(layer, tile, x, y):
+    layer.alpha_composite(tile, (round(x), round(y)))
+
+
+def paste_base(layer, tile, center, bottom):
+    paste(layer, tile, center - tile.width / 2, bottom - tile.height)
 
 
 def ironwork(rgb, x0, x1, y):
@@ -88,88 +88,96 @@ def paint():
     cells = np.asarray(Image.open(world.MAP).convert("RGB"))
     solid = np.all(cells < 40, axis=2)
     X, Y, height, width = grids(solid)
-    rgb = cave_wall(width, height)
-
-    # Amber work lights and colored spill from the old gates, behind the playable edges.
-    for x in (550, 1250, 2460, 2740, 3040, 5110):
-        glow(rgb, X, Y, x, 450 if x < 2000 else 200, 132, (238, 146, 78), 0.23)
-    for x, y, color in ((7740, 95, (247, 137, 39)), (8060, 475, (66, 200, 121))):
-        glow(rgb, X, Y, x, y, 200, color, 0.42)
-    scatter_sparkles(rgb, ~solid & (Y < 530) & (Y > 45), 115, 36, (2, 5),
-                     ("#d8b0db", "#ffe6bc", "#f28a91"), 0.5)
-
+    layer = Image.new("RGBA", (width, height))
     for deck in (*world.DECKS, world.CATWALK):
-        ironwork(rgb, deck[0], deck[2], deck[1])
+        ironwork(layer, deck[0], deck[2], deck[1])
     for lift in world.LIFTS:
-        lift_headframe(rgb, lift)
-
-    # Blend the roof teeth into the cavern above so they read as hanging rock.
-    for x0, y0, x1, _ in world.ARCHIVE_TEETH:
-        taper = (y0 - Y) * 0.46
-        shoulder = (Y < y0) & (X >= x0 - taper) & (X < x1 + taper)
-        comp(rgb, rgbf("#3c283b"), aa(shoulder) * 0.54)
+        lift_headframe(layer, lift)
 
     # Paint every solid pixel from the collision map. Keep a high-contrast upper edge.
     rocky = np.clip(0.38 + crumple(height, width, 35, 30) * 0.35, 0, 1)
-    stone = ramp(rocky, [(0, "#30202e"), (0.46, "#64414a"), (1, "#994e55")])
-    comp(stone, rgb, aa(solid) * 0.24)
+    stone = ramp(rocky, [(0, "#282b44"), (0.46, "#656780"), (1, "#b8bcce")])
     depth = depth_below_top(solid)
-    comp(stone, rgbf("#ca857b"), aa(solid & (depth < 3)) * 0.87)
-    comp(stone, rgbf("#271b29"), aa(solid & (depth >= 9)) * 0.24)
-    comp(rgb, stone, aa(solid))
+    comp(stone, rgbf("#bbc0d4"), aa(solid & (depth < 5)) * 0.84)
+    comp(stone, rgbf("#23223b"), aa(solid & (depth >= 9)) * 0.24)
+    stone_alpha = solid.copy()
+    # The unreachable roof above the archive teeth is painted as a continuous overhang.
+    for x0, y0, x1, _ in world.ARCHIVE_TEETH:
+        spread = (y0 - Y) * 0.46
+        roof = (Y < y0) & (X >= x0 - spread) & (X < x1 + spread)
+        comp(stone, rgbf("#282c46"), aa(roof) * 0.66)
+        stone_alpha |= roof
+
 
     for x0, y0, x1, y1 in (*world.DECKS, world.CATWALK, world.SHAFT_WALL, world.SEAL, world.SHAFT_CAP, *world.RAILS):
         face = solid & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
-        comp(rgb, rgbf("#4a5146"), aa(face) * 0.85)
+        comp(stone, rgbf("#4a5146"), aa(face) * 0.85)
         joints = face & ((((X - x0) % 62) < 2) | (((Y - y0) % 35) < 2))
-        comp(rgb, rgbf("#222126"), aa(joints) * 0.83)
+        comp(stone, rgbf("#222126"), aa(joints) * 0.83)
         lip = face & (Y < y0 + 4)
-        comp(rgb, rgbf("#dca770"), aa(lip) * 0.92)
+        comp(stone, rgbf("#dca770"), aa(lip) * 0.92)
 
     # Bolted reinforcement and painted warning chevrons on the closed lower access.
     x0, y0, x1, y1 = world.SHAFT_WALL
     wall = solid & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
     diagonal = ((X + Y) % 26 < 12) & wall & (Y > 480) & (Y < 525)
-    comp(rgb, rgbf("#c86a42"), aa(diagonal) * 0.93)
+    comp(stone, rgbf("#c86a42"), aa(diagonal) * 0.93)
+    for x0, y0, x1, y1 in world.RUBY_STAIRS:
+        tread = solid & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
+        comp(stone, rgbf("#795471"), aa(tread) * 0.55)
+        comp(stone, rgbf("#d9b3ca"), aa(tread & (Y < y0 + 4)) * 0.88)
+
+    for x0, x1 in world.PITS:
+        hot = (X >= x0) & (X < x1) & (Y >= world.LAVA)
+        comp(stone, rgbf("#d15e42"), aa(hot) * 0.85)
+        stone_alpha |= hot
+
+    surface = Image.fromarray(np.clip(stone, 0, 255).astype(np.uint8)).convert("RGBA")
+    surface.putalpha(Image.fromarray(stone_alpha.astype(np.uint8) * 255))
+    layer.alpha_composite(surface)
+
     for y in range(322, 600, 48):
         tile = Tile(10, 10)
         tile.circle(5, 5, 4, C("#2c2528"))
         tile.circle(4, 4, 2, C("#a79879"))
         for x in (x0 + 6, x1 - 16):
-            paste(rgb, tile.done(), x, y)
-
-    for x0, y0, x1, y1 in world.RUBY_STAIRS:
-        tread = solid & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
-        comp(rgb, rgbf("#91444d"), aa(tread) * 0.6)
-        comp(rgb, rgbf("#f2b68d"), aa(tread & (Y < y0 + 4)) * 0.92)
-
-    for x0, x1 in world.PITS:
-        hot = (X >= x0) & (X < x1) & (Y >= world.LAVA)
-        comp(rgb, rgbf("#d15e42"), aa(hot) * 0.85)
+            paste(layer, tile.done(), x, y)
 
     for x, name, size in ((660, "supply-crates", 66), (1040, "ore-cart", 105),
                           (1630, "supply-crates", 61), (2135, "ore-cart", 115), (2770, "supply-crates", 48),
                           (5220, "supply-crates", 68)):
-        paste_base(rgb, prop(name, size), x, world.FLOOR)
+        paste_base(layer, prop(name, size), x, world.FLOOR)
         if name == "ore-cart":
-            grapple_badge(rgb, x, world.FLOOR - 40)
+            grapple_badge(layer, x, world.FLOOR - 40)
 
-    # Deliberately spaced and differently shaped relics. The plinth on the right is the first discovery.
-    for index, name, scale, mirror in ((1, "ancestor-bust", 116, True), (3, "ancestor-seated", 110, False),
-                                      (6, "ancestor-bust", 132, False), (9, "ancestor-seated", 114, True),
-                                      (12, "ancestor-bust", 146, True)):
+    # Irregular effigies sit in a ceremonial arrangement below the industrial walk.
+    # The rightmost carved slab is the first discovery from the lower route.
+    for index, name, scale, height, mirror in (
+        (1, "ancestor-bust", 133, 170, True),
+        (3, "ancestor-seated", 114, 179, False),
+        (6, "ritual-obelisk", 156, 190, False),
+        (9, "ancestor-seated", 118, 172, True),
+        (12, "ancestor-bust", 156, 189, True),
+    ):
         x0, y0, x1, _ = world.TOTEMS[index]
         x = (x0 + x1) / 2
-        glow(rgb, X, Y, x, y0 - 100, 118, (154, 89, 154), 0.22)
-        paste_base(rgb, prop(name, scale, min(195, y0 - 310), mirror), x, y0 + 3)
+        paste_base(layer, prop(name, scale, height, mirror), x, y0 + 4)
 
-    paste_base(rgb, prop("earth-portal", 302, 216), 8060, 558)
-    paste_base(rgb, prop("sun-portal", 256, 171), 7740, 176)
+    # Broken pale inlay, an old floor procession line below the relics.
+    for x in range(3220, 4920, 39):
+        if x % 5 == 0:
+            continue
+        shard = Tile(18, 6)
+        shard.poly([(1, 3), (5, 1), (17, 2), (13, 5), (2, 5)], C("#af95b9"))
+        paste(layer, shard.done(), x, world.FLOOR + 10)
 
-    plaque(rgb, 160, 330, [("GRABWELL MINING", 13), ("RUBY WORKS", 11)])
-    plaque(rgb, 938, 340, [("UNSTABLE RUBIES", 12), ("Jump before impact", 10)])
-    plaque(rgb, 2560, 308, [("ORE LIFT", 13)])
-    plaque(rgb, 2870, 490, [("GALLERY LIFT", 13), ("Step on to ride up", 10)])
-    plaque(rgb, 3300, 168, [("RELIC GALLERY", 13)], face="#49354c")
-    plaque(rgb, 6040, 291, [("EARTH ↓   SUN ↑", 13)], face="#49354c")
-    return np.clip(rgb, 0, 255)
+    paste_base(layer, prop("earth-portal", 302, 216), 8060, 558)
+    paste_base(layer, prop("sun-portal", 256, 171), 7740, 176)
+
+    plaque(layer, 160, 330, [("GRABWELL MINING", 13), ("RESTRICTED DIG", 11)])
+    plaque(layer, 938, 340, [("UNSTABLE RUBIES", 12), ("Jump before impact", 10)])
+    plaque(layer, 2560, 308, [("ORE LIFT", 13)])
+    plaque(layer, 2870, 490, [("GALLERY LIFT", 13), ("Step on to ride up", 10)])
+    plaque(layer, 3300, 168, [("RELIC GALLERY", 13)], face="#49354c")
+    plaque(layer, 6040, 291, [("EARTH ↓   SUN ↑", 13)], face="#49354c")
+    return np.asarray(layer)
