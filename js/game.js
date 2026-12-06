@@ -1229,7 +1229,8 @@ function guard(low, high) {
 }
 
 // The Rookie commits to one direction when he raises his net. The player can
-// bait the charge and cross during the net-fumble recovery.
+// bait the charge and cross during the net-fumble recovery. If she ducks into
+// hide before the net lands, the charge misses and he loses track of her.
 const ROOKIE_TELL = 28;
 const ROOKIE_DASH = 18;
 const ROOKIE_RECOVERY = 48;
@@ -1694,6 +1695,12 @@ function tickRookie(e) {
   }
   e.searching = false;
 
+  // Hide before contact: the lunge swings through empty air, then he recovers.
+  if ((e.phase === "windup" || e.phase === "dash") && player.hidden) {
+    e.phase = "recover";
+    e.timer = ROOKIE_RECOVERY;
+  }
+
   if (e.phase === "patrol" && grounded) {
     if (!player.hidden && Math.abs(dx) <= 105 && Math.abs(player.y - e.y) <= 48) {
       e.facing = dx < 0 ? -1 : 1;
@@ -1736,6 +1743,7 @@ function tickRookie(e) {
     }
     return;
   }
+  // Only a visible Momo can be caught. Hide mid-dash already flipped him to recover.
   if (e.phase === "dash" && !player.hidden) catchMomo(e);
 
   e.timer -= 1;
