@@ -3735,11 +3735,14 @@ function mineCartSupports(body, cart) {
     body.x + body.w > cart.x && body.x < cart.x + CART_WIDTH;
 }
 
-function coveredByOre() {
-  if (!keys.down || keys.left || keys.right) return false;
+function riddenShuttle() {
   const center = player.x + player.w / 2;
-  return shared.mineCarts.some(cart => cart.shuttle && mineCartSupports(player, cart) &&
-    center >= cart.x + 10 && center <= cart.x + CART_WIDTH - 10);
+  return shared.mineCarts.find(cart => cart.shuttle && mineCartSupports(player, cart) &&
+    center > cart.x && center < cart.x + CART_WIDTH);
+}
+
+function coveredByOre(cart = riddenShuttle()) {
+  return Boolean(cart && keys.down && !keys.left && !keys.right);
 }
 
 function tickMineScanner() {
@@ -3802,7 +3805,7 @@ function pitRubble(pit, t) {
 }
 
 function tickMineRubble() {
-  if (player.rubbleStun > 0) return;
+  if (player.rubbleStun > 0 || (level.mineScanner && coveredByOre())) return;
   for (const pit of level.rubblePits) {
     for (const rock of pitRubble(pit, tickCount)) {
       if (!touching({ x: rock.x - 14, y: rock.y - 12, w: 28, h: 24 }, player, true)) continue;
@@ -3873,9 +3876,7 @@ function drawMineCarts(view) {
   }
 }
 
-function drawOreCover(view) {
-  if (!coveredByOre()) return;
-  const cart = shared.mineCarts.find(c => c.shuttle && mineCartSupports(player, c));
+function drawOreCover(view, cart) {
   const image = spriteImages[RUBY_CART_ART];
   ctx.drawImage(image, 0, 0, image.width, 106, cart.x - view.x, CART_TOP - 11 - view.y, CART_WIDTH, 21);
 }
@@ -3888,15 +3889,36 @@ function drawMineScanner(view) {
   ctx.fillRect(x - 11, 0, 22, 37 - view.y);
   ctx.fillStyle = "#f8a68a";
   ctx.fillRect(x - 5, 28 - view.y, 10, 9);
-  ctx.strokeStyle = "#a93155";
+  const covered = coveredByOre();
+  ctx.strokeStyle = covered ? "#4a9c86" : "#a93155";
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(x, 37 - view.y);
   ctx.lineTo(x, CART_FLOOR + 38 - view.y);
   ctx.stroke();
-  ctx.strokeStyle = "#ffc88f";
+  ctx.strokeStyle = covered ? "#c5ffe0" : "#ffc88f";
   ctx.lineWidth = 1;
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawShuttleHint(view, cart, covered) {
+  if (!cart || player.x < 3520 || player.x > 4190) return;
+  let text = covered ? "Hidden in the ore • Keep holding ↓" : "Hold ↓ to hide in the ore";
+  if (player.x > level.mineScanner + 10) {
+    text = cart.x >= cart.right - 3 ? "Jump right to get off!" : "Stay aboard to the far bank";
+  }
+  const x = clamp(player.x + player.w / 2 - view.x, 112, view.w - 112);
+  const y = player.y - view.y - 52;
+  ctx.save();
+  ctx.font = "bold 12px system-ui, sans-serif";
+  const width = ctx.measureText(text).width + 20;
+  ctx.fillStyle = "#261c34";
+  ctx.fillRect(x - width / 2, y - 12, width, 22);
+  ctx.fillStyle = covered ? "#baf5d3" : "#ffe6b8";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y - 1);
   ctx.restore();
 }
 
@@ -5067,9 +5089,11 @@ function draw() {
   drawEffects(view);
   if (level.tide) drawTide(view);
   if (level.kelp) drawKelp(view);
-  const oreCover = level.mineScanner && coveredByOre();
+  const shuttle = level.mineScanner ? riddenShuttle() : null;
+  const oreCover = shuttle && coveredByOre(shuttle);
   drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
-  if (oreCover) drawOreCover(view);
+  if (oreCover) drawOreCover(view, shuttle);
+  if (shuttle) drawShuttleHint(view, shuttle, oreCover);
   if (level.lights) drawLights(view);
   drawScenery(view, true);
   ctx.restore();

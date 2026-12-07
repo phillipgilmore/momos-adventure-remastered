@@ -287,7 +287,7 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?19",
+    art: "art/ruby.png?20",
     collision: "maps/ruby_block.png?11",
     music: "sound/rubycave_music.mp3",
     alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 11000, 500] }], "dust",
@@ -357,7 +357,7 @@ const LEVELS = {
       ["gateWarden", 9050, 474, 8860, 9260, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
-    scanned: { ...MODALS.spotted, title: "The ore scanner spotted you!", action: "Try Again" },
+    scanned: { ...MODALS.spotted, title: "Hold ↓ in the ore cart to fool the scanner!", action: "Try Again" },
     next: "beach",
     blueNext: "sun"
   },

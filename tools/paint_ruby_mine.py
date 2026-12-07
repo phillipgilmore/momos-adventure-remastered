@@ -162,7 +162,26 @@ def paint():
 
     for start, stop in ((2365, 2922), (2964, 3538)):
         track_bed(layer, start, stop)
-    track_bed(layer, 3563, 4168)
+    left, right = world.PITS[-1]
+    track_bed(layer, 3563, left)
+    track_bed(layer, right, 4168)
+    # A narrow shuttle guide under the lip leaves the opening visibly un-decked.
+    guide = Tile(right - left + 16, 57)
+    for x in range(8, guide.w - 15, 36):
+        guide.line([(x, 11), (min(x + 36, guide.w - 8), 44)], C("#422a3d"), 5)
+    for y in (11, 44):
+        guide.line([(2, y), (guide.w - 2, y)], C("#37263b"), 6)
+        guide.line([(2, y - 1), (guide.w - 2, y - 1)], C("#785366"), 2)
+    paste(layer, guide.done(), left - 8, world.FLOOR + 7)
+    for x, flip in ((left - 11, False), (right + 11, True)):
+        plate = Tile(22, 21)
+        plate.poly([(2, 2), (20, 2), (20, 19), (11, 14), (2, 19)], C("#442e3e"))
+        for y in (5, 11):
+            plate.line([(5, y + 2), (16, y)], C("#f7a855"), 3)
+        marker = plate.done()
+        if flip:
+            marker = marker.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        paste(layer, marker, x - 11, world.FLOOR - 15)
     for x in (3563, 4145):
         bracket = Tile(41, 30)
         bracket.line([(4, 4), (33, 25)], C("#332539"), 10)
@@ -196,12 +215,13 @@ def paint():
         (160, 330, [("GRABWELL MINING", 13), ("RESTRICTED DIG", 11)]),
         (938, 340, [("WATCH THE CHUTE", 12), ("Jump between dumps", 10)]),
         (2465, 457, [("HAULAGE YARD", 13), ("Jump onto the carts", 10)]),
-        (3600, 441, [("RIDE THE SHUTTLE", 12), ("Hold ↓ at the scanner", 10)]),
-        (4080, 441, [("EXIT SHUTTLE", 12), ("Jump off here", 10)]),
+        (3590, 441, [("SHUTTLE CROSSING", 12), ("Jump onto the ore cart", 10)]),
+        (4080, 441, [("EXIT SHUTTLE", 12), ("Jump to solid ground", 10)]),
         (4340, 308, [("ORE LIFT", 13)]),
         (4670, 490, [("GALLERY LIFT", 13), ("Step on to ride up", 10)]),
         (5100, 168, [("RELIC GALLERY", 13)]),
         (7840, 291, [("EARTH ↓   SUN ↑", 13)]),
+        (8760, 180, [("PULSING LASERS", 12), ("Cross when the beam is out", 10)]),
     ]:
         plaque(layer, x, y, words)
     return np.asarray(layer)
