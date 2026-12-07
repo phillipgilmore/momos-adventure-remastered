@@ -287,8 +287,8 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?18",
-    collision: "maps/ruby_block.png?10",
+    art: "art/ruby.png?19",
+    collision: "maps/ruby_block.png?11",
     music: "sound/rubycave_music.mp3",
     alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 11000, 500] }], "dust",
       ["beacon", { spots: [[9540, 70, 180]], color: "#ffe27a" }],
@@ -314,12 +314,15 @@ const LEVELS = {
     rubyGone: 200,
     mineTracks: [
       { left: 2370, right: 2825, start: 2720, speed: -2.65 },
-      { left: 2970, right: 3555, start: 3060, speed: 2.8 }
+      { left: 2970, right: 3440, start: 3060, speed: 2.8 },
+      { left: 3575, right: 4070, start: 3575, speed: 3.15, shuttle: true }
     ],
+    parkedCarts: [1260, 2075, 4220],
+    mineScanner: 3940,
     rubblePits: [
       { left: 1060, right: 1168, period: 235, offset: 45 },
       { left: 1880, right: 1996, period: 224, offset: 135 },
-      { left: 3710, right: 3834, period: 208, offset: 88 }
+      { left: 3710, right: 4020, chuteX: 3755, period: 208, offset: 88 }
     ],
     relicDiscovery: [6460, 6625, 480],
     rubyPortals: [
@@ -336,7 +339,7 @@ const LEVELS = {
       [9340, 148, 9560, 148, 210, 80, 0]
     ],
     zapped: MODALS.zapped,
-    checkpoints: [[2348, 2305, 559], [3900, 3860, 559], [4300, 4220, 230], [5400, 5280, 230], [8040, 7980, 316],
+    checkpoints: [[2348, 2305, 559], [3610, 3520, 560], [4050, 4040, 560], [4300, 4220, 230], [5400, 5280, 230], [8040, 7980, 316],
       [9500, 9400, 518, [390, 558]], [9320, 9220, 136, [0, 220]]],
     enemies: [
       // The first floor, first lift landing, then the established gallery encounter.
@@ -354,6 +357,7 @@ const LEVELS = {
       ["gateWarden", 9050, 474, 8860, 9260, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
+    scanned: { ...MODALS.spotted, title: "The ore scanner spotted you!", action: "Try Again" },
     next: "beach",
     blueNext: "sun"
   },

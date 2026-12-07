@@ -44,7 +44,7 @@ LAVA = 640
 
 # Working mine (stage 1): floor open; short scaffold by the first lift only.
 PITS = [
-    (1060, 1168), (1880, 1996), (3710, 3834),
+    (1060, 1168), (1880, 1996), (3710, 4020),
 ]
 PILLARS = [
     (4280, DECK_TOP, 4320, 470),
@@ -127,9 +127,6 @@ SIGNS = {
     "sun": 8800,
 }
 
-# Parked tubs share the same dimensions in the collision map and painted layer.
-PARKED_CARTS = [(1260, 544, 1352, FLOOR), (2075, 544, 2167, FLOOR), (3920, 544, 4012, FLOOR)]
-
 # Floor workers, archive hunters, chamber elite.
 GUARDS = [
     [600, 540], [1400, 540], [2100, 540],
@@ -144,7 +141,7 @@ SENTRIES = [[9260, 518]]
 EARTH_EXIT = EARTH_DOOR
 END_WALL = (10400, 0, W, H)
 CHECKPOINTS = [
-    [2348, 2305, 559], [3900, 3860, 559],
+    [2348, 2305, 559], [3610, 3520, 560], [4050, 4040, 560],
     [4300, 4220, 230],
     [5400, 5280, 230],
     [8040, 7980, 316],
@@ -161,7 +158,7 @@ def build_cells():
         draw.rectangle([x0, FLOOR, x1 - 1, H - 1], fill=EMPTY)
         draw.rectangle([x0, LAVA, x1 - 1, H - 1], fill=PIT)
     boxes = [START, LEDGE, SEAL, SHAFT_CAP, SHAFT_WALL, CATWALK]
-    boxes += PILLARS + DECKS + RAILS + PARKED_CARTS + RUBY_STAIRS
+    boxes += PILLARS + DECKS + RAILS + RUBY_STAIRS
     for box in boxes:
         x0, y0, x1, y1 = box
         draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=SOLID)

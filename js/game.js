@@ -3722,13 +3722,37 @@ const CART_FLOOR = 600;
 function prepareMineCarts() {
   if (!level.mineTracks) return;
   shared.mineCarts = level.mineTracks.map(track => ({
-    x: track.start, left: track.left, right: track.right, speed: track.speed, wait: 0
+    x: track.start, left: track.left, right: track.right, speed: track.speed,
+    wait: track.shuttle ? 72 : 0, angle: 0, shuttle: track.shuttle
   }));
+  for (const x of level.parkedCarts) {
+    shared.mineCarts.push({ x, parked: true, angle: 0 });
+  }
+}
+
+function mineCartSupports(body, cart) {
+  return body.downwardForce >= 0 && Math.abs(body.y + body.h - CART_TOP) <= 2.5 &&
+    body.x + body.w > cart.x && body.x < cart.x + CART_WIDTH;
+}
+
+function coveredByOre() {
+  if (!keys.down || keys.left || keys.right) return false;
+  const center = player.x + player.w / 2;
+  return shared.mineCarts.some(cart => cart.shuttle && mineCartSupports(player, cart) &&
+    center >= cart.x + 10 && center <= cart.x + CART_WIDTH - 10);
+}
+
+function tickMineScanner() {
+  const x = level.mineScanner;
+  if (player.x > x + 3 || player.x + player.w < x - 3 || player.y + player.h <= 0 ||
+      player.y >= CART_FLOOR + 38 || coveredByOre()) return;
+  finish("scanned");
 }
 
 function tickMineCarts() {
   const bodies = [player, ...enemies.filter(e => !e.gone && !e.ledge && !e.thrusting)];
   for (const cart of shared.mineCarts) {
+    if (cart.parked) continue;
     if (cart.wait > 0) {
       cart.wait -= 1;
       continue;
@@ -3741,8 +3765,7 @@ function tickMineCarts() {
     for (const b of bodies) {
       if (b.x >= next + CART_WIDTH || b.x + b.w <= next || b.y >= CART_FLOOR) continue;
       const feet = b.y + b.h;
-      const rider = b.downwardForce >= 0 && Math.abs(feet - CART_TOP) <= 2.5 &&
-        b.x + b.w > cart.x && b.x < cart.x + CART_WIDTH;
+      const rider = mineCartSupports(b, cart);
       if (!rider && feet <= CART_TOP) continue;
       const x = rider ? b.x + step : step > 0 ? edge : edge - b.w;
       if (!grabwellFits(b, x, b.y)) {
@@ -3754,10 +3777,11 @@ function tickMineCarts() {
     if (!blocked) {
       for (const [b, x] of moves) b.x = x;
       cart.x = next;
+      cart.angle = (cart.angle + step / 12) % (Math.PI * 2);
     }
     if (blocked || cart.x === cart.left || cart.x === cart.right) {
       cart.speed *= -1;
-      cart.wait = blocked ? 14 : 32;
+      cart.wait = blocked ? 14 : cart.shuttle ? 72 : 32;
     }
   }
 }
@@ -3765,7 +3789,7 @@ function tickMineCarts() {
 function pitRubble(pit, t) {
   // Chute warns first; the staggered rocks then spread across both sides of the opening.
   const cycle = (t + pit.offset) % pit.period;
-  const middle = (pit.left + pit.right) / 2;
+  const middle = pit.chuteX ?? (pit.left + pit.right) / 2;
   const rocks = [];
   for (let i = 0; i < 3; i += 1) {
     const age = cycle - 38 - i * 8;
@@ -3782,7 +3806,7 @@ function tickMineRubble() {
   for (const pit of level.rubblePits) {
     for (const rock of pitRubble(pit, tickCount)) {
       if (!touching({ x: rock.x - 14, y: rock.y - 12, w: 28, h: 24 }, player, true)) continue;
-      const middle = (pit.left + pit.right) / 2;
+      const middle = pit.chuteX ?? (pit.left + pit.right) / 2;
       player.rubyRide = null;
       player.rubbleStun = 19;
       player.rubblePush = player.x + player.w / 2 < middle ? 3.1 : -3.1;
@@ -3797,7 +3821,7 @@ function tickMineRubble() {
 function drawMineRubble(view) {
   const image = spriteImages[RUBY_RUBBLE_ART];
   for (const pit of level.rubblePits) {
-    const center = (pit.left + pit.right) / 2 - view.x;
+    const center = (pit.chuteX ?? (pit.left + pit.right) / 2) - view.x;
     if (center < -90 || center > view.w + 90) continue;
     const cycle = (tickCount + pit.offset) % pit.period;
     if (cycle < 38) {
@@ -3819,11 +3843,61 @@ function drawMineRubble(view) {
   }
 }
 
+function paintMineCart(image, x, y, width, height, angle) {
+  ctx.drawImage(image, x, y, width, height);
+  if (!angle) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(width / image.width, height / image.height);
+  for (const cx of [76, 209]) {
+    const cy = 287;
+    const radius = 41;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.rotate(angle);
+    ctx.drawImage(image, cx - radius, cy - radius, radius * 2, radius * 2,
+      -radius, -radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawMineCarts(view) {
   const image = spriteImages[RUBY_CART_ART];
   for (const cart of shared.mineCarts) {
-    ctx.drawImage(image, cart.x - view.x, CART_TOP - view.y, CART_WIDTH, CART_FLOOR - CART_TOP);
+    if (cart.x + CART_WIDTH < view.x || cart.x > view.x + view.w) continue;
+    paintMineCart(image, cart.x - view.x, CART_TOP - view.y, CART_WIDTH, CART_FLOOR - CART_TOP, cart.angle);
   }
+}
+
+function drawOreCover(view) {
+  if (!coveredByOre()) return;
+  const cart = shared.mineCarts.find(c => c.shuttle && mineCartSupports(player, c));
+  const image = spriteImages[RUBY_CART_ART];
+  ctx.drawImage(image, 0, 0, image.width, 106, cart.x - view.x, CART_TOP - 11 - view.y, CART_WIDTH, 21);
+}
+
+function drawMineScanner(view) {
+  const x = level.mineScanner - view.x;
+  if (x < -20 || x > view.w + 20) return;
+  ctx.save();
+  ctx.fillStyle = "#705464";
+  ctx.fillRect(x - 11, 0, 22, 37 - view.y);
+  ctx.fillStyle = "#f8a68a";
+  ctx.fillRect(x - 5, 28 - view.y, 10, 9);
+  ctx.strokeStyle = "#a93155";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x, 37 - view.y);
+  ctx.lineTo(x, CART_FLOOR + 38 - view.y);
+  ctx.stroke();
+  ctx.strokeStyle = "#ffc88f";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
 }
 
 const RUBY_GEM_ART = "art/ruby_mine/ruby.png?3";
@@ -3859,25 +3933,47 @@ function drawRubyParallax(view, zoom) {
   const farWidth = 2150;
   const drift = view.x * 0.30;
   const start = Math.floor(drift / farWidth);
-  const shift = clamp((view.x + view.w * 0.5 - 4430) / 1050, 0, 1);
+  const seam = clamp(4745 - view.x, 0, view.w);
   ctx.save();
   ctx.scale(zoom, zoom);
-  for (let n = start; n * farWidth - drift < view.w; n += 1) {
-    const x = n * farWidth - drift;
+  for (const [texture, left, right] of [[wall, 0, seam], [geode, seam, view.w]]) {
+    if (right <= left) continue;
     ctx.save();
-    ctx.translate(x + (n % 2 ? farWidth : 0), 0);
-    ctx.scale(n % 2 ? -1 : 1, 1);
-    ctx.drawImage(wall, 0, 0, farWidth, view.h);
-    if (shift > 0) {
-      ctx.globalAlpha = shift;
-      ctx.drawImage(geode, 0, 0, farWidth, view.h);
+    ctx.beginPath();
+    ctx.rect(left, 0, right - left, view.h);
+    ctx.clip();
+    for (let n = start; n * farWidth - drift < right; n += 1) {
+      const x = n * farWidth - drift;
+      ctx.save();
+      ctx.translate(x + (n % 2 ? farWidth : 0), 0);
+      ctx.scale(n % 2 ? -1 : 1, 1);
+      ctx.drawImage(texture, 0, 0, farWidth, view.h);
+      ctx.restore();
     }
     ctx.restore();
   }
 
   ctx.fillStyle = "rgba(25, 26, 45, 0.53)";
   ctx.fillRect(0, 0, view.w, view.h);
-  drawDistantMine(view);
+  if (seam > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, seam, view.h);
+    ctx.clip();
+    drawDistantMine(view);
+    ctx.restore();
+  }
+  for (const pit of level.rubblePits) {
+    const x = pit.left - view.x;
+    if (pit.right < view.x || x > view.w) continue;
+    const top = CART_FLOOR - view.y;
+    const dark = ctx.createLinearGradient(0, top, 0, top + 62);
+    dark.addColorStop(0, "rgba(12, 8, 22, 0.45)");
+    dark.addColorStop(0.8, "#030309");
+    dark.addColorStop(1, "#000000");
+    ctx.fillStyle = dark;
+    ctx.fillRect(x, top, pit.right - pit.left, view.h - top);
+  }
   ctx.restore();
 }
 
@@ -3887,11 +3983,9 @@ function drawDistantMine(view) {
   const deck = spriteImages[RUBY_LIFT_ART];
   const stores = spriteImages[RUBY_STORES_ART];
   const shift = view.x * 0.65;
-  const fade = 1 - clamp((view.x - 3950) / 870, 0, 1);
   const right = 3450 - shift;
   ctx.save();
-  ctx.globalAlpha = 0.61 * fade;
-  ctx.strokeStyle = "#695c74";
+  ctx.strokeStyle = "#695d76";
   ctx.lineWidth = 3;
   for (const y of [145, 174]) {
     ctx.beginPath();
@@ -3904,14 +3998,14 @@ function drawDistantMine(view) {
       ctx.fillRect(x, y + 3, 7, 13);
     }
   }
-  ctx.filter = "saturate(35%) brightness(65%)";
+  ctx.filter = "saturate(42%) brightness(65%) blur(0.48px)";
   for (const x of [505, 940, 1470, 2140, 2870, 3370]) {
     ctx.drawImage(stores, x - shift, 130, 45, 44);
   }
   for (let n = 0; n < 6; n += 1) {
     const x = (tickCount * 1.2 + n * 597) % 3460 - shift;
     const y = n % 2 ? 145 : 174;
-    ctx.drawImage(cart, x, y - 26, 47, 26);
+    paintMineCart(cart, x, y - 26, 47, 26, tickCount / 9);
   }
   for (const [x0, offset] of [[630, 0], [1550, 111], [2350, 220], [3140, 83]]) {
     const x = x0 - shift;
@@ -4804,6 +4898,7 @@ function tick() {
   if (level.magmaPoolX) tickMagmaPool();
   if (level.rubies) tickRubies();
   if (level.rubblePits) tickMineRubble();
+  if (level.mineScanner) tickMineScanner();
   if (level.relicDiscovery) tickRubyDiscovery();
   if (level.icicles) tickIcicles();
   if (level.lights) tickLights();
@@ -4950,6 +5045,7 @@ function draw() {
   if (level.rubies) drawRubies(view);
   if (shared.mineCarts) drawMineCarts(view);
   if (level.rubblePits) drawMineRubble(view);
+  if (level.mineScanner) drawMineScanner(view);
   if (level.icicles) drawIcicles(view);
   if (level.core) drawCore(view);
   if (level.belt) drawBelt(view);
@@ -4971,7 +5067,9 @@ function draw() {
   drawEffects(view);
   if (level.tide) drawTide(view);
   if (level.kelp) drawKelp(view);
-  drawMomo(view);
+  const oreCover = level.mineScanner && coveredByOre();
+  drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
+  if (oreCover) drawOreCover(view);
   if (level.lights) drawLights(view);
   drawScenery(view, true);
   ctx.restore();

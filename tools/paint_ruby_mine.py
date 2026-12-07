@@ -74,16 +74,17 @@ def track_bed(layer, start, stop):
 
 
 def rubble_chute(layer, x):
-    tile = Tile(134, 146)
-    for points in ([(13, 1), (13, 105)], [(121, 1), (121, 104)], [(13, 48), (121, 48)],
-                   [(16, 18), (114, 96)], [(119, 18), (16, 96)]):
-        tile.line(points, C("#322230"), 13)
-        tile.line(points, C("#a26e50"), 7)
-    tile.poly([(12, 66), (122, 66), (87, 117), (48, 117)], C("#33293e"))
-    tile.poly([(18, 70), (116, 70), (83, 112), (53, 112)], C("#777382"))
-    tile.line([(49, 114), (85, 114)], C("#d09665"), 5)
-    tile.d.rectangle((57 * SS, 120 * SS, 76 * SS, 134 * SS), fill=C("#302231"))
-    paste(layer, tile.done(), x - 67, 108)
+    paste_base(layer, prop("rubble-chute", 164, 139), x, 247)
+
+
+def ore_surface(width, height):
+    # Stamp an opaque texture into the terrain mask. Mirrored repetitions keep the veins continuous.
+    with Image.open(ASSETS / "ore-face.jpg") as source:
+        material = np.asarray(source.resize((1140, 118), Image.Resampling.LANCZOS), dtype=np.float32)
+    band = np.concatenate((material, material[:, ::-1]), axis=1)
+    ys = (np.arange(height) - world.FLOOR + 8) % band.shape[0]
+    xs = np.arange(width) % band.shape[1]
+    return band[ys[:, None], xs[None, :]]
 
 
 def plaque(rgb, x, y, lines, face="#364535", words="#ffe6b6", width=152):
@@ -104,14 +105,6 @@ def plaque(rgb, x, y, lines, face="#364535", words="#ffe6b6", width=152):
     paste(rgb, tile.done(), x - width / 2, y - 6)
 
 
-def grapple_badge(rgb, x, y):
-    tile = Tile(36, 25)
-    tile.d.rounded_rectangle((0, 0, 35 * SS, 24 * SS), radius=4 * SS, fill=C("#c86a42"))
-    tile.poly([(15, 4), (21, 4), (21, 7), (28, 7), (34, 14), (22, 21), (26, 10),
-               (10, 10), (14, 21), (2, 14), (8, 7), (15, 7)], C("#2d3b32"))
-    paste(rgb, tile.done(), x - 18, y - 12)
-
-
 def paint():
     cells = np.asarray(Image.open(world.MAP).convert("RGB"))
     solid = np.all(cells < 40, axis=2)
@@ -126,16 +119,17 @@ def paint():
     rocky = np.clip(0.38 + crumple(height, width, 35, 30) * 0.35, 0, 1)
     stone = ramp(rocky, [(0, "#282b44"), (0.46, "#656780"), (1, "#b8bcce")])
     depth = depth_below_top(solid)
-    comp(stone, rgbf("#bbc0d4"), aa(solid & (depth < 5)) * 0.84)
-    comp(stone, rgbf("#23223b"), aa(solid & (depth >= 9)) * 0.24)
-    stone_alpha = solid.copy()
-    # Playable stone carries the brighter mineral colors. The separate distant wall is muted in game.
-    archive = X >= world.CATWALK[0]
-    stone_zone = solid & archive
-    crystalline = np.clip(0.43 + crumple(height, width, 37, 42) * 0.5, 0, 1)
-    crystal_color = ramp(crystalline, [(0, "#261b4e"), (0.49, "#67438e"), (1, "#d77bc6")])
-    comp(stone, crystal_color, aa(stone_zone) * 0.84)
-    comp(stone, rgbf("#e3b0f9"), aa(stone_zone & (depth < 4)) * 0.83)
+    mine = solid & (X < world.CATWALK[0])
+    ore = ore_surface(width, height)
+    stone[mine] = ore[mine]
+    comp(stone, rgbf("#c1b3d9"), aa(mine & (depth < 4)) * 0.72)
+    # Carry the same facets and veins into the sacred chamber in violet and cobalt.
+    stone_zone = solid & (X >= world.CATWALK[0])
+    red, green, blue = ore[stone_zone].T
+    stone[stone_zone] = np.stack(
+        (red * 0.72 + 14, green * 0.54 + blue * 0.19 + 3, blue * 0.77 + red * 0.30 + 15), axis=1
+    )
+    comp(stone, rgbf("#bc87eb"), aa(stone_zone & (depth < 4)) * 0.67)
 
     for x0, y0, x1, y1 in (*world.DECKS, world.CATWALK, world.SHAFT_WALL, world.SEAL, world.SHAFT_CAP, *world.RAILS):
         face = solid & (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
@@ -155,13 +149,8 @@ def paint():
         comp(stone, rgbf("#795471"), aa(tread) * 0.55)
         comp(stone, rgbf("#d9b3ca"), aa(tread & (Y < y0 + 4)) * 0.88)
 
-    for x0, x1 in world.PITS:
-        hot = (X >= x0) & (X < x1) & (Y >= world.LAVA)
-        comp(stone, rgbf("#d15e42"), aa(hot) * 0.85)
-        stone_alpha |= hot
-
     surface = Image.fromarray(np.clip(stone, 0, 255).astype(np.uint8)).convert("RGBA")
-    surface.putalpha(Image.fromarray(stone_alpha.astype(np.uint8) * 255))
+    surface.putalpha(Image.fromarray(solid.astype(np.uint8) * 255))
     layer.alpha_composite(surface)
 
     for y in range(322, 600, 48):
@@ -171,22 +160,22 @@ def paint():
         for x in (x0 + 6, x1 - 16):
             paste(layer, tile.done(), x, y)
 
-    for start, stop in ((2365, 2922), (2964, 3651)):
+    for start, stop in ((2365, 2922), (2964, 3538)):
         track_bed(layer, start, stop)
+    track_bed(layer, 3563, 4168)
+    for x in (3563, 4145):
+        bracket = Tile(41, 30)
+        bracket.line([(4, 4), (33, 25)], C("#332539"), 10)
+        bracket.line([(4, 4), (33, 25)], C("#9f6554"), 5)
+        paste(layer, bracket.done(), x, world.FLOOR)
     for left, right in world.PITS:
-        rubble_chute(layer, (left + right) / 2)
-    for x0, y0, x1, bottom in world.PARKED_CARTS:
-        paste(layer, prop("ore-cart", x1 - x0, bottom - y0), x0, y0)
-        grapple_badge(layer, (x0 + x1) / 2, y0 + 32)
-    # Veins show through the cut faces beneath the real floor.
-    for x in (385, 920, 1510, 2220, 2730, 3260, 4050, 4610):
-        paste_base(layer, prop("vein", 150, 49, x % 3 == 0), x, world.FLOOR + 56)
+        rubble_chute(layer, 3755 if left == 3710 else (left + right) / 2)
 
     # Crystal growth continues from the roof, through the sacred floor, and into both portal alcoves.
     for x, bottom, width in [(4910, 600, 180), (5260, 600, 255), (5620, 600, 180),
                               (5990, 600, 245), (6530, 600, 256), (6790, 600, 200),
                               (8050, 600, 230), (9490, 558, 190), (10080, 558, 275), (10345, 600, 245)]:
-        paste_base(layer, prop("geode-floor", width, 125 if x < 7000 else 111, x % 3 == 0), x, bottom + 8)
+        paste_base(layer, prop("geode-floor", width, 88 if x < 7000 else 80, x % 3 == 0), x, bottom + 7)
     for x, width, height in [(4900, 245, 142), (5320, 238, 135), (5700, 340, 148),
                              (6180, 282, 146), (6630, 270, 144), (7190, 240, 148),
                              (8520, 315, 162), (9790, 242, 132), (10240, 272, 185), (10405, 290, 226)]:
@@ -195,12 +184,11 @@ def paint():
     for x, name, width, height, mirror in [
         (5165, "ancestor-bust", 127, 171, True),
         (5575, "ancestor-seated", 128, 182, False),
-        (5945, "ritual-obelisk", 157, 205, False),
+        (5945, "ancestor-bust", 153, 193, False),
         (6245, "ancestor-seated", 128, 180, True),
         (6550, "ancestor-bust", 171, 211, True),
     ]:
-        paste_base(layer, prop(name, width, height, mirror), x, world.FLOOR + 4)
-        paste_base(layer, prop("geode-floor", 110, 55, not mirror), x + 36, world.FLOOR + 4)
+        paste_base(layer, prop(name, width, height, mirror), x, world.FLOOR + 7)
 
     paste_base(layer, prop("earth-portal", 302, 216), 9860, 558)
     paste_base(layer, prop("sun-portal", 256, 171), 9540, 176)
@@ -208,6 +196,8 @@ def paint():
         (160, 330, [("GRABWELL MINING", 13), ("RESTRICTED DIG", 11)]),
         (938, 340, [("WATCH THE CHUTE", 12), ("Jump between dumps", 10)]),
         (2465, 457, [("HAULAGE YARD", 13), ("Jump onto the carts", 10)]),
+        (3600, 441, [("RIDE THE SHUTTLE", 12), ("Hold ↓ at the scanner", 10)]),
+        (4080, 441, [("EXIT SHUTTLE", 12), ("Jump off here", 10)]),
         (4340, 308, [("ORE LIFT", 13)]),
         (4670, 490, [("GALLERY LIFT", 13), ("Step on to ride up", 10)]),
         (5100, 168, [("RELIC GALLERY", 13)]),
