@@ -153,75 +153,75 @@ def paint():
     surface.putalpha(Image.fromarray(solid.astype(np.uint8) * 255))
     layer.alpha_composite(surface)
 
-    for y in range(322, 600, 48):
-        tile = Tile(10, 10)
-        tile.circle(5, 5, 4, C("#2c2528"))
-        tile.circle(4, 4, 2, C("#a79879"))
-        for x in (x0 + 6, x1 - 16):
-            paste(layer, tile.done(), x, y)
-
-    for start, stop in ((2365, 2922), (2964, 3538)):
+    for start, stop in ((2365, 2922), (2964, 3538), (3563, 3710),
+                        (4210, 4350), (4465, 4590), (5390, 5560)):
         track_bed(layer, start, stop)
-    left, right = world.PITS[-1]
-    track_bed(layer, 3563, left)
-    track_bed(layer, right, 4168)
-    # A narrow shuttle guide under the lip leaves the opening visibly un-decked.
-    guide = Tile(right - left + 16, 57)
-    for x in range(8, guide.w - 15, 36):
-        guide.line([(x, 11), (min(x + 36, guide.w - 8), 44)], C("#422a3d"), 5)
-    for y in (11, 44):
-        guide.line([(2, y), (guide.w - 2, y)], C("#37263b"), 6)
-        guide.line([(2, y - 1), (guide.w - 2, y - 1)], C("#785366"), 2)
-    paste(layer, guide.done(), left - 8, world.FLOOR + 7)
-    for x, flip in ((left - 11, False), (right + 11, True)):
-        plate = Tile(22, 21)
-        plate.poly([(2, 2), (20, 2), (20, 19), (11, 14), (2, 19)], C("#442e3e"))
-        for y in (5, 11):
-            plate.line([(5, y + 2), (16, y)], C("#f7a855"), 3)
-        marker = plate.done()
-        if flip:
-            marker = marker.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        paste(layer, marker, x - 11, world.FLOOR - 15)
-    for x in (3563, 4145):
-        bracket = Tile(41, 30)
-        bracket.line([(4, 4), (33, 25)], C("#332539"), 10)
-        bracket.line([(4, 4), (33, 25)], C("#9f6554"), 5)
-        paste(layer, bracket.done(), x, world.FLOOR)
+    for left, right in world.PITS[2:]:
+        # A narrow shuttle guide under the lip leaves the opening visibly un-decked.
+        guide = Tile(right - left + 16, 57)
+        for x in range(8, guide.w - 15, 36):
+            guide.line([(x, 11), (min(x + 36, guide.w - 8), 44)], C("#422a3d"), 5)
+        for y in (11, 44):
+            guide.line([(2, y), (guide.w - 2, y)], C("#37263b"), 6)
+            guide.line([(2, y - 1), (guide.w - 2, y - 1)], C("#785366"), 2)
+        paste(layer, guide.done(), left - 8, world.FLOOR + 7)
+        for x, flip in ((left - 11, False), (right + 11, True)):
+            plate = Tile(22, 21)
+            plate.poly([(2, 2), (20, 2), (20, 19), (11, 14), (2, 19)], C("#442e3e"))
+            for y in (5, 11):
+                plate.line([(5, y + 2), (16, y)], C("#f7a855"), 3)
+            marker = plate.done()
+            if flip:
+                marker = marker.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            paste(layer, marker, x - 11, world.FLOOR - 15)
     for left, right in world.PITS:
-        rubble_chute(layer, 3755 if left == 3710 else (left + right) / 2)
+        chute = {3710: 3755, 4590: 5300}.get(left, (left + right) / 2)
+        rubble_chute(layer, chute)
+
+    # Timber feed gantries identify the transfer and sorting bays from a distance.
+    for x, y, width in [(4280, 340, 145), (4890, 356, 124), (5420, 355, 130)]:
+        paste_base(layer, prop("headframe", width, 52), x, y)
+        for post in (x - width // 2 + 11, x + width // 2 - 11):
+            frame = Tile(9, y - 40)
+            frame.line([(4, 0), (4, frame.h - 1)], C("#423244"), 7)
+            frame.line([(3, 0), (3, frame.h - 1)], C("#9b644d"), 2)
+            paste(layer, frame.done(), post - 4, 0)
 
     # Crystal growth continues from the roof, through the sacred floor, and into both portal alcoves.
-    for x, bottom, width in [(4910, 600, 180), (5260, 600, 255), (5620, 600, 180),
-                              (5990, 600, 245), (6530, 600, 256), (6790, 600, 200),
-                              (8050, 600, 230), (9490, 558, 190), (10080, 558, 275), (10345, 600, 245)]:
-        paste_base(layer, prop("geode-floor", width, 88 if x < 7000 else 80, x % 3 == 0), x, bottom + 7)
-    for x, width, height in [(4900, 245, 142), (5320, 238, 135), (5700, 340, 148),
-                             (6180, 282, 146), (6630, 270, 144), (7190, 240, 148),
-                             (8520, 315, 162), (9790, 242, 132), (10240, 272, 185), (10405, 290, 226)]:
+    for x, bottom, width in [(6410, 600, 180), (6760, 600, 255), (7120, 600, 180),
+                              (7490, 600, 245), (8030, 600, 256), (8290, 600, 200),
+                              (9550, 600, 230), (10990, 558, 190), (11580, 558, 275), (11845, 600, 245)]:
+        paste_base(layer, prop("geode-floor", width, 88 if x < 8500 else 80, x % 3 == 0), x, bottom + 7)
+    for x, width, height in [(6400, 245, 142), (6820, 238, 135), (7200, 340, 148),
+                             (7680, 282, 146), (8130, 270, 144), (8690, 240, 148),
+                             (10020, 315, 162), (11290, 242, 132), (11740, 272, 185), (11905, 290, 226)]:
         paste(layer, prop("geode-roof", width, height, x % 3 == 0), x - width / 2, -13)
     # Effigies are carved out of the geode itself, rooted into the crystal growth around them.
     for x, name, width, height, mirror in [
-        (5165, "ancestor-bust", 127, 171, True),
-        (5575, "ancestor-seated", 128, 182, False),
-        (5945, "ancestor-bust", 153, 193, False),
-        (6245, "ancestor-seated", 128, 180, True),
-        (6550, "ancestor-bust", 171, 211, True),
+        (6665, "ancestor-bust", 127, 171, True),
+        (7075, "ancestor-seated", 128, 182, False),
+        (7445, "ancestor-bust", 153, 193, False),
+        (7745, "ancestor-seated", 128, 180, True),
+        (8050, "ancestor-bust", 171, 211, True),
     ]:
         paste_base(layer, prop(name, width, height, mirror), x, world.FLOOR + 7)
 
-    paste_base(layer, prop("earth-portal", 302, 216), 9860, 558)
-    paste_base(layer, prop("sun-portal", 256, 171), 9540, 176)
+    paste_base(layer, prop("earth-portal", 302, 216), 11360, 558)
+    paste_base(layer, prop("sun-portal", 256, 171), 11040, 176)
     for x, y, words in [
         (160, 330, [("GRABWELL MINING", 13), ("RESTRICTED DIG", 11)]),
         (938, 340, [("WATCH THE CHUTE", 12), ("Jump between dumps", 10)]),
         (2465, 457, [("HAULAGE YARD", 13), ("Jump onto the carts", 10)]),
         (3590, 441, [("SHUTTLE CROSSING", 12), ("Jump onto the ore cart", 10)]),
-        (4080, 441, [("EXIT SHUTTLE", 12), ("Jump to solid ground", 10)]),
-        (4340, 308, [("ORE LIFT", 13)]),
-        (4670, 490, [("GALLERY LIFT", 13), ("Step on to ride up", 10)]),
-        (5100, 168, [("RELIC GALLERY", 13)]),
-        (7840, 291, [("EARTH ↓   SUN ↑", 13)]),
-        (8760, 180, [("PULSING LASERS", 12), ("Cross when the beam is out", 10)]),
+        (4280, 441, [("TRANSFER BAY", 12), ("Jump off at the stop", 10)]),
+        (4490, 441, [("SORTING SHUTTLE", 12), ("Jump aboard", 10)]),
+        (4745, 425, [("LOW SORTER BAR", 12), ("Jump over the bar", 10)]),
+        (5445, 441, [("END OF TRACK", 12), ("Jump off at the stop", 10)]),
+        (5840, 308, [("ORE LIFT", 13)]),
+        (6170, 490, [("GALLERY LIFT", 13), ("Drop in to ride up", 10)]),
+        (6600, 168, [("RELIC GALLERY", 13)]),
+        (9340, 291, [("EARTH ↓   SUN ↑", 13)]),
+        (10260, 180, [("PULSING LASERS", 12), ("Cross when the beam is out", 10)]),
     ]:
         plaque(layer, x, y, words)
     return np.asarray(layer)

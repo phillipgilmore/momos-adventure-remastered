@@ -31,11 +31,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REMASTER = os.path.dirname(HERE)
 MAP = os.path.join(REMASTER, "maps", "ruby_block.png")
 
-W, H = 11000, 675
+W, H = 12500, 855
 EMPTY, SOLID, PIT, EXIT, BLUE = (255, 255, 255), (0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255)
 
 FLOOR = 600
 DECK_TOP, DECK_BOT = 270, 300
+SERVICE_BOTTOM = 775
 START = (0, 0, 24, H)
 LEDGE = (24, 420, 220, 454)
 LAVA = 640
@@ -44,52 +45,52 @@ LAVA = 640
 
 # Working mine (stage 1): floor open; short scaffold by the first lift only.
 PITS = [
-    (1060, 1168), (1880, 1996), (3710, 4020),
+    (1060, 1168), (1880, 1996), (3710, 4210), (4590, 5390),
 ]
 DECKS = [
-    (4160, DECK_TOP, 4460, DECK_BOT),   # landing by first lift
-    (7000, DECK_TOP, 7380, DECK_BOT),   # landing by second lift → chamber approach
+    (5660, DECK_TOP, 5960, DECK_BOT),   # landing by first lift
+    (8500, DECK_TOP, 8880, DECK_BOT),   # landing by second lift → chamber approach
 ]
 # Restricted header. Floor level is open so she can walk into the shaft.
 # The header hangs low enough that a jump cannot clear it onto the gallery.
-SEAL = (4640, 0, 4790, 470)
-SHAFT = (4790, DECK_TOP, 4890, FLOOR)  # clear through the deck so the lift can reach it
-SHAFT_CAP = (4790, 0, 4890, 220)
-SHAFT_WALL = (4890, 300, 4960, FLOOR)  # lift opens onto the catwalk, with the gallery floor sealed from this side
-# Gallery catwalk above the relics. Meets the down-lift just before x=6840.
-CATWALK = (4890, DECK_TOP, 6810, DECK_BOT)
+SEAL = (6140, 0, 6290, 470)
+SHAFT = (6290, DECK_TOP, 6390, SERVICE_BOTTOM)  # clear through the deck so the lift can reach it
+SHAFT_CAP = (6290, 0, 6390, 220)
+SHAFT_WALL = (6390, 300, 6460, SERVICE_BOTTOM)  # lift opens onto the catwalk, with the gallery floor sealed from this side
+# Gallery catwalk above the relics. Meets the down-lift just before x=8340.
+CATWALK = (6390, DECK_TOP, 8310, DECK_BOT)
 # The dig breaks into the old site. A terrace, then two ruby stairs.
 # Down is the Earth gate. Up is the Sun gate, which Corp tried to lock down.
 # Each tread overlaps the next and shares an edge, so the stair reads as carved ruby.
 FORK_STEPS = [
-    (7280, 300, 7740, 356),
-    (7640, 356, 8060, 412),
+    (8780, 300, 9240, 356),
+    (9140, 356, 9560, 412),
 ]
-FORK = (7960, 412, 8240, 470)
+FORK = (9460, 412, 9740, 470)
 EARTH_STEPS = [
-    (8140, 470, 8520, 528),
-    (8420, 528, 8800, 586),
-    (8700, 558, 10200, 600),
+    (9640, 470, 10020, 528),
+    (9920, 528, 10300, 586),
+    (10200, 558, 11700, 600),
 ]
 SUN_STEPS = [
-    (8480, 340, 8800, 412),
-    (8720, 280, 9040, 340),
-    (8960, 220, 9280, 280),
-    (9200, 176, 9660, 220),
+    (9980, 340, 10300, 412),
+    (10220, 280, 10540, 340),
+    (10460, 220, 10780, 280),
+    (10700, 176, 11160, 220),
 ]
 RUBY_STAIRS = FORK_STEPS + [FORK] + EARTH_STEPS + SUN_STEPS
 # Earth gate is a real exit on the low stair. Sun gate is the high, guarded one.
-EARTH_DOOR = (9720, 400, 10000, 558)
-SUN_DOOR = (9440, 30, 9640, 176)
+EARTH_DOOR = (11220, 400, 11500, 558)
+SUN_DOOR = (10940, 30, 11140, 176)
 # Kept so older paint calls have a box. Not a solid wall.
 EARTH_GATE = EARTH_DOOR
 DAIS = SUN_STEPS[-1]
 ORE_LIFTS = [
-    {"x": 4480, "w": 110, "low": 560, "high": 270, "period": 400, "hold": 65},
-    {"x": 6840, "w": 110, "low": 560, "high": 270, "period": 460, "hold": 75},
+    {"x": 5980, "w": 110, "low": 560, "high": 270, "period": 400, "hold": 65},
+    {"x": 8340, "w": 110, "low": 560, "high": 270, "period": 460, "hold": 75},
 ]
 # Service elevator, flush with the mine floor. It waits there until she steps on.
-SERVICE_LIFT = {"x": 4796, "w": 88, "low": 600, "high": 270, "period": 460, "hold": 90, "summon": True}
+SERVICE_LIFT = {"x": 6296, "w": 88, "low": SERVICE_BOTTOM, "high": 270, "period": 460, "hold": 90, "summon": True}
 LIFTS = ORE_LIFTS + [SERVICE_LIFT]
 RAILS = []
 for L in ORE_LIFTS:
@@ -108,42 +109,42 @@ RUBIES = [
     _ruby(1120, 280), _ruby(1300, 200), _ruby(1480, 260),
     _ruby(1700, 210), _ruby(1920, 170), _ruby(2140, 230), _ruby(2320, 280),
     # the jump from the terrace onto the sun stair
-    _ruby(8300, 322),
+    _ruby(9800, 322),
 ]
 HOLD = 38
 GONE = 200
 SIGNS = {
     "mine": 160,
     "careful": 900,
-    "lift": 4340,
-    "seal": 4480,
-    "archive": 5660,
-    "relic": 6320,
-    "chamber": 7920,
-    "earth": 9400,
-    "sun": 8800,
+    "lift": 5840,
+    "seal": 5980,
+    "archive": 7160,
+    "relic": 7820,
+    "chamber": 9420,
+    "earth": 10900,
+    "sun": 10300,
 }
 
 # Floor workers, archive hunters, chamber elite.
 GUARDS = [
     [600, 540], [1400, 540], [2100, 540],
-    [6100, 230], [6600, 230],
+    [7600, 230], [8100, 230],
 ]
 # Warden paces the sun shelf. Sentry waits on the earth stair.
-WARDENS = [[9220, 136, 9200, 9320]]
-SENTRIES = [[9260, 518]]
+WARDENS = [[10720, 136, 10700, 10820]]
+SENTRIES = [[10760, 518]]
 
 # Earth gate (green) on the low stair. Sun gate (blue) on the high shelf.
 # The old full-height mouth is a wall now, so the stairs are the only ways out.
 EARTH_EXIT = EARTH_DOOR
-END_WALL = (10400, 0, W, H)
+END_WALL = (11900, 0, W, H)
 CHECKPOINTS = [
-    [2348, 2305, 559], [3610, 3520, 560], [4050, 4040, 560],
-    [4300, 4220, 230],
-    [5400, 5280, 230],
-    [8040, 7980, 316],
-    [9500, 9400, 518, [390, 558]],
-    [9320, 9220, 136, [0, 220]],
+    [2348, 2305, 559], [3610, 3520, 560], [4230, 4212, 560], [4450, 4420, 560], [5440, 5415, 560],
+    [5800, 5720, 230],
+    [6900, 6780, 230],
+    [9540, 9480, 316],
+    [11000, 10900, 518, [390, 558]],
+    [10820, 10720, 136, [0, 220]],
 ]
 
 
