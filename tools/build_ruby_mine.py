@@ -46,9 +46,6 @@ LAVA = 640
 PITS = [
     (1060, 1168), (1880, 1996), (3710, 4020),
 ]
-PILLARS = [
-    (4280, DECK_TOP, 4320, 470),
-]
 DECKS = [
     (4160, DECK_TOP, 4460, DECK_BOT),   # landing by first lift
     (7000, DECK_TOP, 7380, DECK_BOT),   # landing by second lift → chamber approach
@@ -158,7 +155,7 @@ def build_cells():
         draw.rectangle([x0, FLOOR, x1 - 1, H - 1], fill=EMPTY)
         draw.rectangle([x0, LAVA, x1 - 1, H - 1], fill=PIT)
     boxes = [START, LEDGE, SEAL, SHAFT_CAP, SHAFT_WALL, CATWALK]
-    boxes += PILLARS + DECKS + RAILS + RUBY_STAIRS
+    boxes += DECKS + RAILS + RUBY_STAIRS
     for box in boxes:
         x0, y0, x1, y1 = box
         draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=SOLID)

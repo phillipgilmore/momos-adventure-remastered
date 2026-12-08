@@ -3999,9 +3999,37 @@ function drawRubyParallax(view, zoom) {
   ctx.restore();
 }
 
+function drawDistantOreCart(x, railY) {
+  ctx.save();
+  ctx.translate(x, railY);
+  ctx.fillStyle = "#a75070";
+  ctx.beginPath();
+  ctx.moveTo(4, -14);
+  ctx.lineTo(10, -20);
+  ctx.lineTo(15, -17);
+  ctx.lineTo(21, -22);
+  ctx.lineTo(30, -14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#996846";
+  ctx.beginPath();
+  ctx.moveTo(0, -15);
+  ctx.lineTo(34, -15);
+  ctx.lineTo(29, -6);
+  ctx.lineTo(5, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#bb8c64";
+  ctx.fillRect(0, -15, 34, 2);
+  for (const wheel of [8, 26]) {
+    disc(wheel, -4, 4, "#332739", 1);
+    disc(wheel, -4, 1.5, "#9e776c", 1);
+  }
+  ctx.restore();
+}
+
 function drawDistantMine(view) {
   if (view.x > 4820) return;
-  const cart = spriteImages[RUBY_CART_ART];
   const deck = spriteImages[RUBY_LIFT_ART];
   const stores = spriteImages[RUBY_STORES_ART];
   const shift = view.x * 0.65;
@@ -4020,21 +4048,27 @@ function drawDistantMine(view) {
       ctx.fillRect(x, y + 3, 7, 13);
     }
   }
-  ctx.filter = "saturate(42%) brightness(65%) blur(0.48px)";
   for (const x of [505, 940, 1470, 2140, 2870, 3370]) {
-    ctx.drawImage(stores, x - shift, 130, 45, 44);
+    ctx.drawImage(stores, x - shift, 148, 28, 26);
   }
   for (let n = 0; n < 6; n += 1) {
     const x = (tickCount * 1.2 + n * 597) % 3460 - shift;
     const y = n % 2 ? 145 : 174;
-    paintMineCart(cart, x, y - 26, 47, 26, tickCount / 9);
+    if (x > -34 && x < right - 34 && x < view.w) drawDistantOreCart(x, y);
   }
   for (const [x0, offset] of [[630, 0], [1550, 111], [2350, 220], [3140, 83]]) {
     const x = x0 - shift;
     if (x < -60 || x > view.w + 24) continue;
     const y = 103 + (1 - Math.cos((tickCount + offset) / 55)) * 75;
-    ctx.fillStyle = "#9890a2";
-    ctx.fillRect(x + 23, 54, 2, y - 54);
+    ctx.fillStyle = "#403347";
+    ctx.fillRect(x - 7, 44, 62, 9);
+    ctx.fillRect(x - 4, 0, 8, 60);
+    ctx.fillRect(x + 44, 0, 8, 60);
+    for (const cable of [11, 36]) {
+      disc(x + cable, 49, 4, "#956c55", 1);
+      ctx.fillStyle = "#87758f";
+      ctx.fillRect(x + cable - 1, 52, 2, y - 52);
+    }
     ctx.drawImage(deck, x, y, 48, 13);
   }
   ctx.restore();
