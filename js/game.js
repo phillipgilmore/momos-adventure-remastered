@@ -189,10 +189,30 @@ function cellAt(x, y) {
   return collision.cells[y * collision.width + x];
 }
 
-function solidAt(x, y) {
+function mapSolidAt(x, y) {
   const cell = cellAt(x, y);
-  if (cell === SOLID || cell === ICE) return true;
-  return softSolidAt(x, y);
+  return cell === SOLID || cell === ICE;
+}
+
+// Walls and filled terrain. Soft platforms are not here — they are one-way floors only.
+function solidAt(x, y) {
+  return mapSolidAt(x, y);
+}
+
+// A standable top: map solid with air above it, or a soft platform strip (lift, ruby, carpet).
+function floorAt(x, y) {
+  if (mapSolidAt(x, y) && !mapSolidAt(x, y - 1)) return true;
+  return softFloorAt(x, y);
+}
+
+// Rising into a roof: solid just above the head, while the torso column is open.
+// A wall beside her is solid through the torso too, so it must not cancel the jump.
+function hitsCeiling(b) {
+  if (b.downwardForce >= 0) return false;
+  const x = b.x + b.w / 2;
+  const above = b.y + b.downwardForce - 1;
+  const torso = b.y + Math.min(18, Math.floor(b.h * 0.4));
+  return mapSolidAt(x, above) && !mapSolidAt(x, torso);
 }
 
 // ---------------------------------------------------------------- bodies
@@ -219,7 +239,8 @@ function footXs(b) {
 }
 
 function feetInSolid(b) {
-  return footXs(b).some(function (x) { return solidAt(x, b.y + b.h - 1); });
+  // Only map fill digs her in. Soft floors are thin tops and must not pin her from below.
+  return footXs(b).some(function (x) { return mapSolidAt(x, b.y + b.h - 1); });
 }
 
 function liftOutOfGround(b) {
@@ -234,15 +255,12 @@ function liftOutOfGround(b) {
 }
 
 // How far below the feet the ground is, or -1 when there is none within reach.
+// Only top surfaces count — a vertical wall face is never a floor.
 function groundGap(b) {
-  let corners = [b.x, b.x + b.w];
-  // Where she slides, or rides lift beams, she is often in the air beside a wall. A corner of her that is in
-  // the wall is not standing on anything, or she would hang there on the face of it.
-  if (level.slide || level.fields) corners = corners.filter(function (x) { return !solidAt(x, b.y + b.h - 1); });
-  const xs = footXs(b).concat(corners);
+  const xs = footXs(b).concat([b.x + b.w / 2]);
   for (let gap = 0; gap <= level.standOffset; gap += 1) {
     for (let i = 0; i < xs.length; i += 1) {
-      if (solidAt(xs[i], b.y + b.h + gap)) return gap;
+      if (floorAt(xs[i], b.y + b.h + gap)) return gap;
     }
   }
   return -1;
@@ -310,7 +328,7 @@ function walk(b) {
       b.speed = 0;
     }
   }
-  if (b.downwardForce < 0 && (solidAt(leading(b), b.y) || solidAt(trailing(b), b.y))) {
+  if (b.downwardForce < 0 && hitsCeiling(b)) {
     b.downwardForce = pullOn(b);
     b.jumpHeight = 0;
   }
@@ -361,7 +379,7 @@ function rollBounce(e) {
       e.jumpHeight = 0;
     }
   }
-  if (e.downwardForce < 0 && (solidAt(leading(e), e.y) || solidAt(trailing(e), e.y))) {
+  if (hitsCeiling(e)) {
     e.downwardForce = level.gravity;
     e.jumpHeight = 0;
   }
@@ -1319,10 +1337,13 @@ function walkGrabwell(e, canTraverse = false) {
   const x = e.x;
   const wanted = e.speed;
   if (wanted) {
+    // Look for a real floor top near the lead foot — below (downslope) or a short
+    // rise above (upslope / step). Only looking down made ramps look like cliffs.
     const foot = leading(e) + wanted - Math.sign(wanted) * 6;
+    const feet = e.y + e.h;
     let supported = false;
-    for (let drop = 0; drop <= 20 && !supported; drop += 1) {
-      supported = solidAt(foot, e.y + e.h + drop);
+    for (let dy = -22; dy <= 22 && !supported; dy += 1) {
+      supported = floorAt(foot, feet + dy);
     }
     if (!supported) e.speed = 0;
   }
@@ -2775,13 +2796,17 @@ function toward(value, target, step) {
 }
 
 // What a body's feet are on: SOLID, which has grip, or ICE. EMPTY when it is in the air.
+// Uses floor tops only, so a wall beside her never reads as the ground under her.
 function standingOn(b) {
   if (b.downwardForce < 0) return EMPTY;
   const xs = [b.x + b.w / 2, b.x + 6, b.x + b.w - 6];
   for (let i = 0; i < xs.length; i += 1) {
     for (let gap = 0; gap <= level.standOffset; gap += 1) {
-      const cell = cellAt(xs[i], b.y + b.h + gap);
+      const y = b.y + b.h + gap;
+      if (!floorAt(xs[i], y)) continue;
+      const cell = cellAt(xs[i], y);
       if (cell === SOLID || cell === ICE) return cell;
+      if (softFloorAt(xs[i], y)) return SOLID;
     }
   }
   return EMPTY;
@@ -2793,7 +2818,7 @@ function slopeUnder(b) {
   const feet = b.y + b.h;
   const top = function (x) {
     for (let y = feet - 20; y <= feet + 20; y += 1) {
-      if (solidAt(x, y)) return y;
+      if (floorAt(x, y)) return y;
     }
     return null;
   };
@@ -2831,20 +2856,20 @@ function slideMomo() {
 
 // ---------------------------------------------------------------- falling rubies and mining lifts
 
-// Soft solids: not in the collision map. Floating rubies stay solid until stood on too long, then fall and
-// grow back. A mining lift's cabin floor moves between the mine floor and the upper walk.
-function softSolidAt(x, y) {
+// One-way soft floors: not in the collision map. Only their top strip is standable, so a descending
+// cabin or a jump up through a ruby never pins Momo inside a thick box.
+function softFloorAt(x, y) {
   if (level.rubies && shared.ruby) {
     for (let i = 0; i < level.rubies.length; i += 1) {
       if (shared.ruby[i].fallenAt) continue;
       const b = level.rubies[i].box;
-      if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) return true;
+      if (x >= b[0] && x < b[2] && y >= b[1] && y < b[1] + 4) return true;
     }
   }
   if (level.lifts) {
     for (let i = 0; i < level.lifts.length; i += 1) {
       const cab = liftFloor(level.lifts[i]);
-      if (x >= cab.x0 && x < cab.x1 && y >= cab.y && y < cab.y + 14) return true;
+      if (x >= cab.x0 && x < cab.x1 && y >= cab.y && y < cab.y + 3) return true;
     }
   }
   // Rideable sun carpets: only their top strip is solid.
@@ -2852,7 +2877,7 @@ function softSolidAt(x, y) {
     for (let i = 0; i < enemies.length; i += 1) {
       const e = enemies[i];
       if (!e.kind.ride || e.gone) continue;
-      if (x >= e.x + 6 && x < e.x + e.w - 6 && y >= e.y - 2 && y < e.y + 16) return true;
+      if (x >= e.x + 6 && x < e.x + e.w - 6 && y >= e.y - 2 && y < e.y + 4) return true;
     }
   }
   return false;
@@ -3667,18 +3692,21 @@ function tickRubies() {
 }
 
 function carryOnLifts(b) {
+  // Ride from above only. A cabin descending onto her head does not swallow or pin her.
   if (!level.lifts || b.downwardForce < 0) return;
   for (let i = 0; i < level.lifts.length; i += 1) {
     const L = level.lifts[i];
     const cab = liftFloor(L);
     const feet = b.y + b.h;
     if (b.x + b.w <= cab.x0 + 4 || b.x >= cab.x1 - 4) continue;
-    let top = cab.y - 8;
-    let bot = cab.y + level.standOffset + 6;
+    let top = cab.y - 10;
+    let bot = cab.y + level.standOffset + 2;
     if (L.summon && shared.service && shared.service[L.x]) {
       const st = shared.service[L.x];
-      top = Math.min(st.prev, st.y) - 12;
-      bot = Math.max(st.prev, st.y) + 16;
+      // Follow a moving deck she is already on, still never catch her from below the cabin.
+      const deck = Math.min(st.prev, st.y);
+      top = deck - 12;
+      bot = deck + level.standOffset + 2;
     }
     if (feet < top || feet > bot) continue;
     b.y = cab.y - b.h;
