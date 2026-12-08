@@ -3949,6 +3949,46 @@ function tickRubyDiscovery() {
   }
 }
 
+// Positions in the repeating wall paintings, before mirroring the parallax tiles.
+const RUBY_WALL_GLINTS = [[0.05,0.18], [0.14,0.14], [0.19,0.05], [0.10,0.78], [0.17,0.79],
+  [0.37,0.93], [0.50,0.75], [0.52,0.17], [0.64,0.92], [0.74,0.10], [0.80,0.71], [0.89,0.82], [0.95,0.30]];
+const GEODE_WALL_GLINTS = [[0.08,0.62], [0.16,0.24], [0.26,0.46], [0.33,0.15], [0.39,0.61],
+  [0.46,0.66], [0.52,0.26], [0.61,0.53], [0.68,0.18], [0.76,0.60], [0.86,0.49], [0.94,0.75]];
+
+function crystalGlint(x, y, phase, size, color, glow) {
+  const wave = Math.max(0, Math.sin(tickCount * 0.034 + phase));
+  const light = wave ** 4;
+  if (light < 0.04) return;
+  ctx.save();
+  if (glow) halo(x, y, size * 3.5, glow, light * 0.35);
+  glint(x, y, size * (0.45 + 0.55 * light), color, light * 0.85);
+  ctx.restore();
+}
+
+const GEODE_CRYSTAL_FACETS = [
+  // Roof points, floor clusters and the faces of the five carved ancestors.
+  [4900, 84], [5320, 80], [5700, 87], [6180, 85], [6630, 90], [7190, 92],
+  [8520, 102], [9790, 74], [10240, 110], [10405, 145],
+  [4910, 567], [5260, 569], [5620, 566], [5990, 569], [6530, 560], [6790, 570],
+  [8050, 577], [9490, 525], [10080, 523], [10345, 565],
+  [5165, 472], [5575, 478], [5945, 459], [6245, 478], [6550, 443]
+];
+
+function drawGeodeShimmer(view) {
+  ctx.save();
+  GEODE_CRYSTAL_FACETS.forEach(([worldX, worldY], i) => {
+    const x = worldX - view.x, y = worldY - view.y;
+    if (x < -100 || x > view.w + 100 || y < -100 || y > view.h + 100) return;
+    const phase = i * 2.4;
+    const tint = i % 3 === 1 ? "132, 188, 255" : "205, 120, 255";
+    halo(x, y, 63 + 9 * Math.sin(tickCount * 0.014 + phase), tint,
+      0.15 + 0.065 * Math.sin(tickCount * 0.022 + phase));
+    crystalGlint(x, y, phase, 9, "#f7ddff", tint);
+    crystalGlint(x + 14, y + 19, phase + 1.9, 5, "#d3ebff", tint);
+  });
+  ctx.restore();
+}
+
 function drawRubyParallax(view, zoom) {
   const wall = spriteImages[RUBY_WALL_ART];
   const geode = spriteImages[RUBY_GEODE_ART];
@@ -3970,13 +4010,18 @@ function drawRubyParallax(view, zoom) {
       ctx.translate(x + (n % 2 ? farWidth : 0), 0);
       ctx.scale(n % 2 ? -1 : 1, 1);
       ctx.drawImage(texture, 0, 0, farWidth, view.h);
+      ctx.fillStyle = "rgba(25, 26, 45, 0.53)";
+      ctx.fillRect(0, 0, farWidth, view.h);
+      const spots = texture === wall ? RUBY_WALL_GLINTS : GEODE_WALL_GLINTS;
+      spots.forEach(([u, v], i) => {
+        if (Math.abs(x + (n % 2 ? 1 - u : u) * farWidth - view.w / 2) > view.w / 2 + 15) return;
+        crystalGlint(u * farWidth, v * view.h, i * 2.1 + n, 4, "#b78fae");
+      });
       ctx.restore();
     }
     ctx.restore();
   }
 
-  ctx.fillStyle = "rgba(25, 26, 45, 0.53)";
-  ctx.fillRect(0, 0, view.w, view.h);
   if (seam > 0) {
     ctx.save();
     ctx.beginPath();
@@ -4145,7 +4190,11 @@ function drawRubies(view) {
     } else if (st.stood > (gem.hold || 38) * 0.5) {
       shake = Math.sin(tickCount * 1.8) * (1 + 2 * st.stood / (gem.hold || 38));
     }
-    drawGemPlatform(b[0] - view.x, y - view.y, b[2] - b[0], b[3] - b[1], shake);
+    const x = b[0] - view.x + shake, w = b[2] - b[0], h = b[3] - b[1];
+    const top = y - view.y;
+    drawGemPlatform(x, top, w, h, 0);
+    crystalGlint(x + w * 0.40, top + h * 0.26, i * 1.7, 10, "#fff1fb", "255, 120, 186");
+    crystalGlint(x + w * 0.69, top + h * 0.47, i * 1.7 + 2.2, 6, "#ffd0f0");
   });
 }
 
@@ -5090,7 +5139,10 @@ function draw() {
   ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, VIEW_W, VIEW_H);
   ctx.save();
   ctx.scale(zoom, zoom);
-  if (level.rubyPortals) drawRubyPortals(view);
+  if (level.rubyPortals) {
+    drawGeodeShimmer(view);
+    drawRubyPortals(view);
+  }
   drawScenery(view, false);
   drawBeachHorizon(view);
   drawUmbrellaShade(view);
