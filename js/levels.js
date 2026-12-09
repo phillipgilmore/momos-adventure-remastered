@@ -360,7 +360,7 @@ const LEVELS = {
       ["gateWarden", 10550, 474, 10360, 10760, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
-    sorted: { ...MODALS.spotted, title: "Jump over the striped sorter bar!", action: "Try Again" },
+    sorted: { ...MODALS.spotted, title: "Jump over the ore rake at the amber arrow!", action: "Try Again" },
     scanned: { ...MODALS.spotted, title: "Hold ↓ in the ore cart to fool the scanner!", action: "Try Again" },
     next: "beach",
     blueNext: "sun"
@@ -722,6 +722,8 @@ function deepRubyMine(mine) {
     for (const point of mine.checkpoints.slice(0, 5)) {
       checkpoints.push([point[0] + shift, point[1] + shift, point[2] + depth]);
     }
+    signs.push({ x: 4745 + shift, y: 441 + depth,
+      title: "ORE RAKE", caption: "Jump at the amber arrow" });
     signs.push({ x: 2590 + shift, y: 395 + depth,
       title: ["Upper Haulage", "Lower Haulage", "Ruby Freight", "Deep Sorting", "Bottom Works"][i] });
   }

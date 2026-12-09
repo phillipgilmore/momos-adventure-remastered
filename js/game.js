@@ -3921,13 +3921,52 @@ function drawMineScanner(view, scanner) {
 function drawOreSorter(view, sorter) {
   const x = sorter.x - view.x;
   const y = sorter.floor - CART_HEIGHT - 33 - view.y;
-  if (x < -24 || x > view.w + 24) return;
-  ctx.fillStyle = "#392637";
-  ctx.fillRect(x - 4, y + 30, 8, sorter.floor + 50 - view.y - y);
-  ctx.fillStyle = "#4d3240";
-  ctx.fillRect(x - 11, y, 22, 39);
-  ctx.fillStyle = "#f5a54a";
-  for (let i = 4; i < 34; i += 8) ctx.fillRect(x - 9, y + i, 18, 4);
+  if (x < -108 || x > view.w + 108 || y < -90 || y > view.h + 90) return;
+  const cart = riddenShuttle();
+  const center = player.x + player.w / 2;
+  const ready = cart && cart.speed > 0 && center >= sorter.x - 95 && center < sorter.x - 20;
+  ctx.save();
+
+  // The powered rake sits at ore height, just above the cart rim.
+  ctx.fillStyle = "#332635";
+  ctx.fillRect(x - 7, y + 25, 14, 111);
+  ctx.fillStyle = "#76564a";
+  ctx.fillRect(x - 4, y + 35, 5, 92);
+  ctx.fillStyle = "#382632";
+  ctx.fillRect(x - 14, y - 3, 28, 42);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x - 10, y, 20, 32);
+  ctx.clip();
+  ctx.fillStyle = "#492a32";
+  ctx.fillRect(x - 10, y, 20, 32);
+  ctx.strokeStyle = "#f0ac52";
+  ctx.lineWidth = 4;
+  for (let i = -8; i < 48; i += 9) {
+    ctx.beginPath();
+    ctx.moveTo(x - 14, y + i);
+    ctx.lineTo(x + 14, y + i - 14);
+    ctx.stroke();
+  }
+  ctx.restore();
+  for (let i = 0; i < 3; i++) {
+    const tooth = y + 28 + i * 4;
+    ctx.fillStyle = "#c3926d";
+    ctx.fillRect(x - 18, tooth, 10, 2);
+  }
+  disc(x + 6, y + 34, 3, tickCount % 36 < 20 ? "#ffd083" : "#996443", 1);
+
+  // The amber marker gives a fixed point to watch from the approaching cart.
+  ctx.fillStyle = ready ? "#ffd76e" : "#ad7951";
+  ctx.fillRect(x - 96, y + 42, 6, 22);
+  ctx.beginPath();
+  ctx.moveTo(x - 103, y + 46);
+  ctx.lineTo(x - 93, y + 36);
+  ctx.lineTo(x - 83, y + 46);
+  ctx.closePath();
+  ctx.fill();
+  if (ready) halo(x - 93, y + 45, 22, "255, 191, 81", 0.26);
+  ctx.restore();
 }
 
 function drawShuttleHint(view, cart, covered) {
@@ -3936,15 +3975,17 @@ function drawShuttleHint(view, cart, covered) {
   const scanner = level.mineScanners.findLast(beam => beam.x > cart.left && beam.x < cart.right);
   let text = covered ? "Hidden in the ore • Keep holding ↓" : "Hold ↓ to hide in the ore";
   if (sorter) {
-    text = center >= sorter.x - 95 ? "Jump now! ↑" : "Ride to the striped sorter bar";
+    text = center >= sorter.x - 95
+      ? "↑ Jump over the rake • Land back on the cart"
+      : "The rake sweeps the ore. Jump at the amber arrow.";
   } else if (scanner && player.x > scanner.x + 10) {
     text = cart.x >= cart.right - 3 ? "Jump right to get off!" : "Stay aboard to the next stop";
   }
-  const x = clamp(player.x + player.w / 2 - view.x, 112, view.w - 112);
-  const y = player.y - view.y - 52;
+  const y = Math.max(30, player.y - view.y - 58);
   ctx.save();
   ctx.font = "bold 12px system-ui, sans-serif";
   const width = ctx.measureText(text).width + 20;
+  const x = clamp(player.x + player.w / 2 - view.x, width / 2 + 8, view.w - width / 2 - 8);
   ctx.fillStyle = "#261c34";
   ctx.fillRect(x - width / 2, y - 12, width, 22);
   ctx.fillStyle = covered ? "#baf5d3" : "#ffe6b8";
@@ -3955,6 +3996,7 @@ function drawShuttleHint(view, cart, covered) {
 }
 
 const RUBY_GEM_ART = "art/ruby_mine/ruby.png?3";
+const RUBY_STRATA_ART = "art/ruby_mine/ore-face.jpg";
 const RUBY_WALL_ART = "art/ruby_mine/cave-wall.jpg?2";
 const RUBY_GEODE_ART = "art/ruby_mine/geode-wall.jpg";
 const RUBY_CART_ART = "art/ruby_mine/ore-cart.png";
@@ -3963,7 +4005,7 @@ const RUBY_RUBBLE_ART = "art/ruby_mine/rubble.png";
 const RUBY_LIFT_ART = "art/ruby_mine/lift-deck.png";
 
 async function preloadRubyArt() {
-  await Promise.all([RUBY_GEM_ART, RUBY_WALL_ART, RUBY_GEODE_ART, RUBY_CART_ART, RUBY_STORES_ART, RUBY_RUBBLE_ART, RUBY_LIFT_ART].map(async function (path) {
+  await Promise.all([RUBY_GEM_ART, RUBY_STRATA_ART, RUBY_WALL_ART, RUBY_GEODE_ART, RUBY_CART_ART, RUBY_STORES_ART, RUBY_RUBBLE_ART, RUBY_LIFT_ART].map(async function (path) {
     spriteImages[path] ||= await loadImage(path);
   }));
 }
@@ -5169,6 +5211,38 @@ function drawTubeLighting(view, zoom) {
   ctx.globalCompositeOperation = "source-over";
 }
 
+function paintRubyRock(view, left, top, right, bottom, shade, bedrock = false) {
+  const x = Math.max(view.x, left), y = Math.max(view.y, top);
+  const w = Math.min(view.x + view.w, right) - x;
+  const h = Math.min(view.y + view.h, bottom) - y;
+  if (w <= 0 || h <= 0) return;
+  const image = spriteImages[bedrock ? RUBY_STRATA_ART : RUBY_WALL_ART];
+  const tileW = bedrock ? 950 : 1050;
+  const tileH = bedrock ? 255 : 355;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x - view.x, y - view.y, w, h);
+  ctx.clip();
+  for (let row = Math.floor((y - top) / tileH); top + row * tileH < y + h; row++) {
+    for (let col = Math.floor(x / tileW); col * tileW < x + w; col++) {
+      const invert = (row + col) % 2;
+      ctx.save();
+      ctx.translate(col * tileW - view.x + (invert ? tileW : 0),
+        top + row * tileH - view.y + (row % 2 ? tileH : 0));
+      ctx.scale(invert ? -1 : 1, row % 2 ? -1 : 1);
+      if (bedrock) {
+        ctx.drawImage(image, 0, image.height * 0.16, image.width, image.height * 0.67, 0, 0, tileW, tileH);
+      } else {
+        ctx.drawImage(image, 0, 0, tileW, tileH);
+      }
+      ctx.restore();
+    }
+  }
+  ctx.fillStyle = shade;
+  ctx.fillRect(x - view.x, y - view.y, w, h);
+  ctx.restore();
+}
+
 function drawDeepRubyArt(view) {
   const shaft = level.depthShaft;
   for (const part of level.sections) {
@@ -5178,31 +5252,42 @@ function drawDeepRubyArt(view) {
     const rockBase = part.depth + 650;
     const bottom = Math.min(rockBase, view.y + view.h);
     if (part.left === shaft.right && top > view.y) {
-      ctx.fillStyle = "#191426";
-      ctx.fillRect(left - view.x, 0, right - left, Math.min(top - view.y, view.h));
+      paintRubyRock(view, part.left, 0, part.right, part.depth, "rgba(17, 12, 32, 0.59)");
     }
     if (bottom > top) ctx.drawImage(artImage, part.source + left - part.left, top - part.depth,
       right - left, bottom - top, left - view.x, top - view.y, right - left, bottom - top);
-    const lip = part.depth + 614 - view.y;
-    if (lip < view.h && lip + 36 > 0) {
-      const blend = ctx.createLinearGradient(0, lip, 0, lip + 36);
-      blend.addColorStop(0, "transparent");
-      blend.addColorStop(1, "#211832");
-      ctx.fillStyle = blend;
-      ctx.fillRect(left - view.x, lip, right - left, 36);
-    }
-    const buried = Math.max(rockBase, view.y);
-    if (buried < view.y + view.h) {
-      ctx.fillStyle = "#211832";
-      ctx.fillRect(left - view.x, buried - view.y, right - left, view.y + view.h - buried);
+    const underfloor = part.depth + 650;
+    const pits = level.rubblePits.filter(pit => pit.left >= part.left && pit.right <= part.right);
+    let bank = part.left;
+    for (const pit of [...pits, { left: part.right, right: part.right }]) {
+      paintRubyRock(view, bank, underfloor, pit.left, collision.height, "rgba(20, 13, 38, 0.57)", true);
+      paintRubyRock(view, pit.left, underfloor, pit.right, collision.height, "rgba(11, 8, 25, 0.78)");
+      bank = pit.right;
     }
   }
 
+  // Masonry keys the old haulage ledges into the exposed rock at each drop.
+  for (const part of level.sections.slice(2, -2)) {
+    const x = part.left - view.x;
+    const y = part.depth + 280 - view.y;
+    if (x < -12 || x > view.w + 80 || y < -380 || y > view.h + 22) continue;
+    for (let course = 0; course < 6; course++) {
+      const width = 39 + course * 5;
+      const top = y + course * 56;
+      ctx.fillStyle = "#33273d";
+      ctx.fillRect(x - width, top, width, 55);
+      ctx.fillStyle = "#594052";
+      ctx.fillRect(x - width + 5, top + 3, width - 9, 46);
+      ctx.fillStyle = "#8c6274";
+      ctx.fillRect(x - width + 5, top + 3, width - 12, 3);
+      ctx.fillStyle = "#433246";
+      ctx.fillRect(x - 12, top + 6, 7, 44);
+    }
+  }
   for (const [left, top, right, bottom] of level.ledges) {
     if (right < view.x || left > view.x + view.w || bottom < view.y || top > view.y + view.h) continue;
     const x = left - view.x, y = top - view.y;
-    ctx.fillStyle = "#3b2849";
-    ctx.fillRect(x, y, right - left, bottom - top);
+    paintRubyRock(view, left, top, right, bottom, "rgba(34, 16, 38, 0.28)", true);
     ctx.fillStyle = "#a87a8e";
     ctx.fillRect(x, y, right - left, 4);
     ctx.fillStyle = "#684459";
@@ -5210,15 +5295,21 @@ function drawDeepRubyArt(view) {
   }
   const x = shaft.left - view.x, y = shaft.top - view.y;
   if (x > -180 && x < view.w) {
+    paintRubyRock(view, shaft.left, shaft.top - 300, shaft.right, shaft.bottom + 60, "rgba(17, 12, 32, 0.24)");
     const tunnel = ctx.createLinearGradient(x, 0, x + 100, 0);
-    tunnel.addColorStop(0, "#15101f");
-    tunnel.addColorStop(0.5, "#38254f");
-    tunnel.addColorStop(1, "#1c132b");
+    tunnel.addColorStop(0, "rgba(13, 8, 23, 0.57)");
+    tunnel.addColorStop(0.5, "rgba(41, 25, 60, 0.05)");
+    tunnel.addColorStop(1, "rgba(13, 8, 23, 0.62)");
     ctx.fillStyle = tunnel;
     ctx.fillRect(x, y - 300, 100, shaft.bottom - shaft.top + 360);
-    ctx.fillStyle = "#292035";
-    ctx.fillRect(x + 100, Math.max(0, y - 300), 70,
-      Math.max(0, shaft.bottom - 82 - Math.max(view.y, shaft.top - 300)));
+    paintRubyRock(view, shaft.right, shaft.top - 300, shaft.right + 70, shaft.bottom - 82,
+      "rgba(29, 15, 36, 0.4)", true);
+    for (let brace = y - 100; brace < shaft.bottom - view.y; brace += 122) {
+      ctx.fillStyle = "#372735";
+      ctx.fillRect(x + 2, brace, 96, 8);
+      ctx.fillStyle = "#825852";
+      ctx.fillRect(x + 2, brace, 96, 2);
+    }
     for (const side of [5, 90]) {
       ctx.fillStyle = "#91604d";
       ctx.fillRect(x + side, y - 180, 5, shaft.bottom - shaft.top + 180);
