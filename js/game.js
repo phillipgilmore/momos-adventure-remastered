@@ -186,6 +186,18 @@ function cellAt(x, y) {
   if (upsideDown) y = collision.height - 1 - y;   // while a lift beam has Momo: see turnOver
   if (x < 0 || x >= collision.width || y < 0) return EMPTY;
   if (y >= collision.height) return PIT;
+  if (level.sections) {
+    const shaft = level.depthShaft;
+    if (level.ledges.some(([left, top, right, bottom]) => x >= left && x < right && y >= top && y < bottom)) return SOLID;
+    if (x >= shaft.left && x < shaft.right) return y >= shaft.bottom ? SOLID : EMPTY;
+    // The gallery is entered from the bottom of the lift, through the catwalk opening.
+    if (x >= shaft.right && x < shaft.right + 70 && y < shaft.bottom - 82) return SOLID;
+    const section = level.sections.find(part => x >= part.left && x < part.right);
+    const localY = y - section.depth;
+    if (localY < 0) return EMPTY;
+    if (localY >= collision.atlasHeight) return SOLID;
+    return collision.cells[localY * collision.atlasWidth + x - section.left + section.source];
+  }
   return collision.cells[y * collision.width + x];
 }
 
@@ -2761,8 +2773,9 @@ function controlMomo() {
     }
   } else if (keys.up && !jumpHeld && (onGround(player) || player.rubyRide != null)) {
     player.rubyRide = null;
-    const cart = level.oreSorter && riddenShuttle();
-    if (cart && cart.left < level.oreSorter && Math.abs(player.x - level.oreSorter) < 150) {
+    const cart = level.oreSorters && riddenShuttle();
+    if (cart && level.oreSorters.some(bar => bar.x > cart.left && bar.x < cart.right &&
+        Math.abs(player.x - bar.x) < 150)) {
       player.sorterJump = cart.speed;
     }
     player.downwardForce = p.jump;
@@ -2849,7 +2862,7 @@ function softSolidAt(x, y) {
     }
   }
   if (shared.mineCarts?.some(cart => x >= cart.x && x < cart.x + CART_WIDTH &&
-      y >= CART_TOP && y < CART_FLOOR)) return true;
+      y >= cart.floor - CART_HEIGHT && y < cart.floor)) return true;
   if (level.lifts) {
     for (let i = 0; i < level.lifts.length; i += 1) {
       const cab = liftFloor(level.lifts[i]);
@@ -3543,7 +3556,7 @@ function drawTip(tip, plate, ink) {
 function liftFloor(L) {
   if (L.summon) {
     const st = shared.service && shared.service[L.x];
-    return { x0: L.x, x1: L.x + L.w, y: st ? st.y : L.low };
+    return { x0: L.x, x1: L.x + L.w, y: st ? st.y : L.descent ? L.high : L.low };
   }
   const move = Math.max(1, L.period - 2 * L.hold);
   const half = move / 2;
@@ -3561,39 +3574,30 @@ function liftFloor(L) {
   return { x0: L.x, x1: L.x + L.w, y: y };
 }
 
-// A service lift waits on the floor until she steps on, then rides up and comes back.
-// It advances once per tick. softSolid and carry read the same y; they must not step it again.
+// Service lifts move only after boarding and hold at the destination until she steps off.
 function stepSummon(L) {
-  shared.service = shared.service || {};
-  let st = shared.service[L.x];
-  if (!st) st = shared.service[L.x] = { phase: "wait", y: L.low, prev: L.low, t: 0, stepped: -1 };
-  if (st.stepped === tickCount) return;
-  st.stepped = tickCount;
+  const entry = L.descent ? L.high : L.low;
+  const exit = L.descent ? L.low : L.high;
+  const speed = L.speed || 1.8;
+  shared.service ||= {};
+  const st = shared.service[L.x] ||= { phase: "wait", y: entry, prev: entry, t: 0 };
   st.prev = st.y;
-  const feet = player ? player.y + player.h : 0;
-  const aboard = player &&
-    player.x + player.w > L.x + 4 && player.x < L.x + L.w - 4 &&
-    feet >= Math.min(st.y, st.prev) - 10 && feet <= Math.max(st.y, st.prev) + 14;
+  const feet = player.y + player.h;
+  const aboard = player.x + player.w > L.x + 4 && player.x < L.x + L.w - 4 &&
+    feet >= st.y - 10 && feet <= st.y + 14;
   if (st.phase === "wait") {
-    st.y = L.low;
-    if (aboard && player.downwardForce >= 0) st.phase = "up";
-  } else if (st.phase === "up") {
-    st.y = Math.max(L.high, st.y - (L.speed || 1.8));
-    if (st.y <= L.high + 0.01) {
-      st.y = L.high;
+    if (aboard && player.downwardForce >= 0) st.phase = "depart";
+  } else if (st.phase === "depart") {
+    st.y = toward(st.y, exit, speed);
+    if (st.y === exit) {
       st.phase = "hold";
       st.t = 0;
     }
   } else if (st.phase === "hold") {
-    st.y = L.high;
-    st.t += 1;
-    if (st.t > (L.hold || 90) && !aboard) st.phase = "down";
+    if (++st.t > (L.hold || 90) && !aboard) st.phase = "return";
   } else {
-    st.y = Math.min(L.low, st.y + (L.speed || 1.8));
-    if (st.y >= L.low - 0.01) {
-      st.y = L.low;
-      st.phase = "wait";
-    }
+    st.y = toward(st.y, entry, speed);
+    if (st.y === entry) st.phase = "wait";
   }
 }
 
@@ -3720,22 +3724,22 @@ function carryOnLifts(b) {
 }
 
 const CART_WIDTH = 92;
-const CART_TOP = 544;
+const CART_HEIGHT = 56;
 const CART_FLOOR = 600;
 
 function prepareMineCarts() {
   if (!level.mineTracks) return;
   shared.mineCarts = level.mineTracks.map(track => ({
-    x: track.start, left: track.left, right: track.right, speed: track.speed,
+    x: track.start, left: track.left, right: track.right, speed: track.speed, floor: track.floor,
     wait: track.shuttle ? 72 : 0, angle: 0, shuttle: track.shuttle
   }));
-  for (const x of level.parkedCarts) {
-    shared.mineCarts.push({ x, parked: true, angle: 0 });
+  for (const cart of level.parkedCarts) {
+    shared.mineCarts.push({ ...cart, parked: true, angle: 0 });
   }
 }
 
 function mineCartSupports(body, cart) {
-  return body.downwardForce >= 0 && Math.abs(body.y + body.h - CART_TOP) <= 2.5 &&
+  return body.downwardForce >= 0 && Math.abs(body.y + body.h - (cart.floor - CART_HEIGHT)) <= 2.5 &&
     body.x + body.w > cart.x && body.x < cart.x + CART_WIDTH;
 }
 
@@ -3750,13 +3754,14 @@ function coveredByOre(cart = riddenShuttle()) {
 }
 
 function tickMineSecurity() {
-  if (player.y + player.h > 0 && player.y < CART_FLOOR + 38 &&
-      level.mineScanners.some(x => player.x <= x + 3 && player.x + player.w >= x - 3) &&
-      !coveredByOre()) {
+  if (level.mineScanners.some(({ x, floor }) =>
+    player.x <= x + 3 && player.x + player.w >= x - 3 &&
+    player.y + player.h > floor - 563 && player.y < floor + 38) && !coveredByOre()) {
     finish("scanned");
   }
-  if (player.x + player.w > level.oreSorter - 9 && player.x < level.oreSorter + 9 &&
-      player.y + player.h > CART_TOP - 33 && player.y < CART_TOP + 5) {
+  if (level.oreSorters.some(({ x, floor }) =>
+    player.x + player.w > x - 9 && player.x < x + 9 &&
+    player.y + player.h > floor - CART_HEIGHT - 33 && player.y < floor - CART_HEIGHT + 5)) {
     finish("sorted");
   }
 }
@@ -3775,10 +3780,10 @@ function tickMineCarts() {
     const moves = [];
     let blocked = false;
     for (const b of bodies) {
-      if (b.x >= next + CART_WIDTH || b.x + b.w <= next || b.y >= CART_FLOOR) continue;
+      if (b.x >= next + CART_WIDTH || b.x + b.w <= next || b.y >= cart.floor) continue;
       const feet = b.y + b.h;
       const rider = mineCartSupports(b, cart);
-      if (!rider && feet <= CART_TOP) continue;
+      if (!rider && feet <= cart.floor - CART_HEIGHT) continue;
       const x = rider ? b.x + step : step > 0 ? edge : edge - b.w;
       if (!grabwellFits(b, x, b.y)) {
         blocked = true;
@@ -3806,8 +3811,9 @@ function pitRubble(pit, t) {
   for (let i = 0; i < 3; i += 1) {
     const age = cycle - 38 - i * 8;
     if (age < 0 || age > 54) continue;
-    const y = 255 + age * 2.5 + age ** 2 * 0.077;
-    if (y > 663) continue;
+    const floor = pit.floor ?? CART_FLOOR;
+    const y = floor - 345 + age * 2.5 + age ** 2 * 0.077;
+    if (y > floor + 63) continue;
     rocks.push({ x: middle + (i - 1) * (16 + age * 0.91), y, age, i });
   }
   return rocks;
@@ -3838,10 +3844,10 @@ function drawMineRubble(view) {
     const cycle = (tickCount + pit.offset) % pit.period;
     if (cycle < 38) {
       ctx.fillStyle = cycle % 14 < 8 ? "#ffc56b" : "#a64c36";
-      ctx.fillRect(center - 7, 231 - view.y, 14, 8);
+      ctx.fillRect(center - 7, (pit.floor ?? CART_FLOOR) - 369 - view.y, 14, 8);
       for (let i = 0; i < 5; i += 1) {
         const x = center + (i - 2) * 7;
-        const y = 249 - view.y + (cycle + i * 7) % 36;
+        const y = (pit.floor ?? CART_FLOOR) - 351 - view.y + (cycle + i * 7) % 36;
         ctx.fillRect(x, y, 2, 2);
       }
     }
@@ -3881,29 +3887,30 @@ function drawMineCarts(view) {
   const image = spriteImages[RUBY_CART_ART];
   for (const cart of shared.mineCarts) {
     if (cart.x + CART_WIDTH < view.x || cart.x > view.x + view.w) continue;
-    paintMineCart(image, cart.x - view.x, CART_TOP - view.y, CART_WIDTH, CART_FLOOR - CART_TOP, cart.angle);
+    paintMineCart(image, cart.x - view.x, cart.floor - CART_HEIGHT - view.y, CART_WIDTH, CART_HEIGHT, cart.angle);
   }
 }
 
 function drawOreCover(view, cart) {
   const image = spriteImages[RUBY_CART_ART];
-  ctx.drawImage(image, 0, 0, image.width, 106, cart.x - view.x, CART_TOP - 11 - view.y, CART_WIDTH, 21);
+  ctx.drawImage(image, 0, 0, image.width, 106, cart.x - view.x, cart.floor - CART_HEIGHT - 11 - view.y, CART_WIDTH, 21);
 }
 
-function drawMineScanner(view, worldX) {
-  const x = worldX - view.x;
+function drawMineScanner(view, scanner) {
+  const x = scanner.x - view.x;
+  const top = scanner.floor - 563 - view.y;
   if (x < -20 || x > view.w + 20) return;
   ctx.save();
   ctx.fillStyle = "#705464";
-  ctx.fillRect(x - 11, 0, 22, 37 - view.y);
+  ctx.fillRect(x - 11, top - 37, 22, 37);
   ctx.fillStyle = "#f8a68a";
-  ctx.fillRect(x - 5, 28 - view.y, 10, 9);
+  ctx.fillRect(x - 5, top - 9, 10, 9);
   const covered = coveredByOre();
   ctx.strokeStyle = covered ? "#4a9c86" : "#a93155";
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(x, 37 - view.y);
-  ctx.lineTo(x, CART_FLOOR + 38 - view.y);
+  ctx.moveTo(x, top);
+  ctx.lineTo(x, scanner.floor + 38 - view.y);
   ctx.stroke();
   ctx.strokeStyle = covered ? "#c5ffe0" : "#ffc88f";
   ctx.lineWidth = 1;
@@ -3911,12 +3918,12 @@ function drawMineScanner(view, worldX) {
   ctx.restore();
 }
 
-function drawOreSorter(view) {
-  const x = level.oreSorter - view.x;
-  const y = CART_TOP - 33 - view.y;
+function drawOreSorter(view, sorter) {
+  const x = sorter.x - view.x;
+  const y = sorter.floor - CART_HEIGHT - 33 - view.y;
   if (x < -24 || x > view.w + 24) return;
   ctx.fillStyle = "#392637";
-  ctx.fillRect(x - 4, y + 30, 8, CART_FLOOR + 50 - view.y - y);
+  ctx.fillRect(x - 4, y + 30, 8, sorter.floor + 50 - view.y - y);
   ctx.fillStyle = "#4d3240";
   ctx.fillRect(x - 11, y, 22, 39);
   ctx.fillStyle = "#f5a54a";
@@ -3925,12 +3932,12 @@ function drawOreSorter(view) {
 
 function drawShuttleHint(view, cart, covered) {
   const center = player.x + player.w / 2;
-  const sorter = level.oreSorter;
-  const scanner = level.mineScanners.find(x => x > cart.left && x < cart.right);
+  const sorter = level.oreSorters.find(bar => bar.x > cart.left && bar.x < cart.right && center < bar.x + 25);
+  const scanner = level.mineScanners.findLast(beam => beam.x > cart.left && beam.x < cart.right);
   let text = covered ? "Hidden in the ore • Keep holding ↓" : "Hold ↓ to hide in the ore";
-  if (sorter > cart.left && center < sorter + 25) {
-    text = center >= sorter - 95 ? "Jump now! ↑" : "Ride to the striped sorter bar";
-  } else if (player.x > scanner + 10) {
+  if (sorter) {
+    text = center >= sorter.x - 95 ? "Jump now! ↑" : "Ride to the striped sorter bar";
+  } else if (scanner && player.x > scanner.x + 10) {
     text = cart.x >= cart.right - 3 ? "Jump right to get off!" : "Stay aboard to the next stop";
   }
   const x = clamp(player.x + player.w / 2 - view.x, 112, view.w - 112);
@@ -4002,7 +4009,8 @@ const GEODE_CRYSTAL_FACETS = [
 function drawGeodeShimmer(view) {
   ctx.save();
   GEODE_CRYSTAL_FACETS.forEach(([worldX, worldY], i) => {
-    const x = worldX - view.x, y = worldY - view.y;
+    const x = worldX + level.depthShaft.right - 6390 - view.x;
+    const y = worldY + level.sections.at(-1).depth - view.y;
     if (x < -100 || x > view.w + 100 || y < -100 || y > view.h + 100) return;
     const phase = i * 2.4;
     const tint = i % 3 === 1 ? "132, 188, 255" : "205, 120, 255";
@@ -4020,7 +4028,7 @@ function drawRubyParallax(view, zoom) {
   const farWidth = 2150;
   const drift = view.x * 0.30;
   const start = Math.floor(drift / farWidth);
-  const seam = clamp(6390 - view.x, 0, view.w);
+  const seam = clamp(level.depthShaft.right - view.x, 0, view.w);
   ctx.save();
   ctx.scale(zoom, zoom);
   for (const [texture, left, right] of [[wall, 0, seam], [geode, seam, view.w]]) {
@@ -4052,13 +4060,20 @@ function drawRubyParallax(view, zoom) {
     ctx.beginPath();
     ctx.rect(0, 0, seam, view.h);
     ctx.clip();
-    drawDistantMine(view);
+    const tier = level.sections.find(part => player.x >= part.left && player.x < part.right);
+    if (tier) {
+      const shift = tier.left - tier.source;
+      ctx.save();
+      ctx.translate(0, tier.depth - view.y);
+      drawDistantMine({ ...view, x: view.x - shift });
+      ctx.restore();
+    }
     ctx.restore();
   }
   for (const pit of level.rubblePits) {
     const x = pit.left - view.x;
     if (pit.right < view.x || x > view.w) continue;
-    const top = CART_FLOOR - view.y;
+    const top = (pit.floor ?? CART_FLOOR) - view.y;
     const dark = ctx.createLinearGradient(0, top, 0, top + 62);
     dark.addColorStop(0, "rgba(12, 8, 22, 0.45)");
     dark.addColorStop(0.8, "#030309");
@@ -4230,7 +4245,7 @@ function drawLifts(view) {
     const cab = liftFloor(L);
     if (cab.x1 < view.x - 20 || cab.x0 > view.x + view.w + 20) return;
     const x = cab.x0 - view.x, y = cab.y - view.y;
-    const top = L.high - 112 - view.y;
+    const top = L.high - (L.descent ? 96 : 112) - view.y;
     ctx.save();
     // Twin cables stay attached to the same deck. The rollers ride the painted guide rails.
     for (const edge of [12, L.w - 12]) {
@@ -5154,29 +5169,115 @@ function drawTubeLighting(view, zoom) {
   ctx.globalCompositeOperation = "source-over";
 }
 
+function drawDeepRubyArt(view) {
+  const shaft = level.depthShaft;
+  for (const part of level.sections) {
+    const left = Math.max(part.left, view.x), right = Math.min(part.right, view.x + view.w);
+    if (right <= left) continue;
+    const top = Math.max(part.depth, view.y);
+    const rockBase = part.depth + 650;
+    const bottom = Math.min(rockBase, view.y + view.h);
+    if (part.left === shaft.right && top > view.y) {
+      ctx.fillStyle = "#191426";
+      ctx.fillRect(left - view.x, 0, right - left, Math.min(top - view.y, view.h));
+    }
+    if (bottom > top) ctx.drawImage(artImage, part.source + left - part.left, top - part.depth,
+      right - left, bottom - top, left - view.x, top - view.y, right - left, bottom - top);
+    const lip = part.depth + 614 - view.y;
+    if (lip < view.h && lip + 36 > 0) {
+      const blend = ctx.createLinearGradient(0, lip, 0, lip + 36);
+      blend.addColorStop(0, "transparent");
+      blend.addColorStop(1, "#211832");
+      ctx.fillStyle = blend;
+      ctx.fillRect(left - view.x, lip, right - left, 36);
+    }
+    const buried = Math.max(rockBase, view.y);
+    if (buried < view.y + view.h) {
+      ctx.fillStyle = "#211832";
+      ctx.fillRect(left - view.x, buried - view.y, right - left, view.y + view.h - buried);
+    }
+  }
+
+  for (const [left, top, right, bottom] of level.ledges) {
+    if (right < view.x || left > view.x + view.w || bottom < view.y || top > view.y + view.h) continue;
+    const x = left - view.x, y = top - view.y;
+    ctx.fillStyle = "#3b2849";
+    ctx.fillRect(x, y, right - left, bottom - top);
+    ctx.fillStyle = "#a87a8e";
+    ctx.fillRect(x, y, right - left, 4);
+    ctx.fillStyle = "#684459";
+    for (let rung = 8; rung < right - left; rung += 17) ctx.fillRect(x + rung, y + 4, 3, 15);
+  }
+  const x = shaft.left - view.x, y = shaft.top - view.y;
+  if (x > -180 && x < view.w) {
+    const tunnel = ctx.createLinearGradient(x, 0, x + 100, 0);
+    tunnel.addColorStop(0, "#15101f");
+    tunnel.addColorStop(0.5, "#38254f");
+    tunnel.addColorStop(1, "#1c132b");
+    ctx.fillStyle = tunnel;
+    ctx.fillRect(x, y - 300, 100, shaft.bottom - shaft.top + 360);
+    ctx.fillStyle = "#292035";
+    ctx.fillRect(x + 100, Math.max(0, y - 300), 70,
+      Math.max(0, shaft.bottom - 82 - Math.max(view.y, shaft.top - 300)));
+    for (const side of [5, 90]) {
+      ctx.fillStyle = "#91604d";
+      ctx.fillRect(x + side, y - 180, 5, shaft.bottom - shaft.top + 180);
+    }
+    ctx.fillStyle = "#996850";
+    ctx.fillRect(x - 5, y - 106, 110, 14);
+  }
+  for (const sign of level.signs) {
+    const x = sign.x - view.x, y = sign.y - view.y;
+    if (x < -100 || x > view.w + 100 || y < -40 || y > view.h + 40) continue;
+    ctx.save();
+    ctx.fillStyle = "#272037";
+    const height = sign.caption ? 46 : 30;
+    ctx.fillRect(x - 90, y - height / 2, 180, height);
+    ctx.strokeStyle = "#bd8968";
+    ctx.strokeRect(x - 90, y - height / 2, 180, height);
+    ctx.fillStyle = "#ffdcaa";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 16px system-ui, sans-serif";
+    ctx.fillText(sign.title, x, y - (sign.caption ? 8 : 0));
+    if (sign.caption) {
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.fillText(sign.caption, x, y + 10);
+    }
+    ctx.restore();
+  }
+}
+
 function draw() {
   if (!artImage || !player) return;
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
   const serviceLift = level.relicDiscovery && level.lifts.find(lift => lift.summon);
-  const shaftFraming = serviceLift
-    ? clamp(1 - Math.abs(player.x + player.w / 2 - serviceLift.x - serviceLift.w / 2) / 165, 0, 1)
-    : 1;
   let shaftDepth = 0;
   let zoom = VIEW_H / level.viewHeight;
   if (serviceLift && player.x + player.w / 2 >= serviceLift.x &&
       player.x + player.w / 2 < serviceLift.x + serviceLift.w) {
-    const height = clamp((serviceLift.low - player.y - player.h) / (serviceLift.low - serviceLift.high), 0, 1);
-    zoom *= 1 + 0.65 * Math.sin(Math.PI * height) ** 2;
-    shaftDepth = clamp((player.y - 280) / 320, 0, 1);
+    const progress = clamp((player.y + player.h - serviceLift.high) / (serviceLift.low - serviceLift.high), 0, 1);
+    const focus = Math.sin(Math.PI * progress) ** 2;
+    zoom *= 1 + 0.65 * focus;
+    shaftDepth = focus;
   }
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
-  view.x = clamp(player.x + player.w / 2 - view.w * 0.35, 0, Math.max(0, artImage.width - view.w));
-  view.y = clamp(player.y - level.lookUp, 0, Math.max(0, artImage.height - view.h)) * shaftFraming;
+  const bounds = level.sections ? collision : artImage;
+  view.x = clamp(player.x + player.w / 2 - view.w * 0.35, 0, Math.max(0, bounds.width - view.w));
+  view.y = clamp(player.y - level.lookUp, 0, Math.max(0, bounds.height - view.h));
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-  if (level.rubyPortals) drawRubyParallax(view, zoom);
-  ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, VIEW_W, VIEW_H);
+  if (level.rubyPortals) {
+    drawRubyParallax(view, zoom);
+    if (player.x < level.depthShaft.right) {
+      const depth = clamp((player.y - 540) / 1800, 0, 1);
+      ctx.fillStyle = "rgba(22, 12, 46, " + depth * 0.42 + ")";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+  }
   ctx.save();
   ctx.scale(zoom, zoom);
+  if (level.sections) drawDeepRubyArt(view);
+  else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.rubyPortals) {
     drawGeodeShimmer(view);
     drawRubyPortals(view);
@@ -5193,7 +5294,7 @@ function draw() {
   if (level.rubblePits) drawMineRubble(view);
   if (level.mineScanners) {
     for (const scanner of level.mineScanners) drawMineScanner(view, scanner);
-    drawOreSorter(view);
+    for (const sorter of level.oreSorters) drawOreSorter(view, sorter);
   }
   if (level.icicles) drawIcicles(view);
   if (level.core) drawCore(view);
@@ -5280,6 +5381,7 @@ async function startLevel(id, retry) {
   const myLoad = ++loadId;
   levelId = id;
   level = Object.assign({}, LEVEL_DEFAULTS, LEVELS[id]);
+  if (id === "ruby") level = deepRubyMine(level);
   level.player = Object.assign({}, PLAYER_DEFAULTS, LEVELS[id].player);
   playMusic(level.music);
   endState = null;
@@ -5306,6 +5408,12 @@ async function startLevel(id, retry) {
   if (myLoad !== loadId) return;
   artImage = loaded[0];
   collision = readCollision(loaded[1]);
+  if (level.sections) {
+    collision.atlasWidth = collision.width;
+    collision.atlasHeight = collision.height;
+    collision.width = level.sections.at(-1).right;
+    collision.height += level.sections.at(-1).depth;
+  }
   momoSheet = loaded[2];
   longNeckSheet = loaded[3];
   rocketSheet = loaded[4];

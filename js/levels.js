@@ -679,3 +679,93 @@ const SOUND_FX = [
   ["You Win", "sound/Win1.m4a"],
   ["You Lose", "sound/lose_fx.m4a"]
 ];
+// The Ruby Mine uses the painted mine as an atlas. Reusing local cave pieces
+// keeps the collision bitmap small even when the playable cavern is very deep.
+function deepRubyMine(mine) {
+  const start = 2340, end = 5560, span = end - start;
+  const tierCount = 5, tierDrop = 320;
+  const extra = (tierCount - 1) * span;
+  const lastDepth = (tierCount - 1) * tierDrop;
+  const galleryDepth = 2240;
+  const shaftLeft = 6290 + extra, shaftRight = 6390 + extra;
+  const shaftTop = lastDepth + 600, galleryLanding = galleryDepth + 270;
+  const sections = [{ left: 0, right: start, source: 0, depth: 0 }];
+  for (let i = 0; i < tierCount; i += 1) {
+    sections.push({ left: start + i * span, right: end + i * span, source: start, depth: i * tierDrop });
+  }
+  sections.push({ left: end + extra, right: shaftLeft, source: end, depth: lastDepth });
+  sections.push({ left: shaftRight, right: 12500 + extra, source: 6390, depth: galleryDepth });
+  const tracks = [], pits = [], checkpoints = [], scanners = [], sorters = [], signs = [], ledges = [];
+  for (let i = 0; i < tierCount; i += 1) {
+    const shift = i * span, depth = i * tierDrop;
+    for (const track of mine.mineTracks) tracks.push({
+      ...track, left: track.left + shift, right: track.right + shift, start: track.start + shift,
+      floor: 600 + depth
+    });
+    for (const pit of mine.rubblePits.slice(2)) pits.push({
+      ...pit, left: pit.left + shift, right: pit.right + shift, chuteX: pit.chuteX + shift,
+      offset: pit.offset + i * 29, floor: 600 + depth
+    });
+    for (const x of mine.mineScanners) {
+      const position = x === 3940 && (i === 1 || i === 3) ? 4210 : x;
+      scanners.push({ x: position + shift, floor: 600 + depth });
+    }
+    sorters.push({ x: mine.oreSorter + shift, floor: 600 + depth });
+    if (i === 1 || i === 3) sorters.push({ x: 3910 + shift, floor: 600 + depth });
+    if (i >= 2) scanners.push({ x: 5350 + shift, floor: 600 + depth });
+    if (i) {
+      const edge = start + shift;
+      ledges.push([edge, depth + 390, edge + 75, depth + 412],
+        [edge + 92, depth + 495, edge + 172, depth + 517]);
+      checkpoints.push([edge + 12, edge + 22, 560 + depth]);
+    }
+    for (const point of mine.checkpoints.slice(0, 5)) {
+      checkpoints.push([point[0] + shift, point[1] + shift, point[2] + depth]);
+    }
+    signs.push({ x: 2590 + shift, y: 395 + depth,
+      title: ["Upper Haulage", "Lower Haulage", "Ruby Freight", "Deep Sorting", "Bottom Works"][i] });
+  }
+  signs.push({ x: 6170 + extra, y: 506 + lastDepth, title: "GALLERY LIFT", caption: "Step aboard to descend" });
+  checkpoints.push([shaftLeft - 46, shaftLeft - 78, shaftTop - 40]);
+  const eastBox = ([x, y, right, bottom]) => [x + extra, y + galleryDepth, right + extra, bottom + galleryDepth];
+  const placed = (x, y) => x >= end
+    ? [x + extra, y + (x >= 6390 ? galleryDepth : lastDepth)] : [x, y];
+  for (const [x, spawn, y, band] of mine.checkpoints.slice(5)) {
+    const depth = x >= 6390 ? galleryDepth : lastDepth;
+    checkpoints.push([x + extra, spawn + extra, y + depth, band && band.map(value => value + depth)]);
+  }
+  const lifts = mine.lifts.map(lift => {
+    if (lift.summon) return { ...lift, x: lift.x + extra, high: shaftTop, low: galleryLanding,
+      descent: true, speed: 1.7 };
+    const depth = lift.x >= 6390 ? galleryDepth : lastDepth;
+    return { ...lift, x: lift.x + extra, high: lift.high + depth, low: lift.low + depth };
+  });
+  return {
+    ...mine, sections, depthShaft: { left: shaftLeft, right: shaftRight, top: shaftTop, bottom: galleryLanding },
+    signs, ledges, mineTracks: tracks, rubblePits: [...mine.rubblePits.slice(0, 2), ...pits],
+    mineScanners: scanners, oreSorters: sorters, lifts, checkpoints,
+    parkedCarts: mine.parkedCarts.map(x => { const [worldX, floor] = placed(x, 600); return { x: worldX, floor }; }),
+    rubies: mine.rubies.map(gem => gem.box[0] >= end ? { ...gem, box: eastBox(gem.box) } : gem),
+    relicDiscovery: [mine.relicDiscovery[0] + extra, mine.relicDiscovery[1] + extra, mine.relicDiscovery[2] + galleryDepth],
+    rubyPortals: mine.rubyPortals.map(portal => ({ ...portal, x: portal.x + extra, y: portal.y + galleryDepth })),
+    lasers: mine.lasers.map(([x, y, right, bottom, ...timing]) => [...eastBox([x, y, right, bottom]), ...timing]),
+    enemies: mine.enemies.map(([kind, x, y, ...args]) => {
+      const [worldX, worldY] = placed(x, y);
+      if (x >= end && ["rookie", "gateWarden"].includes(kind)) {
+        args[0] += extra;
+        args[1] += extra;
+      }
+      if (kind === "gateWarden") {
+        args[3] += galleryDepth;
+        args[4] += galleryDepth;
+      }
+      return [kind, worldX, worldY, ...args];
+    }),
+    alive: [...sections.map(part => ["glints", {
+      per: 4, every: [120, 360], box: [part.left, part.depth + 245, part.right, part.depth + 619]
+    }]), ...mine.alive.filter(entry => !Array.isArray(entry) || entry[0] !== "glints").map(entry =>
+      Array.isArray(entry) && entry[0] === "beacon"
+        ? [entry[0], { ...entry[1], spots: entry[1].spots.map(([x, y, size]) => [x + extra, y + galleryDepth, size]) }]
+        : entry)]
+  };
+}
