@@ -696,23 +696,39 @@ function deepRubyMine(mine) {
   sections.push({ left: end + extra, right: shaftLeft, source: end, depth: lastDepth });
   sections.push({ left: shaftRight, right: 12500 + extra, source: 6390, depth: galleryDepth });
   const tracks = [], pits = [], checkpoints = [], scanners = [], sorters = [], signs = [], ledges = [];
+  const districts = [
+    { name: "Upper Haulage", color: "#e8ad70", caption: "Learn the ore run", rake: true },
+    { name: "Timber Incline", color: "#ffd091", caption: "Stay aboard over the steep crest",
+      ramp: [[0, 0], [95, 0], [260, -142], [350, -142], [580, 0], [675, 0]] },
+    { name: "Amethyst Freight", color: "#cfafff", caption: "Duck through the twin scan gates", rake: true,
+      ramp: [[0, 0], [145, 0], [242, -90], [300, -90], [506, 0], [675, 0]] },
+    { name: "Deep Sorting", color: "#9ce0db", caption: "Jump the rake, then get low", rake: true, extraRake: true },
+    { name: "Bottom Works", color: "#ff9fbd", caption: "Ride the drop into the final scan gates", rake: true,
+      ramp: [[0, 0], [100, 0], [240, -130], [350, -130], [490, 0], [675, 0]] }
+  ];
   for (let i = 0; i < tierCount; i += 1) {
     const shift = i * span, depth = i * tierDrop;
-    for (const track of mine.mineTracks) tracks.push({
-      ...track, left: track.left + shift, right: track.right + shift, start: track.start + shift,
-      floor: 600 + depth
-    });
+    const district = districts[i];
+    Object.assign(sections[i + 1], { district: i, color: district.color });
+    for (const track of mine.mineTracks) {
+      const firstShuttle = track.shuttle && track.left < 4000;
+      tracks.push({
+        ...track, left: track.left + shift, right: track.right + shift, start: track.start + shift,
+        floor: 600 + depth, ramp: firstShuttle ? district.ramp : undefined,
+        speed: firstShuttle && district.ramp ? (i === 4 ? 4.1 : 3.7) : track.speed
+      });
+    }
     for (const pit of mine.rubblePits.slice(2)) pits.push({
       ...pit, left: pit.left + shift, right: pit.right + shift, chuteX: pit.chuteX + shift,
       offset: pit.offset + i * 29, floor: 600 + depth
     });
     for (const x of mine.mineScanners) {
-      const position = x === 3940 && (i === 1 || i === 3) ? 4210 : x;
+      const position = x === 3940 && (district.ramp || district.extraRake) ? 4210 : x;
       scanners.push({ x: position + shift, floor: 600 + depth });
     }
-    sorters.push({ x: mine.oreSorter + shift, floor: 600 + depth });
-    if (i === 1 || i === 3) sorters.push({ x: 3910 + shift, floor: 600 + depth });
-    if (i >= 2) scanners.push({ x: 5350 + shift, floor: 600 + depth });
+    if (district.rake) sorters.push({ x: mine.oreSorter + shift, floor: 600 + depth });
+    if (district.extraRake) sorters.push({ x: 3910 + shift, floor: 600 + depth });
+    if (i === 2 || i === 4) scanners.push({ x: 5350 + shift, floor: 600 + depth });
     if (i) {
       const edge = start + shift;
       ledges.push([edge, depth + 390, edge + 75, depth + 412],
@@ -723,9 +739,10 @@ function deepRubyMine(mine) {
       checkpoints.push([point[0] + shift, point[1] + shift, point[2] + depth]);
     }
     signs.push({ x: 4745 + shift, y: 441 + depth,
-      title: "ORE RAKE", caption: "Jump at the amber arrow" });
-    signs.push({ x: 2590 + shift, y: 395 + depth,
-      title: ["Upper Haulage", "Lower Haulage", "Ruby Freight", "Deep Sorting", "Bottom Works"][i] });
+      title: district.rake ? "ORE RAKE" : "FREIGHT SCAN",
+      caption: district.rake ? "Jump at the amber arrow" : "Duck into the ore at the beam" });
+    signs.push({ x: 2590 + shift, y: 390 + depth,
+      title: district.name, caption: district.caption, color: district.color });
   }
   signs.push({ x: 6170 + extra, y: 506 + lastDepth, title: "GALLERY LIFT", caption: "Step aboard to descend" });
   checkpoints.push([shaftLeft - 46, shaftLeft - 78, shaftTop - 40]);
