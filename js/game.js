@@ -3859,7 +3859,7 @@ function drawMineRubble(view) {
     const center = (pit.chuteX ?? (pit.left + pit.right) / 2) - view.x;
     if (center < -90 || center > view.w + 90) continue;
     const floor = pit.floor ?? CART_FLOOR;
-    drawGrabwellPlate(center - 31, floor - 429);
+    drawGrabwellPlate(center - 31, floor - 429 - view.y);
     const cycle = (tickCount + pit.offset) % pit.period;
     if (cycle < 38) {
       ctx.fillStyle = cycle % 14 < 8 ? "#ffc56b" : "#a64c36";
