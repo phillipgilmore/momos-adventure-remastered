@@ -350,6 +350,7 @@ const LEVELS = {
       ["gateWarden", 10550, 474, 10360, 10760, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
+    inspected: { ...MODALS.spotted, title: "The lookout saw you above the ore!", action: "Try Again" },
     sorted: { ...MODALS.spotted, title: "Jump over the ore rake at the amber arrow!", action: "Try Again" },
     scanned: { ...MODALS.spotted, title: "Hold ↓ in the ore cart to fool the scanner!", action: "Try Again" },
     next: "beach",
