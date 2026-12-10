@@ -138,6 +138,68 @@ def ore_surface(width, height):
     return band[ys[:, None], xs[None, :]]
 
 
+def geode_growth(width, height, roof=False, mirror=False):
+    """Cluster of broad crystal faces in purple and cyan, rooted at the base."""
+    tile = Tile(width, height)
+    def face(points, color):
+        tile.poly([(x * width / 100, y * height / 100) for x, y in points], C(color))
+
+    face([(1, 99), (8, 82), (22, 75), (38, 81), (52, 71), (72, 75), (91, 81), (99, 99)], "#362947")
+    for x, base, top, half, lit, mid, shade in [
+        (18, 93, 50, 11, "#d7abec", "#a66cc7", "#664d90"),
+        (34, 90, 26, 13, "#b3dce8", "#77b2cf", "#496e9e"),
+        (55, 95, 9, 17, "#e7bef3", "#a875ce", "#654c91"),
+        (73, 94, 34, 13, "#dda8e1", "#a663b8", "#674579"),
+        (87, 97, 60, 8, "#b6e6e9", "#75b5cc", "#456f93")
+    ]:
+        face([(x - half, base), (x - half + 2, top + 12), (x, top), (x + half - 2, top + 9),
+              (x + half, base)], "#392a50")
+        face([(x - half + 2, base - 2), (x - half + 4, top + 13), (x, top + 2),
+              (x + half - 4, top + 11), (x + half - 2, base - 2)], mid)
+        face([(x - half + 4, top + 13), (x, top + 2), (x + half - 4, top + 11), (x - 2, top + 22)], lit)
+        face([(x + half - 4, top + 11), (x + half - 2, base - 2), (x - 4, base - 3), (x - 2, top + 22)], shade)
+    face([(4, 98), (21, 89), (29, 97), (44, 89), (61, 96), (73, 89), (95, 97)], "#5e4677")
+    result = tile.done()
+    if roof:
+        result = ImageOps.flip(result)
+    return ImageOps.mirror(result) if mirror else result
+
+
+def carved_ancestor(width, height, seated, mirror):
+    """Proto-zebra relief, dark contour first, then broad polished amethyst planes."""
+    tile = Tile(width, height)
+    def face(points, color):
+        tile.poly([(x * width / 100, y * height / 100) for x, y in points], C(color))
+
+    face([(2, 98), (7, 75), (18, 65), (22, 42), (17, 32), (27, 11), (48, 6),
+          (62, 2), (80, 14), (89, 40), (92, 77), (98, 98)], "#423257")
+    face([(6, 98), (15, 76), (26, 69), (30, 45), (25, 32), (32, 13), (63, 5),
+          (78, 17), (86, 42), (88, 77), (95, 98)], "#76569a")
+    face([(14, 96), (30, 70), (56, 64), (71, 46), (86, 45), (89, 81), (94, 98)], "#5f467f")
+    if seated:
+        face([(48, 64), (70, 57), (85, 64), (90, 79), (84, 90), (49, 89), (35, 84)], "#b58acb")
+        face([(47, 82), (68, 74), (79, 77), (82, 86), (68, 91), (39, 88)], "#88629f")
+    face([(33, 72), (43, 53), (22, 48), (14, 40), (17, 34), (35, 29), (43, 24),
+          (39, 9), (51, 16), (57, 6), (65, 24), (74, 29), (72, 44), (67, 65),
+          (78, 89), (36, 91), (25, 84)], "#d5afe4")
+    face([(55, 28), (64, 26), (74, 29), (72, 44), (63, 60), (65, 72), (76, 89),
+          (55, 90), (48, 78), (55, 59)], "#9c71bb")
+    face([(16, 41), (29, 38), (40, 36), (53, 35), (41, 43), (26, 47)], "#ae82c7")
+    for stripe in [
+        [(65, 31), (60, 33), (57, 40), (66, 38), (71, 34)],
+        [(67, 43), (57, 47), (49, 51), (58, 52), (68, 48)],
+        [(60, 55), (48, 60), (41, 67), (52, 65), (63, 61)],
+        [(61, 67), (49, 72), (46, 78), (56, 76), (66, 72)],
+        [(67, 77), (56, 81), (53, 87), (68, 84), (72, 82)]
+    ]:
+        face(stripe, "#6f508e")
+    face([(39, 33), (48, 30), (51, 33), (45, 36)], "#5c426e")
+    face([(20, 35), (28, 33), (33, 34), (27, 38), (20, 38)], "#edcbf0")
+    face([(8, 97), (22, 90), (28, 95), (44, 92), (60, 96), (86, 90), (97, 97)], "#9474ac")
+    result = tile.done()
+    return ImageOps.mirror(result) if mirror else result
+
+
 def paint():
     cells = np.asarray(Image.open(world.MAP).convert("RGB"))
     solid = np.all(cells < 40, axis=2)
@@ -228,11 +290,11 @@ def paint():
     for x, bottom, width in [(6410, 600, 180), (6760, 600, 255), (7120, 600, 180),
                               (7490, 600, 245), (8030, 600, 256), (8290, 600, 200),
                               (9550, 600, 230), (10990, 558, 190), (11580, 558, 275), (11845, 600, 245)]:
-        paste_base(layer, prop("geode-floor", width, 88 if x < 8500 else 80, x % 3 == 0), x, bottom + 7)
+        paste_base(layer, geode_growth(width, 88 if x < 8500 else 80, mirror=x % 3 == 0), x, bottom + 7)
     for x, width, height in [(6400, 245, 142), (6820, 238, 135), (7200, 340, 148),
                              (7680, 282, 146), (8130, 270, 144), (8690, 240, 148),
                              (10020, 315, 162), (11290, 242, 132), (11740, 272, 185), (11905, 290, 226)]:
-        paste(layer, prop("geode-roof", width, height, x % 3 == 0), x - width / 2, -13)
+        paste(layer, geode_growth(width, height, roof=True, mirror=x % 3 == 0), x - width / 2, -13)
     # Effigies are carved out of the geode itself, rooted into the crystal growth around them.
     for x, name, width, height, mirror in [
         (6665, "ancestor-bust", 127, 171, True),
@@ -241,7 +303,7 @@ def paint():
         (7745, "ancestor-seated", 128, 180, True),
         (8050, "ancestor-bust", 171, 211, True),
     ]:
-        paste_base(layer, prop(name, width, height, mirror), x, world.FLOOR + 7)
+        paste_base(layer, carved_ancestor(width, height, name == "ancestor-seated", mirror), x, world.FLOOR + 7)
 
     paste_base(layer, prop("earth-portal", 302, 216), 11360, 558)
     paste_base(layer, prop("sun-portal", 256, 171), 11040, 176)
