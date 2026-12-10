@@ -3937,16 +3937,16 @@ function drawMountedChute(x, y) {
   ctx.restore();
 }
 
-function paintMineFacet(points, fill, edge, weight) {
-  ctx.beginPath();
-  points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
+function paintMineFacet(points, fill, edge, weight, target = ctx) {
+  target.beginPath();
+  points.forEach(([x, y], i) => i ? target.lineTo(x, y) : target.moveTo(x, y));
+  target.closePath();
+  target.fillStyle = fill;
+  target.fill();
   if (edge) {
-    ctx.strokeStyle = edge;
-    ctx.lineWidth = weight;
-    ctx.stroke();
+    target.strokeStyle = edge;
+    target.lineWidth = weight;
+    target.stroke();
   }
 }
 
@@ -4041,6 +4041,17 @@ function drawIncline(view, track) {
     ctx.lineWidth = weight;
     ctx.strokeStyle = color;
     ctx.stroke();
+  }
+  if (track.transfer) {
+    const x = track.right + center - view.x;
+    const y = mineTrackFloor(track, track.right) - view.y;
+    ctx.fillStyle = "#4e3542";
+    ctx.fillRect(x - 15, y - 31, 29, 18);
+    ctx.fillRect(x - 2, y - 12, 4, 12);
+    for (const shift of [-8, 2]) {
+      paintMineFacet([[x + shift, y - 28], [x + shift + 7, y - 22], [x + shift, y - 16],
+        [x + shift - 3, y - 19], [x + shift + 1, y - 22], [x + shift - 3, y - 25]], "#f0bc6f");
+    }
   }
   ctx.restore();
 }
@@ -4148,31 +4159,6 @@ function drawOreSorter(view, sorter) {
   ctx.restore();
 }
 
-function drawShuttleHint(view, cart, covered) {
-  const center = player.x + player.w / 2;
-  const sorter = level.oreSorters.find(bar => bar.x > cart.left && bar.x < cart.right && center < bar.x + 25);
-  const scanner = level.mineScanners.findLast(beam => beam.x > cart.left && beam.x < cart.right);
-  // The paint and bolted warning plates do the explaining. Keep action cues brief.
-  let text = "";
-  if (sorter && center >= sorter.x - 95) text = "↑  Hop";
-  else if (scanner && player.x > scanner.x + 10 && cart.x >= cart.right - 3) text = "↑ →  Off";
-  else if (level.mineScanners.some(beam => beam.x > center && beam.x - center < 180) && !covered) text = "↓  Hide";
-  if (cart.speed < 0 && cart.x >= cart.right - 3) text = cart.transfer ? "↑ →  Next cart" : "↑ →  Off";
-  if (!text) return;
-  const y = Math.max(30, player.y - view.y - 58);
-  ctx.save();
-  ctx.font = "bold 12px system-ui, sans-serif";
-  const width = ctx.measureText(text).width + 20;
-  const x = clamp(player.x + player.w / 2 - view.x, width / 2 + 8, view.w - width / 2 - 8);
-  ctx.fillStyle = "#261c34";
-  ctx.fillRect(x - width / 2, y - 12, width, 22);
-  ctx.fillStyle = covered ? "#baf5d3" : "#ffe6b8";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, x, y - 1);
-  ctx.restore();
-}
-
 const RUBY_STRATA_ART = "art/ruby_mine/ore-face.jpg";
 const RUBY_WALL_ART = "art/ruby_mine/cave-wall.jpg?2";
 const RUBY_GEODE_ART = "art/ruby_mine/geode-wall.jpg";
@@ -4274,6 +4260,15 @@ const GEODE_CRYSTAL_FACETS = [
 
 function drawGeodeShimmer(view) {
   ctx.save();
+  if (rubyStorySeen.arrival && !rubyStorySeen.memory) {
+    const [left, right, floor] = level.relicDiscovery;
+    const x = (left + right) / 2 - view.x;
+    const y = floor + 47 - view.y;
+    if (x > -140 && x < view.w + 140) {
+      const pulse = 0.5 + 0.5 * Math.sin(tickCount * 0.036);
+      halo(x, y, 100, "240, 168, 222", 0.2 + 0.25 * pulse);
+    }
+  }
   GEODE_CRYSTAL_FACETS.forEach(([worldX, worldY], i) => {
     const x = worldX + level.depthShaft.right - 6390 - view.x;
     const y = worldY + level.sections.at(-1).depth - view.y;
@@ -4288,6 +4283,9 @@ function drawGeodeShimmer(view) {
   ctx.restore();
 }
 
+let haulageBackdropLayer;
+const HAULAGE_BLEND = 240;
+
 function drawHaulageBackdrop(view, part) {
   const palettes = [
     ["#39283f", "#4b344c", "#654050", "#865063"],
@@ -4295,14 +4293,21 @@ function drawHaulageBackdrop(view, part) {
     ["#1a1c31", "#292943", "#383853", "#505777"]
   ];
   const [base, far, near, rim] = palettes[part.district];
-  const l = Math.max(0, part.left - view.x), r = Math.min(view.w, part.right - view.x);
+  const l = Math.max(0, part.left - HAULAGE_BLEND - view.x), r = Math.min(view.w, part.right + HAULAGE_BLEND - view.x);
   if (r <= l) return;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(l, 0, r - l, view.h);
-  ctx.clip();
-  ctx.fillStyle = base;
-  ctx.fillRect(l, 0, r - l, view.h);
+  haulageBackdropLayer ||= document.createElement("canvas");
+  const layer = haulageBackdropLayer;
+  const widthPx = Math.ceil(view.w), heightPx = Math.ceil(view.h);
+  if (layer.width !== widthPx) layer.width = widthPx;
+  if (layer.height !== heightPx) layer.height = heightPx;
+  const paint = layer.getContext("2d");
+  paint.clearRect(0, 0, widthPx, heightPx);
+  paint.save();
+  paint.beginPath();
+  paint.rect(l, 0, r - l, view.h);
+  paint.clip();
+  paint.fillStyle = base;
+  paint.fillRect(l, 0, r - l, view.h);
   for (const [scale, width, height, color, trim] of [[0.17, 390, 490, far, near], [0.36, 545, 550, near, rim]]) {
     const drift = view.x * scale;
     for (let i = Math.floor((l + drift) / width) - 1; i * width - drift < r; i++) {
@@ -4310,19 +4315,44 @@ function drawHaulageBackdrop(view, part) {
       const y = part.floor - 625 - view.y * scale - part.depth * (1 - scale)
         + ((i % 3 + 3) % 3) * 35;
       paintMineFacet([[x - 80, y + height], [x + 25, y + 185], [x + 122, y + 81],
-        [x + 264, y + 120], [x + width + 36, y + height]], color);
+        [x + 264, y + 120], [x + width + 36, y + height]], color, null, 0, paint);
       paintMineFacet([[x + 25, y + 185], [x + 122, y + 81], [x + 264, y + 120],
-        [x + 218, y + 127], [x + 126, y + 103]], trim);
+        [x + 218, y + 127], [x + 126, y + 103]], trim, null, 0, paint);
       paintMineFacet([[x + 60, y + 256], [x + 117, y + 209], [x + 179, y + 215],
-        [x + 224, y + 184], [x + 213, y + 202], [x + 181, y + 222], [x + 118, y + 220]], trim);
+        [x + 224, y + 184], [x + 213, y + 202], [x + 181, y + 222], [x + 118, y + 220]], trim, null, 0, paint);
       // Ceiling silhouettes continue past the camera rather than leaving an empty top band.
       paintMineFacet([[x - 40, -40], [x + width + 24, -40], [x + width - 18, y + 61],
-        [x + 310, y + 44], [x + 219, y + 96], [x + 141, y + 43], [x + 56, y + 68]], color);
-      crystalGlint(x + 126, y + 103, i * 2.4, 3.4, part.color);
-      crystalGlint(x + 179, y + 215, 1.6 + i * 3.2, 3, part.color);
+        [x + 310, y + 44], [x + 219, y + 96], [x + 141, y + 43], [x + 56, y + 68]], color, null, 0, paint);
+      const spark = Math.max(0, Math.sin(tickCount * 0.03 + i * 2.4)) ** 5;
+      if (spark > 0.08) {
+        paint.globalAlpha = spark * 0.65;
+        paint.fillStyle = part.color;
+        paint.fillRect(x + 125, y + 101, 2, 4);
+        paint.fillRect(x + 123, y + 102, 6, 2);
+        paint.globalAlpha = 1;
+      }
     }
   }
-  ctx.restore();
+  paint.restore();
+  const seam = part.left - view.x;
+  const fade = paint.createLinearGradient(seam - HAULAGE_BLEND, 0, seam + HAULAGE_BLEND, 0);
+  fade.addColorStop(0, "transparent");
+  fade.addColorStop(0.33, "rgba(0,0,0,0.23)");
+  fade.addColorStop(0.67, "rgba(0,0,0,0.77)");
+  fade.addColorStop(1, "#000");
+  paint.globalCompositeOperation = "destination-in";
+  paint.fillStyle = fade;
+  paint.fillRect(0, 0, widthPx, heightPx);
+  if (part.district === 2) {
+    const end = part.right - view.x;
+    const exit = paint.createLinearGradient(end - HAULAGE_BLEND, 0, end + HAULAGE_BLEND, 0);
+    exit.addColorStop(0, "#000");
+    exit.addColorStop(1, "transparent");
+    paint.fillStyle = exit;
+    paint.fillRect(0, 0, widthPx, heightPx);
+  }
+  paint.globalCompositeOperation = "source-over";
+  ctx.drawImage(layer, 0, 0);
 }
 
 function drawRubyParallax(view, zoom) {
@@ -4358,23 +4388,14 @@ function drawRubyParallax(view, zoom) {
     ctx.restore();
   }
 
-  for (const part of level.sections) if (part.pit) drawHaulageBackdrop(view, part);
-
-  if (seam > 0) {
+  if (view.x < level.sections[0].right + HAULAGE_BLEND) {
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, seam, view.h);
-    ctx.clip();
-    const tier = level.sections.find(part => player.x >= part.left && player.x < part.right);
-    if (tier && !tier.pit) {
-      const shift = tier.left - tier.source;
-      ctx.save();
-      ctx.translate(0, tier.depth - view.y);
-      drawDistantMine({ ...view, x: view.x - shift });
-      ctx.restore();
-    }
+    ctx.translate(0, -view.y);
+    drawDistantMine(view);
     ctx.restore();
   }
+  for (const part of level.sections) if (part.pit) drawHaulageBackdrop(view, part);
+
   for (const pit of level.rubblePits) {
     const x = pit.left - view.x;
     if (pit.right < view.x || x > view.w) continue;
@@ -4553,48 +4574,79 @@ function drawRubyPortals(view) {
   }
 }
 
+function visionZebra(x, y, scale, mirror, opacity) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(mirror ? -scale : scale, scale);
+  ctx.globalAlpha *= opacity;
+  ctx.lineJoin = "round";
+  paintMineFacet([[-60, 38], [-52, 1], [-30, -6], [6, -3], [20, -27], [19, -47],
+    [26, -62], [31, -48], [41, -60], [42, -43], [58, -31], [68, -20], [62, -10],
+    [42, -12], [31, 7], [38, 46], [27, 46], [20, 27], [-20, 28], [-24, 48],
+    [-36, 48], [-31, 26], [-46, 24], [-48, 45], [-59, 45]], "#c4a4de", "#f8ddff", 1.5);
+  for (const stripe of [
+    [[-49, 0], [-40, -4], [-34, 21], [-43, 18]],
+    [[-25, -5], [-14, -4], [-10, 26], [-19, 27]],
+    [[1, -3], [12, -9], [16, 21], [7, 25]],
+    [[18, -22], [25, -36], [35, -30], [27, -16]],
+    [[31, -46], [43, -42], [48, -36], [37, -38]],
+    [[37, -18], [55, -20], [59, -15], [42, -13]]
+  ]) paintMineFacet(stripe, "#604b83");
+  disc(48, -32, 2.2, "#352444", ctx.globalAlpha);
+  ctx.restore();
+}
+
 function drawRubyDiscovery() {
   const scene = shared.rubyStory;
   if (!scene) return;
   const age = tickCount - scene.start;
-  if (scene.kind === "arrival") {
-    const beat = age - RUBY_STORY.arrival.walk;
-    if (beat > 12 && beat < 74) {
-      drawRubyLine("", "Oh…", clamp(Math.min((beat - 12) / 13, (74 - beat) / 14), 0, 1));
-    }
-    return;
-  }
-  // Remembered words arrive first; Momo's answer leaves the source open.
-  const lines = [
-    [25, 156, "MOM", "Easy, little stripe. Take one breath."],
-    [160, 274, "MOM", "You can be scared and still take the next step."],
-    [278, 361, "MOMO", "Mom? Was that you?"]
-  ];
-  for (const [from, until, voice, line] of lines) {
-    if (age >= from && age < until) {
-      drawRubyLine(voice, line, clamp(Math.min((age - from) / 13, (until - age) / 15), 0, 1));
-    }
-  }
-}
-
-function drawRubyLine(voice, line, opacity) {
+  const arrival = scene.kind === "arrival";
+  const duration = RUBY_STORY[scene.kind].duration;
+  const opening = arrival ? RUBY_STORY.arrival.walk + 4 : 8;
+  const veil = clamp(Math.min((age - opening) / 17, (duration - age) / 30), 0, 1);
+  if (!veil) return;
+  const centerX = VIEW_W * 0.57, centerY = VIEW_H * 0.49;
   ctx.save();
-  ctx.globalAlpha = opacity;
-  const width = Math.min(574, VIEW_W - 48);
-  const left = (VIEW_W - width) / 2, top = VIEW_H - 106;
-  ctx.fillStyle = "#251b35f2";
-  ctx.fillRect(left, top, width, 66);
-  ctx.strokeStyle = "#b486bc";
-  ctx.strokeRect(left + 1, top + 1, width - 2, 64);
-  ctx.textAlign = "center";
-  if (voice) {
-    ctx.font = "bold 12px system-ui, sans-serif";
-    ctx.fillStyle = "#e5aade";
-    ctx.fillText(voice, VIEW_W / 2, top + 22);
+  ctx.fillStyle = "rgba(24, 13, 51, " + veil * (arrival ? 0.32 : 0.73) + ")";
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  const vision = arrival ? 0.73 : 1;
+  halo(centerX, centerY, VIEW_H * 0.38, "210, 140, 253", veil * 0.42);
+  ctx.globalAlpha = veil * 0.86;
+  const ring = clamp((age - opening) / 46, 0, 1);
+  if (ring < 1) {
+    ctx.save();
+    ctx.globalAlpha *= Math.sin(Math.PI * ring) * 0.65;
+    ctx.strokeStyle = "#f4c8fa";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(centerX, centerY, 10 + ring * 265, 8 + ring * 130, -0.23, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.font = "21px Georgia, serif";
-  ctx.fillStyle = "#fff2e5";
-  ctx.fillText(line, VIEW_W / 2, top + (voice ? 47 : 41), width - 24);
+  const lift = Math.sin(age * 0.025) * 5;
+  const scale = (arrival ? 0.84 : 1.18) * VIEW_H / 675;
+  visionZebra(centerX - 57 * scale, centerY + lift, scale * 1.45, false, vision);
+  visionZebra(centerX + 57 * scale, centerY + 39 * scale + lift, scale * 0.86, true, vision);
+  const threat = arrival
+    ? Math.sin(Math.PI * clamp((age - 101) / 43, 0, 1)) ** 2
+    : Math.sin(Math.PI * clamp((age - 145) / 151, 0, 1)) ** 2;
+  if (threat > 0.02) {
+    ctx.globalAlpha = threat * veil * 0.78;
+    ctx.save();
+    ctx.translate(centerX + 25 * scale, centerY - (100 - threat * 37) * scale);
+    ctx.scale(scale * 3.1, scale * 3.1);
+    // The company mark looms over the remembered pair, like a shadow cast by a hoist.
+    paintMineFacet([[-4, -25], [4, -25], [4, -5], [13, -4], [18, 6], [18, 17],
+      [11, 22], [5, 15], [10, 14], [9, 7], [-9, 7], [-10, 14], [-5, 15],
+      [-11, 22], [-18, 17], [-18, 6], [-13, -4], [-4, -5]], "#20172e", "#d5a27e", 1);
+    ctx.restore();
+  }
+  for (let i = 0; i < 8; i++) {
+    const angle = i * 2.4 + age * 0.009;
+    const radius = (85 + (i % 3) * 25) * scale;
+    glint(centerX + Math.cos(angle) * radius, centerY + Math.sin(angle) * radius * 0.57,
+      4 + i % 3, "#ffdcfa", veil * (0.25 + 0.25 * Math.sin(age / 13 + i)));
+  }
   ctx.restore();
 }
 
@@ -5613,17 +5665,31 @@ function drawHaulageRock(view, left, top, right, bottom, district) {
   ctx.clip();
   ctx.fillStyle = base;
   ctx.fillRect(a - view.x, y0 - view.y, b - a, y1 - y0);
-  for (let y = top + Math.floor((y0 - top) / 106) * 106 - 106; y < y1; y += 106) {
-    for (let x = Math.floor(a / 158) * 158 - 158; x < b; x += 158) {
-      const px = x - view.x, py = y - view.y;
-      const skew = 20 + ((x / 158 + y) % 37 + 37) % 37;
-      paintMineFacet([[px, py + 28], [px + skew, py], [px + 137, py + 17],
-        [px + 159, py + 65], [px + 103, py + 109], [px + 18, py + 99]], mid, base, 3);
-      paintMineFacet([[px + skew, py + 2], [px + 137, py + 17], [px + 150, py + 36],
-        [px + 76, py + 52], [px + 24, py + 44]], face);
-      if ((x / 158 + Math.round((y - top) / 106)) % 3 === 0) {
-        paintMineFacet([[px + 12, py + 46], [px + 61, py + 35], [px + 113, py + 51],
-          [px + 101, py + 55], [px + 60, py + 41]], vein);
+  const spacing = 152;
+  for (let row = Math.floor((y0 - top) / 106) - 1; top + row * 106 < y1; row++) {
+    const stagger = row % 2 ? 73 : 0;
+    for (let col = Math.floor((a - stagger) / spacing) - 1; col * spacing + stagger < b; col++) {
+      const seed = (Math.imul(row + 145, 5381) ^ Math.imul(col + 97, 34321)) >>> 0;
+      const px = col * spacing + stagger - view.x + seed % 21;
+      const py = top + row * 106 - view.y + (seed >>> 7) % 20;
+      const w = 120 + (seed >>> 4) % 52, h = 77 + (seed >>> 10) % 31;
+      const crest = 22 + (seed >>> 13) % 49;
+      const shoulder = 13 + (seed >>> 19) % 24;
+      paintMineFacet([[px, py + shoulder], [px + crest, py], [px + w - 23, py + 11],
+        [px + w, py + h / 2], [px + w - 39, py + h], [px + 20, py + h - 5]], mid, base, 2.5);
+      paintMineFacet([[px + 2, py + shoulder], [px + crest, py + 2], [px + w - 25, py + 13],
+        [px + w - 12, py + 31], [px + w * 0.51, py + h * 0.52], [px + 19, py + 43]], face);
+      paintMineFacet([[px + w * 0.51, py + h * 0.52], [px + w - 12, py + 31], [px + w, py + h / 2],
+        [px + w - 39, py + h], [px + w * 0.44, py + h - 10]], base);
+      if (seed % 4 !== 0) {
+        const fault = (seed >>> 5) % 19;
+        paintMineFacet([[px + 10, py + 53 + fault], [px + w * 0.43, py + 34 + fault],
+          [px + w * 0.72, py + 45 + fault], [px + w - 20, py + 36 + fault],
+          [px + w * 0.73, py + 50 + fault], [px + w * 0.43, py + 40 + fault]], vein);
+      }
+      if (seed % 5 === 0) {
+        paintMineFacet([[px + crest - 9, py + 20], [px + crest + 10, py + 9],
+          [px + crest + 28, py + 15], [px + crest + 8, py + 18]], edge);
       }
     }
   }
@@ -5650,6 +5716,54 @@ function drawHaulageBanks(view, part) {
   }
 }
 
+function drawCarvedMineSign(view, sign) {
+  const x = sign.x - view.x, y = sign.y - view.y;
+  if (x < -100 || x > view.w + 100 || y < -64 || y > view.h + 38) return;
+  const crystal = sign.mark === "beam";
+  const ink = sign.color || "#ffdcaa";
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = "round";
+  paintMineFacet([[-45, 9], [-35, 11], [-37, 52], [-47, 52]], "#564050");
+  paintMineFacet([[40, 9], [48, 8], [47, 52], [39, 52]], "#564050");
+  paintMineFacet([[-67, -10], [-52, -19], [56, -17], [69, -3], [60, 18], [-61, 16]],
+    crystal ? "#695086" : "#795442", "#392b3c", 3);
+  paintMineFacet([[-66, -9], [-52, -18], [56, -16], [66, -5], [43, -11], [-55, -11]],
+    crystal ? "#ac80c0" : "#b7855a");
+  for (const bolt of [-55, 54]) disc(bolt, 4, 2.3, "#d8a976", 1);
+  ctx.fillStyle = ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 11px system-ui, sans-serif";
+  if (!sign.mark) {
+    ctx.fillText(sign.title, 0, 1);
+  } else {
+    ctx.fillText(sign.title, 13, 1);
+    const sx = -37;
+    ctx.strokeStyle = "#3e3146";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(sx, 0, 11, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    if (sign.mark === "rake") {
+      ctx.moveTo(sx - 6, 5); ctx.quadraticCurveTo(sx, -13, sx + 6, 5);
+      ctx.moveTo(sx - 4, 6); ctx.lineTo(sx + 4, 6);
+    } else if (sign.mark === "beam") {
+      ctx.moveTo(sx, -8); ctx.lineTo(sx, -2);
+      ctx.moveTo(sx - 6, 5); ctx.lineTo(sx + 6, 5);
+      ctx.moveTo(sx - 5, 2); ctx.lineTo(sx + 5, 2);
+    } else {
+      ctx.moveTo(sx, -7); ctx.lineTo(sx, 7);
+      ctx.moveTo(sx - 4, 3); ctx.lineTo(sx, 7); ctx.lineTo(sx + 4, 3);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawDeepRubyArt(view) {
   const shaft = level.depthShaft;
   for (const part of level.sections) {
@@ -5660,7 +5774,7 @@ function drawDeepRubyArt(view) {
       continue;
     }
     const top = Math.max(part.depth, view.y);
-    const rockBase = part.depth + (part.left === shaft.right ? 607 : 650);
+    const rockBase = part.depth + 607;
     const bottom = Math.min(rockBase, view.y + view.h);
     if (part.left === shaft.right && top > view.y) {
       paintRubyRock(view, part.left, 0, part.right, part.depth, "rgba(17, 12, 32, 0.59)");
@@ -5671,11 +5785,11 @@ function drawDeepRubyArt(view) {
       drawHaulageRock(view, part.left, rockBase, part.right, collision.height, 3);
       continue;
     }
-    const underfloor = part.depth + 650;
+    const underfloor = rockBase;
     const pits = level.rubblePits.filter(pit => pit.left >= part.left && pit.right <= part.right);
     let bank = part.left;
     for (const pit of [...pits, { left: part.right, right: part.right }]) {
-      paintRubyRock(view, bank, underfloor, pit.left, collision.height, "rgba(20, 13, 38, 0.57)", true);
+      drawHaulageRock(view, bank, underfloor, pit.left, collision.height, 0);
       paintRubyRock(view, pit.left, underfloor, pit.right, collision.height, "rgba(11, 8, 25, 0.78)");
       bank = pit.right;
     }
@@ -5732,25 +5846,7 @@ function drawDeepRubyArt(view) {
     ctx.fillStyle = "#996850";
     ctx.fillRect(x - 5, y - 106, 110, 14);
   }
-  for (const sign of level.signs) {
-    const x = sign.x - view.x, y = sign.y - view.y;
-    if (x < -100 || x > view.w + 100 || y < -40 || y > view.h + 40) continue;
-    ctx.save();
-    ctx.fillStyle = "#272037";
-    ctx.fillStyle = "#46333b";
-    for (const post of [-48, 48]) ctx.fillRect(x + post - 3, y + 4, 6, 48);
-    ctx.fillStyle = "#4b4041";
-    ctx.fillRect(x - 67, y - 13, 134, 25);
-    ctx.strokeStyle = sign.color || "#bd8968";
-    ctx.strokeRect(x - 64, y - 10, 128, 19);
-    for (const bolt of [-58, 58]) disc(x + bolt, y, 1.6, "#dec59c", 1);
-    ctx.fillStyle = sign.color || "#ffdcaa";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "bold 12px system-ui, sans-serif";
-    ctx.fillText(sign.title, x, y);
-    ctx.restore();
-  }
+  for (const sign of level.signs) drawCarvedMineSign(view, sign);
 }
 
 function drawBottomWorksLight(view) {
@@ -5803,9 +5899,7 @@ function draw() {
     drawRubyParallax(view, zoom);
     if (player.x < level.depthShaft.right) {
       const depth = clamp((player.y - 540) / 1800, 0, 1);
-      const district = level.sections.find(part => player.x >= part.left && player.x < part.right)?.district;
-      const tones = ["43, 24, 46", "56, 32, 32", "40, 18, 70", "10, 40, 49", "42, 14, 53"];
-      ctx.fillStyle = "rgba(" + (tones[district] || tones[0]) + ", " + depth * 0.57 + ")";
+      ctx.fillStyle = "rgba(28, 16, 48, " + depth * 0.39 + ")";
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     }
   }
@@ -5876,10 +5970,14 @@ function draw() {
   if (oreCover) drawOreCover(view, shuttle);
   const startled = age - RUBY_STORY.arrival.walk;
   if (arrival && startled > 0 && startled < RUBY_STORY.arrival.surprise) {
-    shout("!", player.x + player.w / 2 - view.x, player.y - view.y - 23,
-      28, Math.min(startled / 5, (RUBY_STORY.arrival.surprise - startled) / 8, 1));
+    const x = player.x + player.w / 2 - view.x;
+    const y = player.y - view.y - 23;
+    ctx.save();
+    for (const side of [-1, 1]) {
+      glint(x + side * 19, y - 3, 7, "#fff2cc", Math.sin(Math.PI * startled / RUBY_STORY.arrival.surprise));
+    }
+    ctx.restore();
   }
-  if (shuttle) drawShuttleHint(view, shuttle, oreCover);
   if (level.lights) drawLights(view);
   drawScenery(view, true);
   ctx.restore();
