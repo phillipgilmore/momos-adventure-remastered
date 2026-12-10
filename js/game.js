@@ -3858,6 +3858,8 @@ function drawMineRubble(view) {
   for (const pit of level.rubblePits) {
     const center = (pit.chuteX ?? (pit.left + pit.right) / 2) - view.x;
     if (center < -90 || center > view.w + 90) continue;
+    const floor = pit.floor ?? CART_FLOOR;
+    drawGrabwellPlate(center - 31, floor - 429);
     const cycle = (tickCount + pit.offset) % pit.period;
     if (cycle < 38) {
       ctx.fillStyle = cycle % 14 < 8 ? "#ffc56b" : "#a64c36";
@@ -3903,6 +3905,20 @@ function drawCartOre(x, y) {
   ctx.restore();
 }
 
+function drawGrabwellPlate(x, y, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.translate(-46, -31);
+  paintMineFacet([[31, 23], [61, 23], [59, 39], [33, 39]], "#51594b", "#473644", 2);
+  ctx.fillStyle = "#f7d495";
+  ctx.fillRect(44, 23, 4, 5);
+  ctx.fillRect(39, 27, 14, 3);
+  paintMineFacet([[40, 28], [37, 30], [35, 35], [39, 37], [43, 34], [40, 34], [43, 29]], "#f7d495");
+  paintMineFacet([[52, 28], [55, 30], [57, 35], [53, 37], [49, 34], [52, 34], [49, 29]], "#f7d495");
+  ctx.restore();
+}
+
 function paintMineCart(x, y, angle) {
   ctx.save();
   ctx.translate(x, y);
@@ -3916,12 +3932,7 @@ function paintMineCart(x, y, angle) {
   // A cast side plate and the Grabwell grappler stencil.
   paintMineFacet([[9, 24], [17, 24], [22, 38], [14, 38]], "#a86b4b");
   paintMineFacet([[74, 24], [85, 23], [80, 37], [69, 40]], "#ac754e");
-  paintMineFacet([[31, 23], [61, 23], [59, 39], [33, 39]], "#51594b", "#473644", 2);
-  ctx.fillStyle = "#f7d495";
-  ctx.fillRect(44, 23, 4, 5);
-  ctx.fillRect(39, 27, 14, 3);
-  paintMineFacet([[40, 28], [37, 30], [35, 35], [39, 37], [43, 34], [40, 34], [43, 29]], "#f7d495");
-  paintMineFacet([[52, 28], [55, 30], [57, 35], [53, 37], [49, 34], [52, 34], [49, 29]], "#f7d495");
+  drawGrabwellPlate(46, 31);
   for (const rivet of [20, 27, 65, 72]) disc(rivet, 25, 1.4, "#ffe1a5", 1);
   for (const cx of [22, 70]) {
     disc(cx, 45, 10, "#352735", 1);
