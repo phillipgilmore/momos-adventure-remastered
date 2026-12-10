@@ -287,7 +287,7 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?22",
+    art: "art/ruby.png?23",
     collision: "maps/ruby_block.png?13",
     music: "sound/rubycave_music.mp3",
     alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 12500, 500] }], "dust",
@@ -695,7 +695,7 @@ function deepRubyMine(mine) {
   }
   sections.push({ left: end + extra, right: shaftLeft, source: end, depth: lastDepth });
   sections.push({ left: shaftRight, right: 12500 + extra, source: 6390, depth: galleryDepth });
-  const tracks = [], pits = [], checkpoints = [], scanners = [], sorters = [], signs = [], ledges = [];
+  const tracks = [], pits = [], checkpoints = [], scanners = [], sorters = [], signs = [{ x: 154, y: 368, title: "GRABWELL" }, { x: 3495, y: 548, title: "↑  ORE CART" }], ledges = [];
   const districts = [
     { name: "Upper Haulage", color: "#e8ad70", caption: "Learn the ore run", rake: true },
     { name: "Timber Incline", color: "#ffd091", caption: "Stay aboard over the steep crest",
@@ -738,13 +738,10 @@ function deepRubyMine(mine) {
     for (const point of mine.checkpoints.slice(0, 5)) {
       checkpoints.push([point[0] + shift, point[1] + shift, point[2] + depth]);
     }
-    signs.push({ x: 4745 + shift, y: 441 + depth,
-      title: district.rake ? "ORE RAKE" : "FREIGHT SCAN",
-      caption: district.rake ? "Jump at the amber arrow" : "Duck into the ore at the beam" });
-    signs.push({ x: 2590 + shift, y: 390 + depth,
-      title: district.name, caption: district.caption, color: district.color });
+    signs.push({ x: 2510 + shift, y: 548 + depth, title: district.name, color: district.color });
   }
-  signs.push({ x: 6170 + extra, y: 506 + lastDepth, title: "GALLERY LIFT", caption: "Step aboard to descend" });
+  signs.push({ x: 6170 + extra, y: 548 + lastDepth, title: "↓  LIFT" },
+    { x: 9340 + extra, y: 304 + galleryDepth, title: "◆ ↓    ☀ ↑" });
   checkpoints.push([shaftLeft - 46, shaftLeft - 78, shaftTop - 40]);
   const eastBox = ([x, y, right, bottom]) => [x + extra, y + galleryDepth, right + extra, bottom + galleryDepth];
   const placed = (x, y) => x >= end

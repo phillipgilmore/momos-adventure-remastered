@@ -3913,9 +3913,16 @@ function paintMineCart(x, y, angle) {
   paintMineFacet([[7, 19], [85, 19], [80, 37], [13, 37]], "#d59760");
   paintMineFacet([[10, 39], [82, 39], [74, 45], [21, 45]], "#70484a");
   paintMineFacet([[4, 16], [88, 16], [88, 22], [4, 22]], "#f1ba7c", "#352735", 2);
-  ctx.fillStyle = "#593e42";
-  ctx.fillRect(36, 26, 20, 10);
-  paintMineFacet([[40, 28], [52, 28], [49, 33], [43, 33]], "#f5cc91");
+  // A cast side plate and the Grabwell grappler stencil.
+  paintMineFacet([[9, 24], [17, 24], [22, 38], [14, 38]], "#a86b4b");
+  paintMineFacet([[74, 24], [85, 23], [80, 37], [69, 40]], "#ac754e");
+  paintMineFacet([[31, 23], [61, 23], [59, 39], [33, 39]], "#51594b", "#473644", 2);
+  ctx.fillStyle = "#f7d495";
+  ctx.fillRect(44, 23, 4, 5);
+  ctx.fillRect(39, 27, 14, 3);
+  paintMineFacet([[40, 28], [37, 30], [35, 35], [39, 37], [43, 34], [40, 34], [43, 29]], "#f7d495");
+  paintMineFacet([[52, 28], [55, 30], [57, 35], [53, 37], [49, 34], [52, 34], [49, 29]], "#f7d495");
+  for (const rivet of [20, 27, 65, 72]) disc(rivet, 25, 1.4, "#ffe1a5", 1);
   for (const cx of [22, 70]) {
     disc(cx, 45, 10, "#352735", 1);
     disc(cx, 45, 6.5, "#9b7060", 1);
@@ -3941,6 +3948,9 @@ function drawIncline(view, track) {
   for (let offset = 90; offset < track.right - track.left - 55; offset += 64) {
     const x = track.left + offset + center - view.x;
     const y = mineTrackFloor(track, track.left + offset) - view.y;
+    paintMineFacet([[x - 11, y - 1], [x + 8, y - 1], [x + 11, y + 14], [x - 7, y + 14]],
+      "#a36b4e", "#392c3b", 2);
+    disc(x - 1, y + 9, 1.6, "#e6b77c", 1);
     ctx.fillStyle = "#4a3442";
     ctx.fillRect(x - 4, y, 8, Math.max(16, track.floor + 148 - view.y - y));
     ctx.fillStyle = "#a66f59";
@@ -3968,6 +3978,18 @@ function drawOreCover(view, cart) {
   drawCartOre(cart.x - view.x, cart.floor - CART_HEIGHT - 8 - view.y);
 }
 
+function mineWarning(x, y, symbol) {
+  ctx.save();
+  ctx.lineJoin = "round";
+  paintMineFacet([[x, y - 17], [x + 19, y + 15], [x - 19, y + 15]], "#f6bf62", "#352938", 3);
+  ctx.fillStyle = "#45303b";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 16px system-ui, sans-serif";
+  ctx.fillText(symbol, x, y + 5);
+  ctx.restore();
+}
+
 function drawMineScanner(view, scanner) {
   const x = scanner.x - view.x;
   const top = scanner.floor - 563 - view.y;
@@ -3977,6 +3999,7 @@ function drawMineScanner(view, scanner) {
   ctx.fillRect(x - 11, top - 37, 22, 37);
   ctx.fillStyle = "#f8a68a";
   ctx.fillRect(x - 5, top - 9, 10, 9);
+  mineWarning(x, top - 16, "✷");
   const covered = coveredByOre();
   ctx.strokeStyle = covered ? "#4a9c86" : "#a93155";
   ctx.lineWidth = 4;
@@ -4037,6 +4060,7 @@ function drawOreSorter(view, sorter) {
   ctx.lineTo(x - 83, y + 46);
   ctx.closePath();
   ctx.fill();
+  mineWarning(x + 7, y + 67, "↑");
   if (ready) halo(x - 93, y + 45, 22, "255, 191, 81", 0.26);
   ctx.restore();
 }
@@ -4045,14 +4069,12 @@ function drawShuttleHint(view, cart, covered) {
   const center = player.x + player.w / 2;
   const sorter = level.oreSorters.find(bar => bar.x > cart.left && bar.x < cart.right && center < bar.x + 25);
   const scanner = level.mineScanners.findLast(beam => beam.x > cart.left && beam.x < cart.right);
-  let text = covered ? "Hidden in the ore • Keep holding ↓" : "Hold ↓ to hide in the ore";
-  if (sorter) {
-    text = center >= sorter.x - 95
-      ? "↑ Jump over the rake • Land back on the cart"
-      : "The rake sweeps the ore. Jump at the amber arrow.";
-  } else if (scanner && player.x > scanner.x + 10) {
-    text = cart.x >= cart.right - 3 ? "Jump right to get off!" : "Stay aboard to the next stop";
-  }
+  // The paint and bolted warning plates do the explaining. Keep action cues brief.
+  let text = "";
+  if (sorter && center >= sorter.x - 95) text = "↑  Hop";
+  else if (scanner && player.x > scanner.x + 10 && cart.x >= cart.right - 3) text = "↑ →  Off";
+  else if (level.mineScanners.some(beam => beam.x > center && beam.x - center < 180) && !covered) text = "↓  Hide";
+  if (!text) return;
   const y = Math.max(30, player.y - view.y - 58);
   ctx.save();
   ctx.font = "bold 12px system-ui, sans-serif";
@@ -4067,7 +4089,6 @@ function drawShuttleHint(view, cart, covered) {
   ctx.restore();
 }
 
-const RUBY_GEM_ART = "art/ruby_mine/ruby.png?3";
 const RUBY_STRATA_ART = "art/ruby_mine/ore-face.jpg";
 const RUBY_WALL_ART = "art/ruby_mine/cave-wall.jpg?2";
 const RUBY_GEODE_ART = "art/ruby_mine/geode-wall.jpg";
@@ -4076,14 +4097,25 @@ const RUBY_RUBBLE_ART = "art/ruby_mine/rubble.png";
 const RUBY_LIFT_ART = "art/ruby_mine/lift-deck.png";
 
 async function preloadRubyArt() {
-  await Promise.all([RUBY_GEM_ART, RUBY_STRATA_ART, RUBY_WALL_ART, RUBY_GEODE_ART, RUBY_STORES_ART, RUBY_RUBBLE_ART, RUBY_LIFT_ART].map(async function (path) {
+  await Promise.all([RUBY_STRATA_ART, RUBY_WALL_ART, RUBY_GEODE_ART, RUBY_STORES_ART, RUBY_RUBBLE_ART, RUBY_LIFT_ART].map(async function (path) {
     spriteImages[path] ||= await loadImage(path);
   }));
 }
 
 function drawGemPlatform(x, y, w, h, shake) {
-  const gem = spriteImages[RUBY_GEM_ART];
-  if (gem.naturalWidth) ctx.drawImage(gem, x + shake, y, w, h);
+  ctx.save();
+  ctx.translate(x + shake, y);
+  ctx.scale(w / 78, h / 34);
+  ctx.lineJoin = "round";
+  paintMineFacet([[1, 12], [12, 4], [30, 2], [43, 5], [58, 2], [76, 10],
+    [71, 20], [54, 30], [42, 33], [27, 27], [14, 30], [5, 22]], "#8e254e", "#48213d", 2);
+  paintMineFacet([[2, 12], [12, 5], [30, 3], [43, 6], [58, 3], [75, 10],
+    [57, 14], [44, 13], [29, 16], [15, 14]], "#ed6782");
+  paintMineFacet([[12, 6], [29, 3], [38, 7], [21, 11], [7, 12]], "#ffb0a2");
+  paintMineFacet([[30, 16], [44, 13], [57, 14], [52, 24], [42, 32]], "#cb426e");
+  paintMineFacet([[5, 19], [15, 14], [25, 21], [18, 27], [12, 25]], "#bc3b67");
+  paintMineFacet([[57, 14], [75, 10], [70, 20], [64, 24]], "#a22d58");
+  ctx.restore();
 }
 
 function tickRubyDiscovery() {
@@ -5017,6 +5049,12 @@ function drawLasers(view) {
     if (Math.max(spec[0], spec[2]) < view.x - 20 || Math.min(spec[0], spec[2]) > view.x + view.w + 20) return;
     const now = laserNow(spec);
     const x0 = spec[0] - view.x, y0 = spec[1] - view.y, x1 = spec[2] - view.x, y1 = spec[3] - view.y;
+    if (level.sections) {
+      const mount = Math.max(y0, y1) + (x0 === x1 ? -40 : 28);
+      ctx.fillStyle = "#6d504d";
+      ctx.fillRect(x0 - 30, mount - 46, 6, 46);
+      mineWarning(x0 - 27, mount - 43, "✷");
+    }
     ctx.lineCap = "round";
     if (now === 1) {
       const throb = 0.75 + 0.25 * Math.sin(tickCount * 0.8);
@@ -5316,24 +5354,29 @@ function paintRubyRock(view, left, top, right, bottom, shade, bedrock = false) {
 
 function drawDistrictFixtures(view, part) {
   if (part.district == null) return;
-  const x0 = part.left - view.x, y = part.depth + 305 - view.y;
-  if (y < -115 || y > view.h + 30) return;
+  const y = part.depth + 546 - view.y;
+  if (y < -40 || y > view.h + 30) return;
   ctx.save();
-  for (const offset of [325, 1030, 1905, 2660]) {
-    const x = x0 + offset;
-    if (x < -90 || x > view.w + 90) continue;
+  for (const offset of [325, 1030, 1905, 3100]) {
+    const x = part.left + offset - view.x;
+    if (x < -50 || x > view.w + 50) continue;
     if (part.district <= 1) {
-      ctx.fillStyle = "#634553";
-      ctx.fillRect(x - 3, y - 42, 6, 41);
-      ctx.fillRect(x - 38, y - 45, 76, 6);
-      ctx.fillStyle = part.color;
-      ctx.fillRect(x - 9, y - 3, 18, 12);
+      // A low lantern on a post fastened to the sleeper bed.
+      ctx.fillStyle = "#453141";
+      ctx.fillRect(x - 4, y + 8, 8, 46);
+      ctx.fillStyle = "#a46848";
+      ctx.fillRect(x - 4, y + 10, 3, 42);
+      paintMineFacet([[x - 11, y + 1], [x, y - 5], [x + 11, y + 1], [x + 9, y + 15], [x - 9, y + 15]],
+        "#55404a", "#372637", 2);
+      ctx.fillStyle = "#ffd48a";
+      ctx.fillRect(x - 5, y + 3, 10, 9);
     } else {
-      paintMineFacet([[x - 24, y - 46], [x + 21, y - 46], [x + 16, y - 18], [x + 7, y + 9],
-        [x - 3, y - 7], [x - 15, y - 14]], part.color, "#302039", 3);
-      paintMineFacet([[x + 4, y - 44], [x + 20, y - 45], [x + 6, y + 6]], "#594468");
+      // Crystal growths are rooted into the stone, clear of the cart guide.
+      const base = y + 54;
+      paintMineFacet([[x - 16, base], [x - 13, base - 16], [x - 7, base - 20], [x + 1, base - 13],
+        [x + 8, base - 28], [x + 15, base - 17], [x + 18, base]], part.color, "#302039", 2);
+      paintMineFacet([[x + 8, base - 27], [x + 10, base], [x + 18, base]], "#68475d");
     }
-    disc(x, y + 3, 3.5, "#fff3d5", 1);
   }
   ctx.restore();
 }
@@ -5434,19 +5477,18 @@ function drawDeepRubyArt(view) {
     if (x < -100 || x > view.w + 100 || y < -40 || y > view.h + 40) continue;
     ctx.save();
     ctx.fillStyle = "#272037";
-    const height = sign.caption ? 46 : 30;
-    ctx.fillRect(x - 90, y - height / 2, 180, height);
+    ctx.fillStyle = "#46333b";
+    for (const post of [-48, 48]) ctx.fillRect(x + post - 3, y + 4, 6, 48);
+    ctx.fillStyle = "#4b4041";
+    ctx.fillRect(x - 67, y - 13, 134, 25);
     ctx.strokeStyle = sign.color || "#bd8968";
-    ctx.strokeRect(x - 90, y - height / 2, 180, height);
+    ctx.strokeRect(x - 64, y - 10, 128, 19);
+    for (const bolt of [-58, 58]) disc(x + bolt, y, 1.6, "#dec59c", 1);
     ctx.fillStyle = sign.color || "#ffdcaa";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "bold 16px system-ui, sans-serif";
-    ctx.fillText(sign.title, x, y - (sign.caption ? 8 : 0));
-    if (sign.caption) {
-      ctx.font = "12px system-ui, sans-serif";
-      ctx.fillText(sign.caption, x, y + 10);
-    }
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.fillText(sign.title, x, y);
     ctx.restore();
   }
 }

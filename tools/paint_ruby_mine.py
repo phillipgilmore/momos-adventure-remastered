@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFont, ImageOps
+from PIL import Image, ImageOps
 
 import build_ruby_mine as world
 from paint_levels import C, SS, Tile, comp, crumple, ramp, rgbf
@@ -63,18 +63,41 @@ def lift_headframe(layer, lift):
 
 
 def track_bed(layer, start, stop):
-    tile = Tile(stop - start, 27)
-    for x in range(4, tile.w, 24):
-        tile.poly([(x, 8), (x + 14, 8), (x + 21, 22), (x + 4, 22)], C("#956447"))
-        tile.line([(x + 2, 11), (x + 15, 11)], C("#c48d60"), 2)
+    tile = Tile(stop - start, 29)
+    for x in range(3, tile.w, 25):
+        tile.poly([(x, 7), (x + 14, 7), (x + 21, 24), (x + 4, 24)], C("#48303b"))
+        tile.poly([(x + 1, 7), (x + 14, 7), (x + 20, 21), (x + 4, 21)], C("#a56a48"))
+        tile.line([(x + 3, 12), (x + 14, 12)], C("#deb179"), 2)
+        tile.circle(x + 8, 17, 1.5, C("#563d46"))
     for y in (6, 19):
-        tile.line([(1, y + 2), (tile.w - 1, y + 2)], C("#332632"), 6)
-        tile.line([(1, y), (tile.w - 1, y)], C("#bd9690"), 3)
+        tile.line([(1, y + 2), (tile.w - 1, y + 2)], C("#352633"), 7)
+        tile.line([(1, y), (tile.w - 1, y)], C("#836f72"), 4)
+        tile.line([(1, y - 1), (tile.w - 1, y - 1)], C("#e0bb8b"), 1.5)
     paste(layer, tile.done(), start, world.FLOOR - 17)
 
 
 def rubble_chute(layer, x):
-    paste_base(layer, prop("rubble-chute", 164, 139), x, 247)
+    tile = Tile(162, 249)
+    for side in (25, 134):
+        tile.line([(side, 0), (side, 158)], C("#403346"), 8)
+        tile.line([(side - 1, 0), (side - 1, 158)], C("#796451"), 3)
+    tile.poly([(5, 124), (147, 124), (157, 139), (16, 139)], C("#d2aa71"))
+    tile.poly([(16, 139), (157, 139), (140, 178), (106, 218), (106, 244),
+               (57, 244), (57, 219), (30, 186)], C("#423040"))
+    tile.poly([(22, 144), (150, 144), (133, 178), (99, 213), (60, 213), (34, 182)], C("#788366"))
+    tile.poly([(33, 153), (104, 153), (91, 194), (64, 207), (45, 183)], C("#a4a47a"))
+    tile.poly([(57, 215), (107, 215), (107, 240), (57, 240)], C("#60454a"))
+    tile.line([(60, 237), (104, 237)], C("#332939"), 8)
+    tile.line([(18, 149), (147, 149)], C("#58383c"), 19)
+    for mark in range(22, 140, 17):
+        tile.line([(mark, 155), (mark + 7, 143)], C("#e8b257"), 5)
+    for bolt in (26, 137):
+        tile.circle(bolt, 166, 3, C("#e6bd86"))
+    # Falling-rock symbol, stencilled onto the face of the hopper.
+    tile.poly([(67, 193), (83, 168), (99, 193)], C("#35313a"))
+    tile.poly([(71, 191), (83, 173), (95, 191)], C("#eac275"))
+    tile.poly([(80, 180), (86, 180), (88, 184), (83, 188), (79, 184)], C("#4a3944"))
+    paste(layer, tile.done(), x - 81, -2)
 
 
 def ore_surface(width, height):
@@ -85,24 +108,6 @@ def ore_surface(width, height):
     ys = (np.arange(height) - world.FLOOR + 8) % band.shape[0]
     xs = np.arange(width) % band.shape[1]
     return band[ys[:, None], xs[None, :]]
-
-
-def plaque(rgb, x, y, lines, face="#364535", words="#ffe6b6", width=152):
-    tile = Tile(width, 44)
-    tile.d.rounded_rectangle((0, 0, (width - 1) * SS, 43 * SS), radius=5 * SS, fill=C("#241d24"))
-    tile.d.rounded_rectangle((3 * SS, 3 * SS, (width - 4) * SS, 40 * SS), radius=4 * SS, fill=C(face))
-    tile.line([(6, 5), (width - 7, 5)], C("#946449"), 1.5)
-    for cx in (8, width - 9):
-        for cy in (9, 34):
-            tile.circle(cx, cy, 1.75, C("#dda66b"))
-    for index, (text, size) in enumerate(lines):
-        try:
-            font = ImageFont.truetype("DejaVuSans-Bold.ttf", size * SS)
-        except OSError:
-            font = ImageFont.load_default(size=size * SS)
-        line_y = 22 if len(lines) == 1 else 15 + index * 15
-        tile.d.text((width * SS / 2, line_y * SS), text, font=font, fill=C(words), anchor="mm")
-    paste(rgb, tile.done(), x - width / 2, y - 6)
 
 
 def paint():
@@ -208,20 +213,4 @@ def paint():
 
     paste_base(layer, prop("earth-portal", 302, 216), 11360, 558)
     paste_base(layer, prop("sun-portal", 256, 171), 11040, 176)
-    for x, y, words in [
-        (160, 330, [("GRABWELL MINING", 13), ("RESTRICTED DIG", 11)]),
-        (938, 340, [("WATCH THE CHUTE", 12), ("Jump between dumps", 10)]),
-        (2465, 457, [("HAULAGE YARD", 13), ("Jump onto the carts", 10)]),
-        (3590, 441, [("SHUTTLE CROSSING", 12), ("Jump onto the ore cart", 10)]),
-        (4280, 441, [("TRANSFER BAY", 12), ("Jump off at the stop", 10)]),
-        (4490, 441, [("SORTING SHUTTLE", 12), ("Jump aboard", 10)]),
-        (4745, 425, [("LOW SORTER BAR", 12), ("Jump over the bar", 10)]),
-        (5445, 441, [("END OF TRACK", 12), ("Jump off at the stop", 10)]),
-        (5840, 308, [("ORE LIFT", 13)]),
-        (6170, 490, [("GALLERY LIFT", 13), ("Drop in to ride up", 10)]),
-        (6600, 168, [("RELIC GALLERY", 13)]),
-        (9340, 291, [("EARTH ↓   SUN ↑", 13)]),
-        (10260, 180, [("PULSING LASERS", 12), ("Cross when the beam is out", 10)]),
-    ]:
-        plaque(layer, x, y, words)
     return np.asarray(layer)
