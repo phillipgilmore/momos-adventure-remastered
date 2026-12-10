@@ -287,7 +287,7 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?23",
+    art: "art/ruby.png?24",
     collision: "maps/ruby_block.png?13",
     music: "sound/rubycave_music.mp3",
     alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 12500, 500] }], "dust",

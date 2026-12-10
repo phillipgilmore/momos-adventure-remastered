@@ -40,11 +40,39 @@ def timber(layer, x0, x1, floor):
                         [(7, 51), (span - 2, 51)]] + braces):
             tile.line(points, C("#31232f"), 12)
             tile.line(points, C("#a66e49"), 7)
-        tile.line([(6, 4), (span - 2, 4)], C("#d6a374"), 2)
+        tile.line([(6, 4), (span - 2, 4)], C("#edb77c"), 3)
+        tile.line([(9, 49), (span - 8, 49)], C("#d29c68"), 2)
+        for plate_x in (14, span - 15):
+            tile.poly([(plate_x - 7, 51), (plate_x + 8, 51), (plate_x + 8, 67), (plate_x - 7, 63)], C("#57434a"))
+            tile.circle(plate_x, 57, 2, C("#efc383"))
         for cx, cy in [(7, 8), (7, 53), (span - 7, 54)]:
             tile.circle(cx, cy, 3, C("#66505b"))
             tile.circle(cx - 1, cy - 1, 1, C("#e9bc83"))
         paste(layer, tile.done(), x, floor - 48)
+
+
+def hoist_beam(width, height):
+    """A broad cast housing with timber ends and two brass sheaves."""
+    tile = Tile(width, height)
+    h = height
+    tile.poly([(4, h - 24), (width - 12, h - 24), (width - 3, h - 17),
+               (width - 5, h - 3), (8, h - 3)], C("#392b3f"))
+    tile.poly([(7, h - 23), (width - 13, h - 23), (width - 6, h - 17),
+               (9, h - 17)], C("#e2ad73"))
+    tile.line([(10, h - 13), (width - 9, h - 13)], C("#945f49"), 8)
+    for x in (12, width - 14):
+        tile.line([(x, h - 33), (x, h - 6)], C("#604e4d"), 11)
+        tile.circle(x, h - 13, 2.5, C("#eac28b"))
+    for x in (width * 0.31, width * 0.69):
+        y = h - 28
+        tile.circle(x, y, 19, C("#372d3a"))
+        tile.circle(x, y, 15, C("#a76b4b"))
+        tile.circle(x - 1, y - 1, 11, C("#efbb79"))
+        tile.circle(x, y, 8, C("#6e5252"))
+        tile.line([(x, y - 10), (x, y + 10)], C("#d4a471"), 3)
+        tile.line([(x - 9, y), (x + 9, y)], C("#d4a471"), 3)
+        tile.circle(x, y, 3.5, C("#473445"))
+    return tile.done()
 
 
 def lift_headframe(layer, lift):
@@ -59,7 +87,7 @@ def lift_headframe(layer, lift):
             tile.line([(col - 7, y), (col + 7, y)], C("#53434b"), 6)
             tile.circle(col, y, 2, C("#be996d"))
     paste(layer, tile.done(), x - 19, high - 75)
-    paste_base(layer, prop("headframe", width + 42, 59), x + width / 2, high - 80)
+    paste_base(layer, hoist_beam(width + 42, 59), x + width / 2, high - 80)
 
 
 def track_bed(layer, start, stop):
@@ -143,6 +171,10 @@ def paint():
         comp(stone, rgbf("#222126"), aa(joints) * 0.83)
         lip = face & (Y < y0 + 4)
         comp(stone, rgbf("#dca770"), aa(lip) * 0.92)
+        lower_bevel = face & (((Y - y0) % 35) >= 24)
+        comp(stone, rgbf("#60424b"), aa(lower_bevel) * 0.83)
+        fasteners = face & (((X - x0 - 7) % 62) < 3) & (((Y - y0 - 8) % 35) < 3)
+        comp(stone, rgbf("#e8b876"), aa(fasteners) * 0.9)
 
     # Bolted reinforcement and painted warning chevrons on the closed lower access.
     x0, y0, x1, y1 = world.SHAFT_WALL
@@ -185,7 +217,7 @@ def paint():
 
     # Timber feed gantries identify the transfer and sorting bays from a distance.
     for x, y, width in [(4280, 340, 145), (4890, 356, 124), (5420, 355, 130)]:
-        paste_base(layer, prop("headframe", width, 52), x, y)
+        paste_base(layer, hoist_beam(width, 52), x, y)
         for post in (x - width // 2 + 11, x + width // 2 - 11):
             frame = Tile(9, y - 40)
             frame.line([(4, 0), (4, frame.h - 1)], C("#423244"), 7)

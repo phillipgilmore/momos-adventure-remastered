@@ -3854,7 +3854,6 @@ function tickMineRubble() {
 }
 
 function drawMineRubble(view) {
-  const image = spriteImages[RUBY_RUBBLE_ART];
   for (const pit of level.rubblePits) {
     const center = (pit.chuteX ?? (pit.left + pit.right) / 2) - view.x;
     if (center < -90 || center > view.w + 90) continue;
@@ -3874,7 +3873,14 @@ function drawMineRubble(view) {
       ctx.save();
       ctx.translate(rock.x - view.x, rock.y - view.y);
       ctx.rotate(rock.age * 0.085 * (rock.i === 1 ? -1 : 1));
-      ctx.drawImage(image, -21, -16, 42, 32);
+      const side = rock.i === 1 ? 1 : -1;
+      ctx.scale(side, 1);
+      ctx.lineJoin = "round";
+      paintMineFacet([[-17, 3], [-11, -10], [1, -14], [16, -5], [14, 7], [1, 13], [-11, 10]],
+        "#8f3c61", "#3c273e", 2);
+      paintMineFacet([[-11, -10], [1, -14], [16, -5], [3, -3], [-7, 3]], "#df7190");
+      paintMineFacet([[3, -3], [16, -5], [14, 7], [1, 13]], "#a84c73");
+      paintMineFacet([[-6, -9], [1, -12], [5, -9], [-5, -5]], "#ffc0b8");
       ctx.restore();
     }
   }
@@ -4006,10 +4012,14 @@ function drawMineScanner(view, scanner) {
   const top = scanner.floor - 563 - view.y;
   if (x < -20 || x > view.w + 20) return;
   ctx.save();
-  ctx.fillStyle = "#705464";
-  ctx.fillRect(x - 11, top - 37, 22, 37);
+  paintMineFacet([[x - 15, top - 38], [x + 15, top - 38], [x + 13, top - 9],
+    [x + 7, top], [x - 7, top], [x - 13, top - 9]], "#646c59", "#392c3d", 3);
+  paintMineFacet([[x + 8, top - 35], [x + 14, top - 35], [x + 12, top - 10],
+    [x + 6, top - 7]], "#3e4949");
+  ctx.fillStyle = "#e8bd84";
+  ctx.fillRect(x - 11, top - 37, 22, 3);
   ctx.fillStyle = "#f8a68a";
-  ctx.fillRect(x - 5, top - 9, 10, 9);
+  ctx.fillRect(x - 6, top - 5, 12, 5);
   mineWarning(x, top - 16, "✷");
   const covered = coveredByOre();
   ctx.strokeStyle = covered ? "#4a9c86" : "#a93155";
@@ -4103,12 +4113,9 @@ function drawShuttleHint(view, cart, covered) {
 const RUBY_STRATA_ART = "art/ruby_mine/ore-face.jpg";
 const RUBY_WALL_ART = "art/ruby_mine/cave-wall.jpg?2";
 const RUBY_GEODE_ART = "art/ruby_mine/geode-wall.jpg";
-const RUBY_STORES_ART = "art/ruby_mine/supply-crates.png";
-const RUBY_RUBBLE_ART = "art/ruby_mine/rubble.png";
-const RUBY_LIFT_ART = "art/ruby_mine/lift-deck.png";
 
 async function preloadRubyArt() {
-  await Promise.all([RUBY_STRATA_ART, RUBY_WALL_ART, RUBY_GEODE_ART, RUBY_STORES_ART, RUBY_RUBBLE_ART, RUBY_LIFT_ART].map(async function (path) {
+  await Promise.all([RUBY_STRATA_ART, RUBY_WALL_ART, RUBY_GEODE_ART].map(async function (path) {
     spriteImages[path] ||= await loadImage(path);
   }));
 }
@@ -4309,10 +4316,41 @@ function drawDistantOreCart(x, railY) {
   ctx.restore();
 }
 
+function drawMineCrate(x, y, width) {
+  const h = width * 0.83;
+  paintMineFacet([[x, y + 3], [x + 5, y], [x + width, y], [x + width, y + h],
+    [x + width - 5, y + h + 3], [x, y + h + 3]], "#6c5452", "#342c3f", 1.5);
+  paintMineFacet([[x + 1, y + 3], [x + 5, y], [x + width, y],
+    [x + width - 5, y + 4]], "#b29472");
+  ctx.fillStyle = "#947456";
+  ctx.fillRect(x + 3, y + 5, width - 8, h - 5);
+  paintMineFacet([[x + 3, y + h], [x + 5, y + h + 1], [x + width - 5, y + 7],
+    [x + width - 8, y + 6]], "#bd9672");
+}
+
+function drawMineLiftDeck(x, y, width, height, distant = false) {
+  const shoulder = Math.min(9, width / 8);
+  ctx.save();
+  ctx.lineJoin = "round";
+  paintMineFacet([[x, y], [x + width, y], [x + width, y + height * 0.55],
+    [x + width - shoulder, y + height], [x + shoulder, y + height], [x, y + height * 0.55]],
+    distant ? "#725a5e" : "#af7753", "#372b3b", 2.4);
+  ctx.fillStyle = distant ? "#baa186" : "#ffcc8d";
+  ctx.fillRect(x + 1, y + 1, width - 2, height * 0.17);
+  ctx.fillStyle = "#554351";
+  ctx.fillRect(x + 3, y + height * 0.37, width - 6, height * 0.27);
+  for (let bolt = 10; bolt < width - 6; bolt += distant ? 13 : 17) {
+    disc(x + bolt, y + height * 0.5, distant ? 1 : 1.7, "#e4b580", 1);
+  }
+  for (const edge of [shoulder, width - shoulder]) {
+    disc(x + edge, y + height * 0.78, height * 0.25, "#473442", 1);
+    disc(x + edge, y + height * 0.78, height * 0.11, "#b58a71", 1);
+  }
+  ctx.restore();
+}
+
 function drawDistantMine(view) {
   if (view.x > 6320) return;
-  const deck = spriteImages[RUBY_LIFT_ART];
-  const stores = spriteImages[RUBY_STORES_ART];
   const shift = view.x * 0.65;
   const right = 4550 - shift;
   ctx.save();
@@ -4330,7 +4368,10 @@ function drawDistantMine(view) {
     }
   }
   for (const x of [505, 940, 1470, 2140, 2870, 3370]) {
-    ctx.drawImage(stores, x - shift, 148, 28, 26);
+    const left = x - shift;
+    if (left < -38 || left > view.w) continue;
+    drawMineCrate(left + 12, 151, 17);
+    drawMineCrate(left, 155, 18);
   }
   for (let n = 0; n < 6; n += 1) {
     const x = (tickCount * 1.2 + n * 597) % 4550 - shift;
@@ -4350,9 +4391,29 @@ function drawDistantMine(view) {
       ctx.fillStyle = "#87758f";
       ctx.fillRect(x + cable - 1, 52, 2, y - 52);
     }
-    ctx.drawImage(deck, x, y, 48, 13);
+    drawMineLiftDeck(x, y, 48, 13, true);
   }
   ctx.restore();
+}
+
+function drawRelicBaseFacets(view) {
+  const section = level.sections.at(-1);
+  const shift = section.left - section.source;
+  // Small crystal faces tie the cavern floor and portal alcoves to the playable rubies.
+  for (const [localX, floor, face, side] of [
+    [6725, 600, "#b17dcc", "#563e79"], [7145, 600, "#8ec6d5", "#486d91"],
+    [8085, 600, "#b883d1", "#684680"], [9516, 600, "#b788de", "#593e84"],
+    [10952, 558, "#8fd1b7", "#426f6e"], [11592, 558, "#96d9c0", "#457a76"],
+    [11116, 176, "#eca86f", "#995d5b"]
+  ]) {
+    const x = localX + shift - view.x;
+    const y = floor + section.depth - view.y;
+    if (x < -35 || x > view.w + 35 || y < -10 || y > view.h + 32) continue;
+    paintMineFacet([[x - 17, y], [x - 14, y - 13], [x - 8, y - 18], [x - 3, y - 12],
+      [x + 5, y - 27], [x + 11, y - 22], [x + 18, y]], face, "#382b53", 2);
+    paintMineFacet([[x + 5, y - 27], [x + 11, y - 22], [x + 18, y], [x + 2, y]], side);
+    paintMineFacet([[x - 8, y - 16], [x - 4, y - 11], [x - 10, y - 10]], "#e4c9e5");
+  }
 }
 
 function drawRubyPortals(view) {
@@ -4463,7 +4524,6 @@ function drawRubies(view) {
 
 function drawLifts(view) {
   if (!level.lifts) return;
-  const deck = spriteImages[RUBY_LIFT_ART];
   level.lifts.forEach(function (L) {
     const cab = liftFloor(L);
     if (cab.x1 < view.x - 20 || cab.x0 > view.x + view.w + 20) return;
@@ -4477,7 +4537,7 @@ function drawLifts(view) {
       ctx.fillStyle = "#9c8e78";
       ctx.fillRect(x + edge, top, 1, y - top);
     }
-    if (deck.naturalWidth) ctx.drawImage(deck, x - 3, y, L.w + 6, 26);
+    drawMineLiftDeck(x - 3, y, L.w + 6, 25);
     ctx.restore();
   });
 }
@@ -5616,6 +5676,7 @@ function draw() {
   if (level.sections) drawDeepRubyArt(view);
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.rubyPortals) {
+    drawRelicBaseFacets(view);
     drawGeodeShimmer(view);
     drawRubyPortals(view);
   }
