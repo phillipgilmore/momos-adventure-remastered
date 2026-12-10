@@ -4415,37 +4415,71 @@ function drawHaulageBackdrop(view, part) {
   ctx.drawImage(layer, 0, 0);
 }
 
-function drawRubyParallax(view, zoom) {
-  const wall = spriteImages[RUBY_WALL_ART];
-  const geode = spriteImages[RUBY_GEODE_ART];
-  const farWidth = 2150;
+function paintRubyWallLayer(target, view, art, spots) {
+  const width = 2150;
   const drift = view.x * 0.30;
-  const start = Math.floor(drift / farWidth);
-  const seam = clamp(level.depthShaft.right - view.x, 0, view.w);
+  const first = Math.floor(drift / width);
+  target.save();
+  for (let tile = first; tile * width - drift < view.w; tile++) {
+    const x = tile * width - drift;
+    target.save();
+    target.translate(x + (tile % 2 ? width : 0), 0);
+    target.scale(tile % 2 ? -1 : 1, 1);
+    target.drawImage(art, 0, 0, width, view.h);
+    target.fillStyle = "rgba(25, 26, 45, 0.53)";
+    target.fillRect(0, 0, width, view.h);
+    spots.forEach(([u, v], i) => {
+      const lit = Math.max(0, Math.sin(tickCount * 0.034 + i * 2.1 + tile)) ** 4;
+      if (lit < 0.04) return;
+      const x = u * width, y = v * view.h, tip = 2 + lit * 2;
+      target.globalAlpha = lit * 0.7;
+      paintMineFacet([[x, y - tip], [x + 0.75, y - 0.75], [x + tip, y], [x + 0.75, y + 0.75],
+        [x, y + tip], [x - 0.75, y + 0.75], [x - tip, y], [x - 0.75, y - 0.75]],
+        "#c2a0ca", null, 0, target);
+      target.globalAlpha = 1;
+    });
+    target.restore();
+  }
+  target.restore();
+}
+
+let rubyGeodeBackdrop;
+
+function blendRubyGeode(view) {
+  const shaft = level.depthShaft;
+  if (view.x + view.w < shaft.left - 510) return;
+  if (view.x > shaft.right + 620) {
+    paintRubyWallLayer(ctx, view, spriteImages[RUBY_GEODE_ART], GEODE_WALL_GLINTS);
+    return;
+  }
+  rubyGeodeBackdrop ||= document.createElement("canvas");
+  const layer = rubyGeodeBackdrop;
+  const width = Math.ceil(view.w), height = Math.ceil(view.h);
+  if (layer.width !== width) layer.width = width;
+  if (layer.height !== height) layer.height = height;
+  const paint = layer.getContext("2d");
+  paint.clearRect(0, 0, width, height);
+  paintRubyWallLayer(paint, view, spriteImages[RUBY_GEODE_ART], GEODE_WALL_GLINTS);
+  const x = shaft.right - view.x;
+  const y = shaft.bottom - 410 - view.y;
+  const veil = paint.createLinearGradient(x - 330, y - 145, x + 370, y + 165);
+  veil.addColorStop(0, "transparent");
+  veil.addColorStop(0.25, "rgba(0,0,0,0.10)");
+  veil.addColorStop(0.52, "rgba(0,0,0,0.54)");
+  veil.addColorStop(0.78, "rgba(0,0,0,0.88)");
+  veil.addColorStop(1, "#000");
+  paint.globalCompositeOperation = "destination-in";
+  paint.fillStyle = veil;
+  paint.fillRect(0, 0, width, height);
+  paint.globalCompositeOperation = "source-over";
+  ctx.drawImage(layer, 0, 0);
+}
+
+function drawRubyParallax(view, zoom) {
   ctx.save();
   ctx.scale(zoom, zoom);
-  for (const [texture, left, right] of [[wall, 0, seam], [geode, seam, view.w]]) {
-    if (right <= left) continue;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(left, 0, right - left, view.h);
-    ctx.clip();
-    for (let n = start; n * farWidth - drift < right; n += 1) {
-      const x = n * farWidth - drift;
-      ctx.save();
-      ctx.translate(x + (n % 2 ? farWidth : 0), 0);
-      ctx.scale(n % 2 ? -1 : 1, 1);
-      ctx.drawImage(texture, 0, 0, farWidth, view.h);
-      ctx.fillStyle = "rgba(25, 26, 45, 0.53)";
-      ctx.fillRect(0, 0, farWidth, view.h);
-      const spots = texture === wall ? RUBY_WALL_GLINTS : GEODE_WALL_GLINTS;
-      spots.forEach(([u, v], i) => {
-        if (Math.abs(x + (n % 2 ? 1 - u : u) * farWidth - view.w / 2) > view.w / 2 + 15) return;
-        crystalGlint(u * farWidth, v * view.h, i * 2.1 + n, 4, "#b78fae");
-      });
-      ctx.restore();
-    }
-    ctx.restore();
+  if (view.x <= level.depthShaft.right + 620) {
+    paintRubyWallLayer(ctx, view, spriteImages[RUBY_WALL_ART], RUBY_WALL_GLINTS);
   }
 
   if (view.x < level.sections[0].right + HAULAGE_BLEND) {
@@ -4455,6 +4489,7 @@ function drawRubyParallax(view, zoom) {
     ctx.restore();
   }
   for (const part of level.sections) if (part.pit) drawHaulageBackdrop(view, part);
+  blendRubyGeode(view);
 
   for (const pit of level.rubblePits) {
     const x = pit.left - view.x;
@@ -5681,11 +5716,10 @@ function paintRubyRock(view, left, top, right, bottom, shade, material = "wall")
   const h = Math.min(view.y + view.h, bottom) - y;
   if (w <= 0 || h <= 0) return;
   const bedrock = material === "ore" || material === "geode";
-  const image = spriteImages[bedrock ? RUBY_STRATA_ART : material === "ceiling" ? RUBY_GEODE_ART : RUBY_WALL_ART];
+  const image = spriteImages[bedrock ? RUBY_STRATA_ART : RUBY_WALL_ART];
   const tileW = bedrock ? 1180 : 1570;
   const tileH = bedrock ? 310 : 515;
-  const grade = material === "geode" ? "hue-rotate(-30deg) saturate(75%)" :
-    material === "ceiling" ? "saturate(79%)" : "saturate(87%)";
+  const grade = material === "geode" ? "hue-rotate(-30deg) saturate(75%)" : "saturate(87%)";
   ctx.save();
   ctx.beginPath();
   ctx.rect(x - view.x, y - view.y, w, h);
@@ -5803,9 +5837,6 @@ function drawDeepRubyArt(view) {
     const top = Math.max(part.depth, view.y);
     const rockBase = part.depth + 607;
     const bottom = Math.min(rockBase, view.y + view.h);
-    if (part.left === shaft.right && top > view.y) {
-      paintRubyRock(view, part.left, 0, part.right, part.depth, "rgba(28, 16, 54, 0.42)", "ceiling");
-    }
     if (bottom > top) ctx.drawImage(artImage, part.source + left - part.left, top - part.depth,
       right - left, bottom - top, left - view.x, top - view.y, right - left, bottom - top);
     if (part.left === shaft.right) {
@@ -5852,17 +5883,17 @@ function drawDeepRubyArt(view) {
   }
   const x = shaft.left - view.x, y = shaft.top - view.y;
   if (x > -180 && x < view.w) {
-    const reveal = shaft.bottom - 272;
-    paintRubyRock(view, shaft.left, shaft.top - 300, shaft.right + 70, reveal, "rgba(28, 17, 42, 0.24)");
-    paintRubyRock(view, shaft.left, reveal, shaft.right, shaft.bottom + 60, "rgba(32, 18, 55, 0.26)", "ceiling");
     const tunnel = ctx.createLinearGradient(x, 0, x + 100, 0);
     tunnel.addColorStop(0, "rgba(13, 8, 23, 0.57)");
     tunnel.addColorStop(0.5, "rgba(41, 25, 60, 0.05)");
     tunnel.addColorStop(1, "rgba(13, 8, 23, 0.62)");
     ctx.fillStyle = tunnel;
     ctx.fillRect(x, y - 300, 100, shaft.bottom - shaft.top + 360);
-    paintRubyRock(view, shaft.right, reveal, shaft.right + 70, shaft.bottom - 82,
-      "rgba(44, 24, 63, 0.31)", "geode");
+    const jamb = ctx.createLinearGradient(x + 100, 0, x + 194, 0);
+    jamb.addColorStop(0, "rgba(22, 13, 38, 0.46)");
+    jamb.addColorStop(1, "transparent");
+    ctx.fillStyle = jamb;
+    ctx.fillRect(x + 100, y - 300, 94, shaft.bottom - shaft.top + 218);
     for (let brace = y - 100; brace < shaft.bottom - view.y; brace += 122) {
       ctx.fillStyle = "#372735";
       ctx.fillRect(x + 2, brace, 96, 8);
