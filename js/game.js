@@ -4118,12 +4118,52 @@ function drawGemPlatform(x, y, w, h, shake) {
   ctx.restore();
 }
 
+const RUBY_STORY = {
+  arrival: { walk: 58, surprise: 32, duration: 155 },
+  memory: { duration: 365 }
+};
+let rubyStorySeen = {};
+
 function tickRubyDiscovery() {
   const [left, right, floor] = level.relicDiscovery;
   const center = player.x + player.w / 2;
-  if (!shared.relicFoundAt && center >= left && center <= right && player.y + player.h >= floor) {
-    shared.relicFoundAt = tickCount;
+  const lift = level.lifts.find(cab => cab.descent);
+  const atLanding = shared.service?.[lift.x]?.phase === "hold" &&
+    center >= lift.x && center < lift.x + lift.w &&
+    Math.abs(player.y + player.h - lift.low) <= 2;
+  let kind;
+  if (!rubyStorySeen.arrival && atLanding) kind = "arrival";
+  else if (!rubyStorySeen.memory && center >= left && center <= right &&
+      player.y + player.h >= floor && onGround(player)) kind = "memory";
+  if (!kind) return false;
+  shared.rubyStory = { kind, start: tickCount, y: player.y };
+  player.speed = 0;
+  player.hidden = false;
+  player.facing = 1;
+  return true;
+}
+
+function tickRubyStory() {
+  const scene = shared.rubyStory;
+  const age = tickCount - scene.start;
+  const script = RUBY_STORY[scene.kind];
+  if (age >= script.duration) {
+    rubyStorySeen[scene.kind] = true;
+    shared.rubyStory = null;
+    jumpHeld = keys.up;
+    return;
   }
+  if (scene.kind === "arrival" && age <= script.walk) {
+    player.speed = 2.25;
+    walk(player);
+  } else {
+    player.speed = 0;
+  }
+  if (scene.kind === "arrival" && age === script.walk + 1) {
+    player.squash = -0.36;
+  }
+  animateMomo();
+  tickEffects();
 }
 
 // Positions in the repeating wall paintings, before mirroring the parallax tiles.
@@ -4340,20 +4380,47 @@ function drawRubyPortals(view) {
 }
 
 function drawRubyDiscovery() {
-  const age = tickCount - (shared.relicFoundAt || -999);
-  if (age >= 255) return;
+  const scene = shared.rubyStory;
+  if (!scene) return;
+  const age = tickCount - scene.start;
+  if (scene.kind === "arrival") {
+    const beat = age - RUBY_STORY.arrival.walk;
+    if (beat > 12 && beat < 74) {
+      drawRubyLine("", "Oh…", clamp(Math.min((beat - 12) / 13, (74 - beat) / 14), 0, 1));
+    }
+    return;
+  }
+  // Remembered words arrive first; Momo's answer leaves the source open.
+  const lines = [
+    [25, 156, "MOM", "Easy, little stripe. Take one breath."],
+    [160, 274, "MOM", "You can be scared and still take the next step."],
+    [278, 361, "MOMO", "Mom? Was that you?"]
+  ];
+  for (const [from, until, voice, line] of lines) {
+    if (age >= from && age < until) {
+      drawRubyLine(voice, line, clamp(Math.min((age - from) / 13, (until - age) / 15), 0, 1));
+    }
+  }
+}
+
+function drawRubyLine(voice, line, opacity) {
   ctx.save();
-  ctx.globalAlpha = clamp(Math.min(age / 12, (255 - age) / 25), 0, 1);
-  ctx.fillStyle = "#271b2bec";
-  ctx.fillRect((VIEW_W - 552) / 2, VIEW_H - 94, 552, 67);
-  ctx.strokeStyle = "#b68080";
-  ctx.strokeRect((VIEW_W - 552) / 2, VIEW_H - 94, 552, 67);
+  ctx.globalAlpha = opacity;
+  const width = Math.min(574, VIEW_W - 48);
+  const left = (VIEW_W - width) / 2, top = VIEW_H - 106;
+  ctx.fillStyle = "#251b35f2";
+  ctx.fillRect(left, top, width, 66);
+  ctx.strokeStyle = "#b486bc";
+  ctx.strokeRect(left + 1, top + 1, width - 2, 64);
   ctx.textAlign = "center";
-  ctx.fillStyle = "#fff0de";
+  if (voice) {
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.fillStyle = "#e5aade";
+    ctx.fillText(voice, VIEW_W / 2, top + 22);
+  }
   ctx.font = "21px Georgia, serif";
-  ctx.fillText("Those stripes look like mine.", VIEW_W / 2, VIEW_H - 65);
-  ctx.font = "17px Georgia, serif";
-  ctx.fillText("They were here long before Grabwell.", VIEW_W / 2, VIEW_H - 42);
+  ctx.fillStyle = "#fff2e5";
+  ctx.fillText(line, VIEW_W / 2, top + (voice ? 47 : 41), width - 24);
   ctx.restore();
 }
 
@@ -5134,6 +5201,10 @@ function saveSpot() {
 function tick() {
   if (!player || endState) return;
   tickCount += 1;
+  if (shared.rubyStory) {
+    tickRubyStory();
+    return;
+  }
   if (onRocket()) {
     // In the rocket: nothing else moves until it has gone, and then the level is won.
     if (rocketRise() > level.rocket.h + 240) finish("win");
@@ -5197,7 +5268,7 @@ function tick() {
   if (level.rubies) tickRubies();
   if (level.rubblePits) tickMineRubble();
   if (level.mineScanners) tickMineSecurity();
-  if (level.relicDiscovery) tickRubyDiscovery();
+  if (level.relicDiscovery && tickRubyDiscovery()) return;
   if (level.icicles) tickIcicles();
   if (level.lights) tickLights();
   if (level.lasers) tickLasers();
@@ -5506,10 +5577,18 @@ function draw() {
     zoom *= 1 + 0.65 * focus;
     shaftDepth = focus;
   }
+  const scene = shared.rubyStory;
+  const age = scene ? tickCount - scene.start : 0;
+  const arrival = scene?.kind === "arrival";
+  const memory = scene?.kind === "memory";
+  const duration = scene ? RUBY_STORY[scene.kind].duration : 1;
+  const ease = scene ? Math.sin(Math.PI * age / duration) ** 2 : 0;
+  if (arrival) zoom *= 1 - 0.18 * ease;
+  if (memory) zoom *= 1 + 0.16 * ease;
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
   const bounds = level.sections ? collision : artImage;
-  view.x = clamp(player.x + player.w / 2 - view.w * 0.35, 0, Math.max(0, bounds.width - view.w));
-  view.y = clamp(player.y - level.lookUp, 0, Math.max(0, bounds.height - view.h));
+  view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
+  view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (level.rubyPortals) {
     drawRubyParallax(view, zoom);
@@ -5572,10 +5651,23 @@ function draw() {
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, view.w, view.h);
   }
+  if (memory) {
+    const [left, right] = level.relicDiscovery;
+    const x = (left + right) / 2 - view.x, y = scene.y - view.y - 52;
+    ctx.save();
+    const breath = 0.5 + 0.5 * Math.sin(age * 0.041);
+    halo(x, y, 134 + 14 * breath, "224, 151, 244", ease * (0.34 + breath * 0.16));
+    ctx.restore();
+  }
   const shuttle = level.mineScanners ? riddenShuttle() : null;
   const oreCover = shuttle && coveredByOre(shuttle);
   drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
   if (oreCover) drawOreCover(view, shuttle);
+  const startled = age - RUBY_STORY.arrival.walk;
+  if (arrival && startled > 0 && startled < RUBY_STORY.arrival.surprise) {
+    shout("!", player.x + player.w / 2 - view.x, player.y - view.y - 23,
+      28, Math.min(startled / 5, (RUBY_STORY.arrival.surprise - startled) / 8, 1));
+  }
   if (shuttle) drawShuttleHint(view, shuttle, oreCover);
   if (level.lights) drawLights(view);
   drawScenery(view, true);
@@ -5653,6 +5745,7 @@ async function startLevel(id, retry) {
     return;
   }
   if (myLoad !== loadId) return;
+  if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
   collision = readCollision(loaded[1]);
   if (level.sections) {
