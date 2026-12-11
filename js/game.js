@@ -4373,13 +4373,36 @@ function drawHaulageBackdrop(view, part) {
       const x = i * width - drift;
       const y = part.floor - 625 - view.y * scale - part.depth * (1 - scale)
         + ((i % 3 + 3) % 3) * 35;
-      paint.globalAlpha = scale === 0.17 ? 0.83 : 0.72;
-      paintMineFacet([[x - 80, y + height], [x + 25, y + 185], [x + 122, y + 81],
-        [x + 264, y + 120], [x + width + 36, y + height]], color, null, 0, paint);
-      paintMineFacet([[x + 25, y + 185], [x + 122, y + 81], [x + 264, y + 120],
-        [x + 218, y + 127], [x + 126, y + 103]], trim, null, 0, paint);
-      paintMineFacet([[x + 60, y + 256], [x + 117, y + 209], [x + 179, y + 215],
-        [x + 224, y + 184], [x + 213, y + 202], [x + 181, y + 222], [x + 118, y + 220]], trim, null, 0, paint);
+      const seed = (Math.imul(i + 17, 7919) ^ Math.imul(part.district + 41, 131)) >>> 0;
+      const shoulder = 38 + seed % 46;
+      const crown = 99 + (seed >>> 5) % 85;
+      const crest = y + 57 + (seed >>> 9) % 79;
+      const right = x + Math.min(width - 12, crown + 133 + (seed >>> 13) % 59);
+      const root = Math.max(view.h + 90, y + height);
+      const join = y + 335;
+      const body = paint.createLinearGradient(0, crest, 0, root);
+      body.addColorStop(0, color);
+      body.addColorStop(0.61, color);
+      body.addColorStop(1, base);
+      paint.globalAlpha = scale === 0.17 ? 0.91 : 0.98;
+      // Keep the foot of every formation below the camera, including on the tier drops.
+      paintMineFacet([[x - 23, root], [x + shoulder, y + 204], [x + crown, crest],
+        [right - 28, crest + 26], [right, join], [right + 47, root]], body, null, 0, paint);
+      paintMineFacet([[x + crown, crest], [right - 28, crest + 26], [right - 50, crest + 42],
+        [x + crown + 19, crest + 27], [x + shoulder, y + 204]], trim, null, 0, paint);
+      paintMineFacet([[x + crown + 19, crest + 27], [right - 50, crest + 42],
+        [right, join], [right + 47, root], [x + crown + 62, root]], color, base, 2, paint);
+      paintMineFacet([[x + shoulder, y + 217], [x + crown + 9, y + 177],
+        [x + crown + 69, y + 191], [right - 35, y + 166], [right - 44, y + 185],
+        [x + crown + 70, y + 199], [x + crown + 12, y + 187]], trim, null, 0, paint);
+      if (seed % 3 !== 0) {
+        const spur = x + width - 57;
+        const tip = y + 236 + seed % 58;
+        paintMineFacet([[spur - 54, root], [spur - 12, tip + 30], [spur + 13, tip],
+          [spur + 48, tip + 30], [spur + 61, root]], color, base, 3, paint);
+        paintMineFacet([[spur - 12, tip + 30], [spur + 13, tip], [spur + 48, tip + 30],
+          [spur + 18, tip + 44]], trim, null, 0, paint);
+      }
       // Ceiling silhouettes continue past the camera rather than leaving an empty top band.
       paintMineFacet([[x - 40, -40], [x + width + 24, -40], [x + width - 18, y + 61],
         [x + 310, y + 44], [x + 219, y + 96], [x + 141, y + 43], [x + 56, y + 68]], color, null, 0, paint);
@@ -4387,8 +4410,8 @@ function drawHaulageBackdrop(view, part) {
       if (spark > 0.08) {
         paint.globalAlpha = spark * 0.65;
         paint.fillStyle = part.color;
-        paint.fillRect(x + 125, y + 101, 2, 4);
-        paint.fillRect(x + 123, y + 102, 6, 2);
+        paint.fillRect(x + crown + 18, crest + 23, 2, 5);
+        paint.fillRect(x + crown + 16, crest + 25, 6, 2);
         paint.globalAlpha = 1;
       }
     }
