@@ -1497,7 +1497,7 @@ function tickMineWarden(e) {
 // A pack has a vertical beat of its own. In the vault the gravity lane also
 // nudges the Warden's patrol toward the ceiling or floor.
 function flyGateWarden(e, x, y, unstable = false) {
-  const pace = unstable ? 4.2 : 2.25;
+  const pace = unstable ? 4.2 : e.galleryPursuer ? 3.4 : 2.25;
   const nextX = e.x + clamp(x - e.x, -pace, pace);
   const climb = unstable ? 3.4 : e.solar ? 2.1 : 1.45;
   const nextY = e.y + clamp(y - e.y, -climb, climb);
@@ -1551,7 +1551,8 @@ function tickGateWarden(e) {
   if (endState || e.gone || tickWardenBurnout(e)) return;
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
-  const sees = clearGrabwellSight(e, dx, dy, e.solar ? 345 : 310, e.solar ? 210 : 155);
+  const alerted = shared.galleryAlarm && e.homeX >= level.galleryChase.gate;
+  const sees = clearGrabwellSight(e, dx, dy, alerted ? 390 : e.solar ? 345 : 310, e.solar ? 210 : 155);
   const rally = grabwellRally(e, 190);
   if (!e.solar && e.thrusting) e.packHeat += 1;
   const previousX = e.x;
@@ -1573,11 +1574,12 @@ function tickGateWarden(e) {
       const field = level.fields ? fieldAt(e) : 0;
       const laneBias = span > 140 ? Math.sign(field) * span * 0.12 : 0;
       const patrolY = (e.airTop + e.airBottom) / 2 + Math.sin(tickCount / 60 + e.homeX / 113) * span * 0.43 + laneBias;
-      const targetY = sees ? player.y - (e.solar ? 32 : 52) : patrolY;
+      const targetY = sees || e.galleryPursuer ? player.y - (e.solar ? 32 : 52) : patrolY;
       const pace = sees ? (e.solar ? 2.25 : 1.65) : 0.95;
       // Keep a firing gap. Close targets prompt a retreat instead of a dive into Momo.
       const direction = !sees || Math.abs(dx) > 175 ? e.facing : Math.abs(dx) < 80 ? -e.facing : 0;
-      const targetX = !sees && rally ? grabwellSearchX(e, rally) : e.x + direction * pace;
+      const targetX = e.galleryPursuer && !sees
+        ? player.x - 125 : !sees && rally ? grabwellSearchX(e, rally) : e.x + direction * pace;
       flyGateWarden(e, clamp(targetX, e.postLeft, e.postRight), clamp(targetY, e.airTop, e.airBottom));
       e.stride += 1;
       e.pose = 1 + Math.floor(e.stride / (sees ? 7 : 13)) % 2;
@@ -4232,12 +4234,15 @@ function drawGemPlatform(x, y, w, h, shake) {
 
 const RUBY_STORY = {
   arrival: { walk: 62, surprise: 45, duration: 278 },
-  memory: { duration: 365 }
+  mother: { duration: 308 },
+  elder: { duration: 205 },
+  siblings: { duration: 202 },
+  courage: { duration: 215 },
+  crossroads: { duration: 223 }
 };
 let rubyStorySeen = {};
 
 function tickRubyDiscovery() {
-  const [left, right, floor] = level.relicDiscovery;
   const center = player.x + player.w / 2;
   const lift = level.lifts.find(cab => cab.descent);
   const atLanding = shared.service?.[lift.x]?.phase === "hold" &&
@@ -4245,8 +4250,11 @@ function tickRubyDiscovery() {
     Math.abs(player.y + player.h - lift.low) <= 2;
   let kind;
   if (!rubyStorySeen.arrival && atLanding) kind = "arrival";
-  else if (!rubyStorySeen.memory && center >= left && center <= right &&
-      player.y + player.h >= floor && onGround(player)) kind = "memory";
+  else if (!shared.galleryAlarm && player.y + player.h >= level.galleryFloor - 3 && onGround(player)) {
+    const carving = level.galleryMemories.find(memory =>
+      Math.abs(center - memory.x) <= 62 && !rubyStorySeen[memory.kind]);
+    kind = carving?.kind;
+  }
   if (!kind) return false;
   shared.rubyStory = { kind, start: tickCount, y: player.y };
   player.speed = 0;
@@ -4305,14 +4313,13 @@ const GEODE_CRYSTAL_FACETS = [
 
 function drawGeodeShimmer(view) {
   ctx.save();
-  if (rubyStorySeen.arrival && !rubyStorySeen.memory) {
-    const [left, right, floor] = level.relicDiscovery;
-    const x = (left + right) / 2 - view.x;
-    const y = floor + 47 - view.y;
-    if (x > -140 && x < view.w + 140) {
-      const pulse = 0.5 + 0.5 * Math.sin(tickCount * 0.036);
-      halo(x, y, 100, "240, 168, 222", 0.2 + 0.25 * pulse);
-    }
+  if (rubyStorySeen.arrival && !shared.galleryAlarm) {
+    level.galleryMemories.forEach(({ x: worldX, kind, glow }, i) => {
+      const x = worldX - view.x, y = level.galleryFloor - 66 - view.y;
+      if (rubyStorySeen[kind] || x < -130 || x > view.w + 130) return;
+      const pulse = 0.5 + 0.5 * Math.sin(tickCount * 0.034 + i * 1.5);
+      halo(x, y, 82, glow, 0.19 + 0.23 * pulse);
+    });
   }
   GEODE_CRYSTAL_FACETS.forEach(([worldX, worldY], i) => {
     const x = worldX + level.depthShaft.right - 6390 - view.x;
@@ -4714,6 +4721,58 @@ function visionZebra(x, y, scale, mirror, opacity) {
   ctx.restore();
 }
 
+function drawAncestralVision(kind, x, y, age, veil) {
+  ctx.save();
+  ctx.translate(x, y);
+  const scale = VIEW_H / 675;
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = veil * 0.85;
+  const fade = clamp((age - 27) / 46, 0, 1);
+  const wave = Math.sin(age * 0.038);
+  if (kind === "elder") {
+    visionZebra(-71, 21, 1.26, false, fade);
+    ctx.strokeStyle = "#e5c788";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-9, -32);
+    ctx.quadraticCurveTo(18, -91, 113, -71);
+    ctx.stroke();
+    for (const [sx, sy, size] of [[12, -54, 5], [48, -70, 8], [82, -76, 5], [113, -71, 13]]) {
+      glint(sx, sy, size, "#ffe2a3", veil * fade);
+    }
+  } else if (kind === "siblings") {
+    visionZebra(-68 + wave * 12, 24 - Math.max(0, wave) * 27, 0.84, false, fade);
+    visionZebra(68 - wave * 12, 24 + Math.min(0, wave) * 27, 0.84, true, fade);
+    ctx.strokeStyle = "#9be4ed";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-118, 56); ctx.quadraticCurveTo(0, -48, 118, 56); ctx.stroke();
+    glint(0, -1, 9, "#d5fcfc", veil * fade);
+  } else if (kind === "courage") {
+    for (const height of [-58, -20, 15, 48]) {
+      ctx.strokeStyle = "#aa9be1";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-140, height * 0.6 + wave * 13);
+      ctx.quadraticCurveTo(-45, height - 64, 48, height);
+      ctx.stroke();
+    }
+    visionZebra(28, 12, 1.18, true, fade);
+    glint(22, -26, 11, "#ffe3cf", veil * fade);
+  } else {
+    visionZebra(0, 45, 0.79, false, fade);
+    for (const [side, color] of [[-1, "#94dcc3"], [1, "#ffc386"]]) {
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(side * 91, -34 + wave * side * 7, 35, 47, side * 0.23, 0, Math.PI * 2);
+      ctx.stroke();
+      glint(side * 91, -36 + wave * side * 7, 12, color, veil * fade);
+    }
+  }
+  ctx.restore();
+}
+
 function drawRubyDiscovery() {
   const scene = shared.rubyStory;
   if (!scene) return;
@@ -4740,24 +4799,29 @@ function drawRubyDiscovery() {
     ctx.stroke();
     ctx.restore();
   }
-  const drift = Math.sin(age * 0.025) * 5;
-  const scale = (arrival ? 0.90 : 1.16) * VIEW_H / 675;
-  const adult = clamp((beat - 40) / 45, 0, 1), foal = clamp((beat - 84) / 45, 0, 1);
-  const thread = clamp((beat - 125) / 46, 0, 1);
-  ctx.globalAlpha = veil * 0.79;
-  visionZebra(centerX - 57 * scale, centerY + drift, scale * 1.45, false, adult);
-  visionZebra(centerX + (72 - 18 * thread) * scale, centerY + 39 * scale + drift,
-    scale * 0.86, true, foal);
-  if (thread > 0) {
-    ctx.globalAlpha = veil * thread * 0.72;
-    ctx.strokeStyle = "#f3ccec";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(centerX - 30 * scale, centerY + 56 * scale + drift);
-    ctx.bezierCurveTo(centerX + 18, centerY + 139 * scale,
-      centerX + 108 * scale, centerY + 21, centerX + 157 * scale, centerY + 135 * scale);
-    ctx.stroke();
+  if (arrival || scene.kind === "mother") {
+    const drift = Math.sin(age * 0.025) * 5;
+    const scale = (arrival ? 0.90 : 1.16) * VIEW_H / 675;
+    const adult = clamp((beat - 40) / 45, 0, 1), foal = clamp((beat - 84) / 45, 0, 1);
+    const thread = clamp((beat - 125) / 46, 0, 1);
+    ctx.globalAlpha = veil * 0.79;
+    visionZebra(centerX - 57 * scale, centerY + drift, scale * 1.45, false, adult);
+    visionZebra(centerX + (72 - 18 * thread) * scale, centerY + 39 * scale + drift,
+      scale * 0.86, true, foal);
+    if (thread > 0) {
+      ctx.globalAlpha = veil * thread * 0.72;
+      ctx.strokeStyle = "#f3ccec";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(centerX - 30 * scale, centerY + 56 * scale + drift);
+      ctx.bezierCurveTo(centerX + 18, centerY + 139 * scale,
+        centerX + 108 * scale, centerY + 21, centerX + 157 * scale, centerY + 135 * scale);
+      ctx.stroke();
+    }
+  } else {
+    drawAncestralVision(scene.kind, centerX, centerY, age, veil);
   }
+  const scale = VIEW_H / 675;
   for (let i = 0; i < 8; i++) {
     const angle = i * 2.4 + age * 0.009;
     const radius = (85 + (i % 3) * 25) * scale;
@@ -5530,6 +5594,31 @@ function drawBelt(view) {
 // A retry starts at the last checkpoint. Entering the level starts at the beginning.
 let savedSpot = null;      // { level, spot }: the last checkpoint she reached, and in which level
 
+function tickGalleryChase() {
+  const chase = level.galleryChase;
+  if (player.x < chase.gate) return;
+  if (!shared.galleryAlarm) {
+    const observer = enemies.find(enemy => enemy.homeX >= chase.gate && clearGrabwellSight(enemy,
+      player.x + player.w / 2 - (enemy.x + enemy.w / 2),
+      player.y + player.h / 2 - (enemy.y + enemy.h / 2), 405, 155));
+    if (!observer || player.hidden) return;
+    shared.galleryAlarm = { since: tickCount };
+  }
+  const alarm = shared.galleryAlarm;
+  if (!alarm.pursuer && tickCount - alarm.since >= 155 && player.x >= chase.gate + 135) {
+    const x = chase.gate + 36;
+    let floor = player.y + player.h < chase.high + 100 ? chase.high : chase.low;
+    while (floor > 0 && solidAt(x, floor - 1)) floor -= 1;
+    while (floor < collision.height && !solidAt(x + 16, floor)) floor += 1;
+    if (floor >= collision.height) return;
+    const pursuer = makeEnemy(["gateWarden", x, floor - 52, chase.gate + 22,
+      x + 1360, "earth", chase.high - 150, chase.low - 45]);
+    pursuer.galleryPursuer = true;
+    enemies.push(pursuer);
+    alarm.pursuer = pursuer;
+  }
+}
+
 function saveSpot() {
   level.checkpoints.forEach(function (spot) {
     if (player.x < spot[0] || (spot[3] && (player.y < spot[3][0] || player.y > spot[3][1]))) return;
@@ -5610,7 +5699,8 @@ function tick() {
   if (level.rubies) tickRubies();
   if (level.rubblePits) tickMineRubble();
   if (level.mineScanners) tickMineSecurity();
-  if (level.relicDiscovery && tickRubyDiscovery()) return;
+  if (level.galleryMemories && tickRubyDiscovery()) return;
+  if (level.galleryChase) tickGalleryChase();
   if (level.icicles) tickIcicles();
   if (level.lights) tickLights();
   if (level.lasers) tickLasers();
@@ -5622,7 +5712,12 @@ function tick() {
   if (level.jungleIntro) tickJungleWatch();
   tickEffects();
   for (let i = 0; i < enemies.length && !endState; i += 1) {
-    enemies[i].kind.tick(enemies[i]);
+    const guard = enemies[i];
+    if (level.galleryChase && guard.homeX >= level.galleryChase.gate && player.x < level.galleryChase.gate) continue;
+    guard.kind.tick(guard);
+    if (level.galleryChase && guard.homeX >= level.galleryChase.gate) {
+      guard.x = Math.max(guard.x, level.galleryChase.gate);
+    }
     if (level.lifts && !enemies[i].thrusting) carryOnLifts(enemies[i]);
     animate(enemies[i]);
   }
@@ -5800,6 +5895,21 @@ function drawHaulageBanks(view, part) {
   }
 }
 
+function drawRestrictedPlate() {
+  paintMineFacet([[-49, -17], [49, -17], [49, 17], [-49, 17]], "#6e626a", "#342936", 3);
+  ctx.fillStyle = "#ba9d87";
+  ctx.fillRect(-46, -15, 92, 3);
+  disc(-23, 0, 13, "#332937", 1);
+  disc(-23, 0, 10, "#e9bb99", 1);
+  ctx.strokeStyle = "#b7494e";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(-23, 0, 11, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-30, 7); ctx.lineTo(-16, -7); ctx.stroke();
+  paintMineFacet([[14, -11], [34, -11], [34, 7], [24, 12], [14, 7]], "#403647", "#ccaa76", 2);
+  paintMineFacet([[24, -8], [30, -2], [24, 5], [18, -2]], "#f0c783");
+  for (const bolt of [-43, 43]) disc(bolt, 11, 1.7, "#e9c3a0", 1);
+}
+
 function drawCarvedMineSign(view, sign) {
   const x = sign.x - view.x, y = sign.y - view.y;
   if (x < -100 || x > view.w + 100 || y < -64 || y > view.h + 38) return;
@@ -5810,6 +5920,11 @@ function drawCarvedMineSign(view, sign) {
   ctx.lineJoin = "round";
   paintMineFacet([[-45, 9], [-35, 11], [-37, 52], [-47, 52]], "#564050");
   paintMineFacet([[40, 9], [48, 8], [47, 52], [39, 52]], "#564050");
+  if (sign.mark === "restricted") {
+    drawRestrictedPlate();
+    ctx.restore();
+    return;
+  }
   paintMineFacet([[-67, -10], [-52, -19], [56, -17], [69, -3], [60, 18], [-61, 16]],
     crystal ? "#695086" : "#795442", "#392b3c", 3);
   paintMineFacet([[-66, -9], [-52, -18], [56, -16], [66, -5], [43, -11], [-55, -11]],
@@ -5972,6 +6087,26 @@ function drawDeepRubyArt(view) {
   for (const sign of level.signs) drawCarvedMineSign(view, sign);
 }
 
+function drawGalleryAlarm(view) {
+  const chase = level.galleryChase;
+  if (!chase) return;
+  const alarm = shared.galleryAlarm;
+  for (const [worldX, floor] of [[chase.gate + 154, chase.low], [chase.gate + 351, chase.high + 30]]) {
+    const x = worldX - view.x, y = floor - view.y - 81;
+    if (x < -70 || x > view.w + 70) continue;
+    ctx.save();
+    ctx.fillStyle = "#594651";
+    ctx.fillRect(x - 4, y + 12, 8, 69);
+    paintMineFacet([[x - 14, y + 12], [x - 12, y - 3], [x + 12, y - 3],
+      [x + 14, y + 12]], alarm ? "#ec6b58" : "#757264", "#392938", 3);
+    if (alarm) {
+      const pulse = 0.35 + 0.3 * Math.sin((tickCount - alarm.since) * 0.13);
+      halo(x, y + 2, 66, "255, 93, 68", pulse);
+    }
+    ctx.restore();
+  }
+}
+
 function drawBottomWorksLight(view) {
   const bottom = level.sections?.find(part => part.district === 2);
   if (!bottom || player.x < bottom.left || player.x >= level.depthShaft.right) return;
@@ -5995,7 +6130,7 @@ function drawBottomWorksLight(view) {
 function draw() {
   if (!artImage || !player) return;
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
-  const serviceLift = level.relicDiscovery && level.lifts.find(lift => lift.summon);
+  const serviceLift = level.galleryMemories && level.lifts.find(lift => lift.summon);
   let shaftDepth = 0;
   let zoom = VIEW_H / level.viewHeight;
   if (serviceLift && player.x + player.w / 2 >= serviceLift.x &&
@@ -6008,7 +6143,7 @@ function draw() {
   const scene = shared.rubyStory;
   const age = scene ? tickCount - scene.start : 0;
   const arrival = scene?.kind === "arrival";
-  const memory = scene?.kind === "memory";
+  const memory = scene && !arrival;
   const duration = scene ? RUBY_STORY[scene.kind].duration : 1;
   const ease = scene ? Math.sin(Math.PI * age / duration) ** 2 : 0;
   if (arrival) zoom *= 1 - 0.18 * ease;
@@ -6028,7 +6163,10 @@ function draw() {
   }
   ctx.save();
   ctx.scale(zoom, zoom);
-  if (level.sections) drawDeepRubyArt(view);
+  if (level.sections) {
+    drawDeepRubyArt(view);
+    drawGalleryAlarm(view);
+  }
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.rubyPortals) {
     drawRelicBaseFacets(view);
@@ -6082,11 +6220,11 @@ function draw() {
     ctx.fillRect(0, 0, view.w, view.h);
   }
   if (memory) {
-    const [left, right] = level.relicDiscovery;
-    const x = (left + right) / 2 - view.x, y = scene.y - view.y - 52;
+    const carving = level.galleryMemories.find(entry => entry.kind === scene.kind);
+    const x = carving.x - view.x, y = scene.y - view.y - 52;
     ctx.save();
     const breath = 0.5 + 0.5 * Math.sin(age * 0.041);
-    halo(x, y, 134 + 14 * breath, "224, 151, 244", ease * (0.34 + breath * 0.16));
+    halo(x, y, 134 + 14 * breath, carving.glow, ease * (0.34 + breath * 0.16));
     ctx.restore();
   }
   drawBottomWorksLight(view);
@@ -6107,7 +6245,7 @@ function draw() {
   if (level.lights) drawLights(view);
   drawScenery(view, true);
   ctx.restore();
-  if (level.relicDiscovery) drawRubyDiscovery();
+  if (level.galleryMemories) drawRubyDiscovery();
   drawTubeLighting(view, zoom);
   if (level.tubeLight || (shared.sunIntro && shared.sunIntro.bangUntil)) {
     ctx.save();

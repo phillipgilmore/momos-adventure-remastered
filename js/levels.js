@@ -287,7 +287,7 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?26",
+    art: "art/ruby.png?27",
     collision: "maps/ruby_block.png?13",
     music: "sound/rubycave_music.mp3",
     alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 12500, 500] }], "dust",
@@ -317,7 +317,6 @@ const LEVELS = {
       { left: 1060, right: 1168, period: 235, offset: 45 },
       { left: 1880, right: 1996, period: 224, offset: 135 }
     ],
-    relicDiscovery: [7960, 8125, 480],
     rubyPortals: [
       { x: 11040, y: 102, rx: 45, ry: 43, color: "255, 222, 136", turn: 1 },
       { x: 11360, y: 469, rx: 58, ry: 53, color: "153, 255, 222", turn: -1 }
@@ -336,13 +335,11 @@ const LEVELS = {
     checkpoints: [[2348, 2305, 559], [3610, 3520, 560], [4230, 4212, 560], [4450, 4420, 560], [5440, 5415, 560], [5800, 5720, 230], [6900, 6780, 230], [9540, 9480, 316],
       [11000, 10900, 518, [390, 558]], [10820, 10720, 136, [0, 220]]],
     enemies: [
-      // The first floor, first lift landing, then the established gallery encounter.
-      ["caveWarden", 480, 539, 245], ["caveWarden", 5860, 210, 90], ["caveWarden", 7830, 217],
+      // The dig entrance is staffed. The shrine itself begins beyond the cargo lift.
+      ["caveWarden", 480, 539, 245],
       ["rookie", 255, 550, 225, 315], ["rookie", 840, 550, 780, 910],
       ["rookie", 1400, 540, 1320, 1470], ["rookie", 2020, 540, 2000, 2030],
-      ["rookie", 5690, 217, 5670, 5730], ["rookie", 5910, 217, 5875, 5918],
-      ["rookie", 7600, 230, 7520, 7680], ["rookie", 8100, 230, 8030, 8180],
-      // The second lift opens onto two routes, with a foreman on each.
+      // Guards pick up the trail beyond the sacred catwalk, on both routes.
       ["caveWarden", 8790, 539, 165], ["caveWarden", 8970, 239, 140],
       ["rookie", 8620, 540, 8540, 8670], ["rookie", 9080, 540, 9015, 9130],
       ["rookie", 8805, 210, 8740, 8820], ["rookie", 9200, 242, 9130, 9215],
@@ -714,7 +711,9 @@ function deepRubyMine(mine) {
     [8330, 8300, 1660]];
   const signs = [{ x: 154, y: 368, title: "GRABWELL" },
     ...districts.map(part => ({ x: part.left + 51, y: part.floor - 52, title: part.title, color: part.color, mark: part.mark })),
-    { x: 8346, y: 1648, title: "LIFT", mark: "descent" },
+    { x: 8346, y: 1648, mark: "restricted" },
+    { x: shaftRight + 94, y: galleryLanding - 52, mark: "restricted" },
+    { x: 6535 + extra, y: galleryDepth + 548, mark: "restricted" },
     { x: 9340 + extra, y: 304 + galleryDepth, title: "◆ ↓    ☀ ↑" }];
   const eastBox = ([x, y, right, bottom]) => [x + extra, y + galleryDepth, right + extra, bottom + galleryDepth];
   const placed = (x, y) => x >= end
@@ -723,6 +722,7 @@ function deepRubyMine(mine) {
     const depth = galleryDepth;
     checkpoints.push([x + extra, spawn + extra, y + depth, band && band.map(value => value + depth)]);
   }
+  checkpoints.push([8460 + extra, 8170 + extra, galleryDepth + 230]);
   const lifts = mine.lifts.filter(lift => lift.summon || lift.x >= 6390).map(lift => {
     if (lift.summon) return { ...lift, x: lift.x + extra, high: shaftTop, low: galleryLanding,
       descent: true, speed: 1.7 };
@@ -735,10 +735,18 @@ function deepRubyMine(mine) {
     mineScanners: scanners, oreSorters: sorters, lifts, checkpoints,
     parkedCarts: mine.parkedCarts.filter(x => x < districts[0].left).map(x => { const [worldX, floor] = placed(x, 600); return { x: worldX, floor }; }),
     rubies: mine.rubies.filter(gem => gem.box[0] < districts[0].left || gem.box[0] >= end).map(gem => gem.box[0] >= end ? { ...gem, box: eastBox(gem.box) } : gem),
-    relicDiscovery: [mine.relicDiscovery[0] + extra, mine.relicDiscovery[1] + extra, mine.relicDiscovery[2] + galleryDepth],
+    galleryMemories: [
+      { x: 6665 + extra, kind: "mother", glow: "237, 161, 218" },
+      { x: 7075 + extra, kind: "elder", glow: "249, 211, 141" },
+      { x: 7445 + extra, kind: "siblings", glow: "149, 223, 232" },
+      { x: 7745 + extra, kind: "courage", glow: "176, 165, 246" },
+      { x: 8050 + extra, kind: "crossroads", glow: "158, 218, 185" }
+    ],
+    galleryFloor: galleryDepth + 600,
+    galleryChase: { gate: 8450 + extra, low: galleryDepth + 600, high: galleryDepth + 270 },
     rubyPortals: mine.rubyPortals.map(portal => ({ ...portal, x: portal.x + extra, y: portal.y + galleryDepth })),
     lasers: mine.lasers.map(([x, y, right, bottom, ...timing]) => [...eastBox([x, y, right, bottom]), ...timing]),
-    enemies: mine.enemies.filter(([, x]) => x < districts[0].left || x >= 6390).map(([kind, x, y, ...args]) => {
+    enemies: mine.enemies.filter(([, x]) => x < districts[0].left || x >= 8450).map(([kind, x, y, ...args]) => {
       const [worldX, worldY] = placed(x, y);
       if (x >= end && ["rookie", "gateWarden"].includes(kind)) {
         args[0] += extra;

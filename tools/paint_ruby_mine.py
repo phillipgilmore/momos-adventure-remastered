@@ -165,7 +165,7 @@ def geode_growth(width, height, roof=False, mirror=False):
     return ImageOps.mirror(result) if mirror else result
 
 
-def carved_ancestor(width, height, seated, mirror):
+def carved_ancestor(width, height, seated, mirror, motif):
     """Proto-zebra relief, dark contour first, then broad polished amethyst planes."""
     tile = Tile(width, height)
     def face(points, color):
@@ -208,6 +208,18 @@ def carved_ancestor(width, height, seated, mirror):
     face([(83, 64), (90, 71), (87, 81), (81, 79)], "#8867a9")
     face([(20, 97), (25, 89), (33, 87), (29, 94), (35, 98)], "#ab8bc3")
     face([(70, 98), (78, 90), (85, 90), (81, 96), (89, 98)], "#aa87c1")
+    stones = {
+        "mother": [(30, 89), (36, 86), (41, 89), (36, 93)],
+        "elder": [(72, 15), (78, 19), (72, 25), (67, 20)],
+        "siblings": [(13, 71), (19, 66), (21, 74), (16, 78)],
+        "courage": [(66, 86), (73, 77), (79, 87), (73, 93)],
+        "crossroads": [(76, 61), (83, 52), (88, 61), (82, 68)]
+    }
+    family_hues = {"mother": "#eaadda", "elder": "#efca8d", "siblings": "#a6dfeb",
+                   "courage": "#c9bbfb", "crossroads": "#a0ddbf"}
+    face(stones[motif], family_hues[motif])
+    if motif in ("siblings", "crossroads"):
+        face([(x + 5, y + 9) for x, y in stones[motif]], "#d2b1e7")
     result = tile.done()
     return ImageOps.mirror(result) if mirror else result
 
@@ -308,14 +320,14 @@ def paint():
                              (10020, 315, 162), (11290, 242, 132), (11740, 272, 185), (11905, 290, 226)]:
         paste(layer, geode_growth(width, height, roof=True, mirror=x % 3 == 0), x - width / 2, -13)
     # Effigies are carved out of the geode itself, rooted into the crystal growth around them.
-    for x, name, width, height, mirror in [
-        (6665, "ancestor-bust", 127, 171, True),
-        (7075, "ancestor-seated", 128, 182, False),
-        (7445, "ancestor-bust", 153, 193, False),
-        (7745, "ancestor-seated", 128, 180, True),
-        (8050, "ancestor-bust", 171, 211, True),
+    for x, seated, width, height, mirror, motif in [
+        (6665, False, 127, 171, True, "mother"),
+        (7075, True, 128, 182, False, "elder"),
+        (7445, False, 153, 193, False, "siblings"),
+        (7745, True, 128, 180, True, "courage"),
+        (8050, False, 171, 211, True, "crossroads"),
     ]:
-        paste_base(layer, carved_ancestor(width, height, name == "ancestor-seated", mirror), x, world.FLOOR + 7)
+        paste_base(layer, carved_ancestor(width, height, seated, mirror, motif), x, world.FLOOR + 7)
 
     paste_base(layer, prop("earth-portal", 302, 216), 11360, 558)
     paste_base(layer, prop("sun-portal", 256, 171), 11040, 176)
