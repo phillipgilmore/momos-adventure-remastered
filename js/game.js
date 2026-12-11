@@ -4364,7 +4364,7 @@ function drawHaulageBackdrop(view, part) {
     paint.drawImage(vein, 0, 0, span, view.h + 76);
     paint.restore();
   }
-  paint.globalAlpha = 0.53;
+  paint.globalAlpha = 0.70;
   paint.fillStyle = base;
   paint.fillRect(l, 0, r - l, view.h);
   for (const [scale, width, height, color, trim] of [[0.17, 390, 490, far, near], [0.36, 545, 550, near, rim]]) {
@@ -4373,7 +4373,7 @@ function drawHaulageBackdrop(view, part) {
       const x = i * width - drift;
       const y = part.floor - 625 - view.y * scale - part.depth * (1 - scale)
         + ((i % 3 + 3) % 3) * 35;
-      paint.globalAlpha = scale === 0.17 ? 0.30 : 0.21;
+      paint.globalAlpha = scale === 0.17 ? 0.83 : 0.72;
       paintMineFacet([[x - 80, y + height], [x + 25, y + 185], [x + 122, y + 81],
         [x + 264, y + 120], [x + width + 36, y + height]], color, null, 0, paint);
       paintMineFacet([[x + 25, y + 185], [x + 122, y + 81], [x + 264, y + 120],
@@ -5825,6 +5825,44 @@ function drawCarvedMineSign(view, sign) {
   ctx.restore();
 }
 
+function drawGeodeCeiling(view, part) {
+  const left = Math.max(part.left, view.x), right = Math.min(part.right, view.x + view.w);
+  const lip = part.depth - view.y;
+  if (right <= left || lip < -35) return;
+  const facetWidth = 84;
+  const edge = index => lip + 10 + Math.sin(index * 1.52) * 17 + Math.sin(index * 0.67) * 9;
+  const start = Math.floor(left / facetWidth), end = Math.ceil(right / facetWidth);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left - view.x, 0, right - left, view.h);
+  ctx.clip();
+  const outline = [[left - view.x, -4], [right - view.x, -4]];
+  for (let i = end; i >= start; i--) outline.push([i * facetWidth - view.x, edge(i)]);
+  const seam = part.left - view.x;
+  const shade = ctx.createLinearGradient(seam, 0, seam + 192, 0);
+  shade.addColorStop(0, "rgba(35, 25, 51, 0.10)");
+  shade.addColorStop(1, "#332447");
+  paintMineFacet(outline, shade);
+  for (let i = start; i < end; i++) {
+    const x = i * facetWidth - view.x, y = edge(i), next = edge(i + 1);
+    const peak = 38 + (i % 5) * 13;
+    ctx.globalAlpha = clamp((i * facetWidth - part.left + 28) / 192, 0.12, 1);
+    paintMineFacet([[x, y], [x + facetWidth, next], [x + 66, next - peak * 0.58],
+      [x + 30, y - peak], [x + 5, y - peak * 0.68]], i % 3 === 1 ? "#5b427a" : "#483461");
+    paintMineFacet([[x + 5, y - peak * 0.68], [x + 30, y - peak], [x + 66, next - peak * 0.58],
+      [x + 44, y - peak * 0.47]], "#624a83");
+    paintMineFacet([[x + 12, y - 5], [x + 34, y - 14], [x + 65, next - 4],
+      [x + 43, y - 6]], "#38284f");
+    if (i % 2 === 0) {
+      paintMineFacet([[x - 18, y - peak - 56], [x + 37, y - peak - 111], [x + 130, y - peak - 83],
+        [x + 159, y - peak - 37], [x + 74, y - peak - 23]], "#3d2c55");
+      paintMineFacet([[x + 37, y - peak - 111], [x + 130, y - peak - 83], [x + 79, y - peak - 70],
+        [x + 2, y - peak - 65]], "#493761");
+    }
+  }
+  ctx.restore();
+}
+
 function drawDeepRubyArt(view) {
   const shaft = level.depthShaft;
   for (const part of level.sections) {
@@ -5837,6 +5875,7 @@ function drawDeepRubyArt(view) {
     const top = Math.max(part.depth, view.y);
     const rockBase = part.depth + 607;
     const bottom = Math.min(rockBase, view.y + view.h);
+    if (part.left === shaft.right) drawGeodeCeiling(view, part);
     if (bottom > top) ctx.drawImage(artImage, part.source + left - part.left, top - part.depth,
       right - left, bottom - top, left - view.x, top - view.y, right - left, bottom - top);
     if (part.left === shaft.right) {
