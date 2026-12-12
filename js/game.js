@@ -206,12 +206,7 @@ function cellAt(x, y) {
     return collision.cells[localY * collision.atlasWidth + x - section.left + section.source];
   }
   const base = collision.cells[y * collision.width + x];
-  if (level.sunGaps && x < 9180) {
-    if (y >= 508 && level.sunGaps.some(([left, right]) => x >= left && x < right)) {
-      return y >= 647 ? PIT : EMPTY;
-    }
-    if (y < 508 && base === PIT) return EMPTY;
-  }
+  if (level.sunHeatFields && x < 9180 && y < 508 && base === PIT) return EMPTY;
   return base;
 }
 
@@ -2148,12 +2143,12 @@ const ENEMIES = {
     },
     tick: tickSunFerry
   },
-  sunKite: {
-    sprite: "sunray", w: 84, h: 32,
+  sunGnat: {
+    sprite: "sunray", w: 42, h: 30,
     setup: function(e) {
       Object.assign(e, {homeY: e.y, lock: 0, dive: 0, recover: 0});
     },
-    tick: tickSunKite
+    tick: tickSunGnat
   },
   // Rideable magic carpets — hop on top, cool off the crust.
   sunCarpet: sunWave(Math.cos, { ride: true, sprite: "suncarpet", w: 230, h: 70, speed: -3.0, amp: 100, mid: 290, period: 210,
@@ -3020,7 +3015,7 @@ function tickSunFerry(e) {
   shared.ridingCarpet = true;
 }
 
-function tickSunKite(e) {
+function tickSunGnat(e) {
   const target = player.x + player.w / 2;
   if (Math.abs(target - e.homeX) > 380) {
     e.lock = 0;
@@ -3028,8 +3023,9 @@ function tickSunKite(e) {
   }
   e.facing = target < e.x + e.w / 2 ? -1 : 1;
   if (!e.dive && !e.recover) {
-    e.x = e.homeX + Math.sin(tickCount * 0.035 + e.homeX) * 78;
-    e.y = e.homeY + Math.cos(tickCount * 0.05) * 19;
+    const wobble = tickCount * 0.032 + e.homeX;
+    e.x = e.homeX + Math.sin(wobble) * 72 + Math.sin(wobble * 4.7) * 24;
+    e.y = e.homeY + Math.cos(wobble * 2.2) * 31 + Math.sin(tickCount * 0.31) * 9;
     const exposed = sunFerryUnder(player) && !sunWingCover();
     e.lock = exposed ? Math.min(28, e.lock + 1) : Math.max(0, e.lock - 3);
     if (e.lock === 28) {
@@ -3041,8 +3037,8 @@ function tickSunKite(e) {
   if (e.dive > 0) {
     e.dive--;
     if (e.dive > 24 && sunWingCover()) e.aimY = Math.min(e.aimY, player.y - 74);
-    e.x = toward(e.x, e.aimX - e.w / 2, 7.3);
-    e.y = toward(e.y, e.aimY, 6.5);
+    e.x = toward(e.x, e.aimX - e.w / 2, 8.0) + Math.sin(e.dive * 0.8) * 1.9;
+    e.y = toward(e.y, e.aimY, 6.9) + Math.sin(e.dive * 1.1) * 3.0;
     if (!sunWingCover()) catchMomo(e);
     if (!e.dive) { e.recover = 105; e.lock = 0; }
   } else if (e.recover > 0) {
@@ -3056,13 +3052,30 @@ function sunFlareState(period, offset) {
   return (tickCount + offset) % period;
 }
 
+const SUN_PLASMA_BASE = 524;
+
+// Both the ribbon and its hit test sample the same arch.
+function solarArcHeight(offset, width, height) {
+  return SUN_PLASMA_BASE - height * Math.sqrt(Math.max(0, 1 - (offset / width) ** 2));
+}
+
 function tickSunFlight() {
-  for (const [x, period, offset] of level.sunFlares) {
-    const state = sunFlareState(period, offset);
-    if (state >= 44 && state < 78 && Math.abs(player.x + player.w / 2 - x) < 18 &&
-        player.y + player.h >= 240) {
-      finish("caught");
-      return;
+  if (!shared.ridingCarpet && player.y + player.h >= 518 &&
+      level.sunHeatFields.some(([left, right]) => player.x + player.w * 0.63 > left && player.x + player.w * 0.37 < right)) {
+    finish("whiteHeat");
+    return;
+  }
+  for (const [x, period, offset, width, height] of level.sunFlares) {
+    const phase = sunFlareState(period, offset);
+    if (phase < 44 || phase >= 78) continue;
+    const middle = player.x + player.w / 2;
+    for (const sample of [middle - 12, middle, middle + 12]) {
+      if (Math.abs(sample - x) > width) continue;
+      const y = solarArcHeight(sample - x, width, height);
+      if (player.y + 5 < y + 8 && player.y + player.h - 5 > y - 8) {
+        finish("caught");
+        return;
+      }
     }
   }
   if (!shared.sunGreeting && player.x >= 2430 && player.y + player.h <= 461 && player.y >= 290) {
@@ -6345,72 +6358,111 @@ function drawBottomWorksLight(view) {
   ctx.restore();
 }
 
-function sunFlightCreature(e, view) {
-  const x = e.x - view.x, y = e.y - view.y;
-  if (x < -e.w - 60 || x > view.w + 60 || y < -100 || y > view.h + 100) return;
-  const kite = e.kind === ENEMIES.sunKite;
-  const palette = kite ? ["#551c36", "#b34853", "#f49165"] :
-    [["#68344d", "#db755d", "#ffe0a4"], ["#4e425e", "#c77588", "#ffe3ca"], ["#355065", "#71a6aa", "#fff1b6"]][e.phase];
-  const [edge, face, light] = palette;
+function drawSunGnat(e, x, y) {
   ctx.save();
-  ctx.translate(x + e.w / 2, y);
-  ctx.scale(e.facing * e.w / 234, e.h / 63);
+  ctx.translate(x + e.w / 2, y + e.h / 2);
+  ctx.scale(e.facing, 1);
   ctx.lineJoin = "round";
-  const beat = Math.sin(tickCount * (kite ? 0.20 : 0.1) + e.homeX * 0.007);
-  const tip = kite ? 53 + beat * 33 : (e.phase === 1 ? 78 : 64) + beat * 19;
-  paintMineFacet([[-40, 21], [-80, 34], [-117, 25], [-108, 47], [-65, 46], [-23, 37]], edge);
-  paintMineFacet([[-46, 22], [-83, 40], [-109, tip], [-78, 57], [-36, 45], [14, 30]], face, edge, 4);
-  paintMineFacet([[-74, 43], [-109, tip], [-64, 53], [-23, 38]], light);
-  paintMineFacet([[-73, 20], [-43, 4], [23, 1], [60, 8], [82, 17], [105, 16],
-    [91, 32], [61, 39], [1, 42], [-52, 35]], face, edge, 4);
-  paintMineFacet([[-50, 13], [-35, 4], [21, 0], [58, 7], [73, 16],
-    [21, 12], [-12, 16]], light);
-  paintMineFacet([[23, 25], [37, 29], [69, 52 + beat * 9], [29, 48], [0, 33]], face, edge, 3);
-  paintMineFacet([[14, 30], [35, 33], [63, 50 + beat * 8], [33, 43]], light);
-  if (!kite && e.phase === 2) {
-    paintMineFacet([[-104, 43], [-126, 52 + beat * 8], [-113, 42], [-130, 31 - beat * 3], [-104, 32]],
-      light, edge, 2.2);
+  const beat = Math.sin(tickCount * 1.45 + e.homeX);
+  const locked = e.lock / 28;
+  halo(-8, 2, 27 + locked * 12, "255, 112, 48", 0.24 + locked * 0.28);
+  ctx.globalAlpha = 1;
+  for (const side of [-1, 1]) {
+    paintMineFacet([[2, side * 4], [-7, side * (21 + beat * 7)], [-21, side * 15],
+      [-11, side * 3]], side < 0 ? "#ffe0a0" : "#f9986e", "#8f4353", 1.7);
   }
-  disc(69, 17, 4.5, "#35243a", 1);
-  disc(70, 16, 1.6, "#fff3d6", 1);
-  if (kite && e.lock) {
-    const lit = e.lock / 28;
-    halo(76, 18, 30, "255, 110, 75", lit * 0.73);
-    glint(76, 18, 5 + lit * 9, "#ffe18f", lit);
+  paintMineFacet([[-11, -5], [-4, -9], [10, -8], [17, -2], [12, 7], [-5, 9], [-13, 4]],
+    "#bd4d50", "#552338", 2.7);
+  paintMineFacet([[-9, 2], [-16, -4], [-24, Math.sin(tickCount * 0.7) * 5], [-15, 7]],
+    "#ff9c5b");
+  disc(8, -2, 4, "#3d253b", 1);
+  disc(9.5, -3.4, 1.5, "#fff0c2", 1);
+  for (let i = 0; i < 5; i++) {
+    const age = (tickCount + i * 7) % 25;
+    const spark = Math.max(0, 1 - age / 25);
+    glint(-15 - age, Math.sin(i * 2.2 + tickCount * 0.16) * (4 + age * 0.6),
+      2 + spark * 2.9, i % 2 ? "#fff1a6" : "#ff8d55", spark);
   }
   ctx.restore();
 }
 
+function sunFlightCreature(e, view) {
+  const x = e.x - view.x, y = e.y - view.y;
+  if (x < -e.w - 60 || x > view.w + 60 || y < -100 || y > view.h + 100) return;
+  if (e.kind === ENEMIES.sunGnat) {
+    drawSunGnat(e, x, y);
+    return;
+  }
+  const [edge, face, light] = [["#673c54", "#dc8b72", "#ffe0a0"],
+    ["#5d4767", "#c98298", "#ffe4cd"], ["#38536b", "#75a9ad", "#fff1b6"]][e.phase];
+  const wing = Math.sin(tickCount * 0.077 + e.homeX * 0.007);
+  ctx.save();
+  ctx.translate(x + e.w / 2, y);
+  ctx.scale(e.facing, 1);
+  ctx.lineJoin = "round";
+  // Long blanket-like fins hang below the bright landing ridge.
+  paintMineFacet([[-68, 26], [-99, 36], [-135, 33 + wing * 9], [-121, 48 + wing * 7],
+    [-78, 51], [-33, 36]], face, edge, 3);
+  paintMineFacet([[-78, 27], [-61, 11], [-41, 2], [26, 1], [68, 7], [93, 17],
+    [107, 27], [96, 42], [61, 48], [-9, 47], [-60, 40]], face, edge, 4);
+  paintMineFacet([[-57, 12], [-38, 4], [25, 2], [66, 8], [83, 17],
+    [39, 14], [-19, 17]], light);
+  paintMineFacet([[-58, 35], [-19, 38], [27, 31], [78, 34],
+    [59, 52 + wing * 13], [29, 62 + wing * 14], [-14, 58 + wing * 11], [-44, 45]], face, edge, 3);
+  paintMineFacet([[-40, 41], [-13, 49], [29, 53 + wing * 10], [63, 42], [49, 49 + wing * 9],
+    [28, 58 + wing * 13], [-16, 54 + wing * 10]], light);
+  for (const fin of [-10, 15, 39]) disc(fin, 25, 2.7, light, 1);
+  disc(77, 23, 7.5, edge, 1);
+  disc(78.5, 21, 3.3, "#fff3d0", 1);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(81, 34); ctx.quadraticCurveTo(90, 40, 98, 33); ctx.stroke();
+  ctx.restore();
+}
+
 function drawSunFlightland(view) {
-  for (const [left, right] of level.sunGaps) {
-    const a = Math.max(left - view.x, 0), b = Math.min(right - view.x, view.w);
+  for (const [left, right] of level.sunHeatFields) {
+    const a = Math.max(left - view.x - 32, 0), b = Math.min(right - view.x + 32, view.w);
     if (b <= a) continue;
-    const y = 508 - view.y;
-    const g = ctx.createLinearGradient(0, y, 0, view.h);
-    g.addColorStop(0, "#e18a62");
-    g.addColorStop(0.16, "#b16b65");
-    g.addColorStop(0.59, "#64405e");
-    g.addColorStop(1, "#332c4a");
-    ctx.fillStyle = g;
-    ctx.fillRect(a, y, b - a, view.h - y);
+    const ground = SUN_PLASMA_BASE - view.y;
+    const warmEdge = ctx.createLinearGradient(left - view.x - 32, 0, right - view.x + 32, 0);
+    warmEdge.addColorStop(0, "transparent");
+    warmEdge.addColorStop(0.08, "#638adbd9");
+    warmEdge.addColorStop(0.52, "#537bd5e8");
+    warmEdge.addColorStop(0.92, "#638adbd9");
+    warmEdge.addColorStop(1, "transparent");
+    ctx.fillStyle = warmEdge;
+    ctx.fillRect(a, ground, b - a, view.h - ground);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(a, y, b - a, view.h - y);
+    ctx.rect(a, ground - 96, b - a, view.h - ground + 96);
     ctx.clip();
-    for (const [world, side] of [[left, 1], [right, -1]]) {
-      const x = world - view.x;
-      if (x < -85 || x > view.w + 85) continue;
-      paintMineFacet([[x, y], [x + side * 20, y + 15], [x + side * 13, y + 43],
-        [x + side * 40, y + 80], [x + side * 48, y + 134], [x, y + 153]],
-        "#d07964", "#a95762", 2);
-      paintMineFacet([[x, y + 30], [x + side * 13, y + 43], [x + side * 40, y + 80],
-        [x + side * 23, y + 90], [x, y + 65]], "#f1ac76");
+    for (let i = Math.floor((view.x + a) / 126) - 1; i * 126 - view.x < b; i++) {
+      const x = i * 126 - view.x;
+      if (x + view.x < left - 18 || x + view.x > right + 18) continue;
+      const skew = (i % 4) * 9;
+      paintMineFacet([[x - 45, ground + 38], [x + 18, ground + 17 + skew],
+        [x + 64, ground + 22 + skew], [x + 128, ground + 14],
+        [x + 70, ground + 35 + skew], [x + 17, ground + 31 + skew]], "#b6eaff36");
+      paintMineFacet([[x - 28, ground + 96], [x + 48, ground + 61 + skew],
+        [x + 117, ground + 72], [x + 62, ground + 85 + skew]], "#514f9c33");
     }
-    for (let i = Math.floor((view.x + a) / 220); i * 220 - view.x < b; i++) {
-      const x = i * 220 - view.x, drift = i % 3 * 14;
-      paintMineFacet([[x - 140, y + 117 + drift], [x - 28, y + 69 + drift],
-        [x + 116, y + 78 + drift], [x + 197, y + 63 + drift], [x + 107, y + 92 + drift],
-        [x - 23, y + 93 + drift]], "rgba(250, 161, 108, 0.14)");
+    for (let i = Math.floor((view.x + a) / 39) - 1; i * 39 - view.x < b; i++) {
+      const x = i * 39 - view.x;
+      if (x + view.x < left - 5 || x + view.x > right + 5) continue;
+      const flicker = 27 + (Math.sin(i * 1.8 + tickCount * 0.12) + 1) * 18;
+      const lean = Math.sin(tickCount * 0.11 + i * 5) * 11;
+      const plasma = ctx.createLinearGradient(0, ground - flicker, 0, ground + 18);
+      plasma.addColorStop(0, "#6dceff22");
+      plasma.addColorStop(0.48, "#9feaff");
+      plasma.addColorStop(0.83, "#fffdfa");
+      plasma.addColorStop(1, "#91caff");
+      paintMineFacet([[x - 21, ground + 5], [x - 15, ground - flicker * 0.48],
+        [x + lean, ground - flicker], [x + 8, ground - flicker * 0.46],
+        [x + 27, ground + 5]], plasma);
+      if (i % 3 === 0) glint(x + lean, ground - flicker - 1, 3, "#e5f8ff",
+        (Math.sin(i + tickCount * 0.13) + 1) * 0.45);
     }
     ctx.restore();
   }
@@ -6427,18 +6479,34 @@ function drawSunFlightland(view) {
 }
 
 function drawSunFlightHazards(view) {
-  for (const [x, period, offset] of level.sunFlares) {
-    const at = x - view.x, phase = sunFlareState(period, offset);
-    if (at < -24 || at > view.w + 24 || phase >= 78) continue;
-    const y = 530 - view.y;
+  for (const [x, period, offset, width, height] of level.sunFlares) {
+    const center = x - view.x, phase = sunFlareState(period, offset);
+    if (center + width < -24 || center - width > view.w + 24 || phase >= 78) continue;
     const live = phase >= 44;
-    const top = live ? 240 - view.y : y - 16 - phase * 0.9;
-    const glow = ctx.createLinearGradient(0, y, 0, top);
-    glow.addColorStop(0, "#ffd575");
-    glow.addColorStop(0.55, live ? "#ee8262" : "#ffc36899");
-    glow.addColorStop(1, live ? "#ffb963bb" : "#ffb96300");
-    paintMineFacet([[at - (live ? 17 : 7), y], [at - 9, top + 22],
-      [at + 2 + Math.sin(tickCount * 0.6) * 6, top], [at + 11, top + 35], [at + 17, y]], glow);
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let point = 0; point <= 40; point++) {
+      const dx = -width + point * width / 20;
+      const y = solarArcHeight(dx, width, height) - view.y;
+      if (!point) ctx.moveTo(center + dx, y);
+      else ctx.lineTo(center + dx, y);
+    }
+    if (live) {
+      for (const [line, color] of [[24, "#e44f7444"], [15, "#ed866dc0"], [8, "#ffd98d"], [3, "#fffbed"]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = line;
+        ctx.stroke();
+      }
+    } else {
+      ctx.setLineDash([6, 10]);
+      ctx.lineDashOffset = -phase;
+      ctx.lineWidth = 1.6 + phase / 26;
+      ctx.strokeStyle = "rgba(255, 230, 172, " + (0.20 + phase / 76) + ")";
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 }
 
@@ -6556,7 +6624,7 @@ function draw() {
   }
   enemies.forEach(function (enemy) {
     if (enemy.gone) return;
-    if (enemy.kind === ENEMIES.sunFerry || enemy.kind === ENEMIES.sunKite) {
+    if (enemy.kind === ENEMIES.sunFerry || enemy.kind === ENEMIES.sunGnat) {
       sunFlightCreature(enemy, view);
       return;
     }

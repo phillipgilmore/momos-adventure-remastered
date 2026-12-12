@@ -370,8 +370,8 @@ const LEVELS = {
     player: { x: 180, y: 80, outfit: "shades", jump: -10 },
     // From unhurried boarding, through hunting grounds, into the rift's flare belt.
     sunPerches: [[2445, 2710, 446], [4810, 5160, 436], [7540, 7850, 443]],
-    sunGaps: [[625, 1170], [1630, 2230], [2940, 4650], [5380, 7440], [8030, 9095]],
-    sunFlares: [[6770, 224, 0], [7210, 199, 80], [8610, 210, 71]],
+    sunHeatFields: [[625, 1170], [1630, 2230], [2940, 4650], [5380, 7440], [8030, 9095]],
+    sunFlares: [[6770, 224, 0, 108, 304], [7210, 199, 80, 96, 268], [8610, 210, 71, 119, 307]],
     checkpoints: [[2445, 2510, 406, [350, 412]], [4810, 4890, 396, [330, 413]],
       [7540, 7660, 403, [340, 418]]],
     enemies: [
@@ -382,11 +382,11 @@ const LEVELS = {
       ["sunFerry", 5165, 393, 6200, 283, 2, 5.4],
       ["sunFerry", 6440, 327, 7450, 313, 2, 5.5],
       ["sunFerry", 7850, 390, 9230, 366, 2, 5.6],
-      ["sunKite", 3280, 201], ["sunKite", 4170, 190],
-      ["sunKite", 5795, 194], ["sunKite", 8245, 191],
+      ["sunGnat", 3280, 201], ["sunGnat", 4170, 190],
+      ["sunGnat", 5795, 194], ["sunGnat", 8245, 191],
       ["sunGuard", 9000, 270], ["sunGuard3", 9000, 270]
     ],
-    pit: { ...MODALS.dizzy, title: "Momo missed the updraft!", action: "Try Again" },
+    whiteHeat: { ...MODALS.toasted, title: "White-hot plasma! Stay airborne", action: "Try Again" },
     caught: MODALS.toasted,
     next: "cloud",
     blueNext: "cloud"
