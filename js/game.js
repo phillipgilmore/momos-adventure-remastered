@@ -205,7 +205,14 @@ function cellAt(x, y) {
     if (localY >= collision.atlasHeight) return SOLID;
     return collision.cells[localY * collision.atlasWidth + x - section.left + section.source];
   }
-  return collision.cells[y * collision.width + x];
+  const base = collision.cells[y * collision.width + x];
+  if (level.sunGaps && x < 9180) {
+    if (y >= 508 && level.sunGaps.some(([left, right]) => x >= left && x < right)) {
+      return y >= 647 ? PIT : EMPTY;
+    }
+    if (y < 508 && base === PIT) return EMPTY;
+  }
+  return base;
 }
 
 function mapSolidAt(x, y) {
@@ -2134,6 +2141,20 @@ const ENEMIES = {
   sunWaveLow: sunWave(Math.sin, { ride: true, sprite: "suncarpet", mid: 360, amp: 100, aura: "rgba(255,160,60,0.3)" }),
   sunCircle: sunCircle(false, { cx: 9000, cy: 280, r: 180, sprite: "sunray" }),
   sunCircle2: sunCircle(true, { cx: 9000, cy: 280, r: 180, phase: 1.2, sprite: "sunray" }),
+  sunFerry: {
+    sprite: "suncarpet", w: 234, h: 63, ride: true,
+    setup: function(e, [, , y, right, farY, phase, pace]) {
+      Object.assign(e, {homeY: y, farX: right, farY, phase, pace, wait: 0, outbound: false});
+    },
+    tick: tickSunFerry
+  },
+  sunKite: {
+    sprite: "sunray", w: 84, h: 32,
+    setup: function(e) {
+      Object.assign(e, {homeY: e.y, lock: 0, dive: 0, recover: 0});
+    },
+    tick: tickSunKite
+  },
   // Rideable magic carpets — hop on top, cool off the crust.
   sunCarpet: sunWave(Math.cos, { ride: true, sprite: "suncarpet", w: 230, h: 70, speed: -3.0, amp: 100, mid: 290, period: 210,
     turnL: 380, turnR: 9000, aura: "rgba(255,230,120,0.35)" }),
@@ -2943,6 +2964,7 @@ function softSolidAt(x, y, passingCart) {
       if (x >= cab.x0 && x < cab.x1 && y >= cab.y && y < cab.y + 3) return true;
     }
   }
+  if (level.sunPerches?.some(([left, right, top]) => x >= left && x < right && y >= top && y < top + 3)) return true;
   // Rideable sun carpets: only their top strip is solid.
   if (enemies) {
     for (let i = 0; i < enemies.length; i += 1) {
@@ -2954,12 +2976,106 @@ function softSolidAt(x, y, passingCart) {
   return false;
 }
 
+function sunFerryUnder(body) {
+  return enemies.find(e => e.kind === ENEMIES.sunFerry && body.downwardForce >= 0 &&
+    body.x + body.w > e.x + 9 && body.x < e.x + e.w - 9 &&
+    Math.abs(body.y + body.h - e.y) < 10);
+}
+
+function sunWingCover() {
+  const mount = sunFerryUnder(player);
+  return Boolean(mount && mount.phase > 0 && keys.down && !keys.left && !keys.right);
+}
+
+function tickSunFerry(e) {
+  if (sunScripted()) return;
+  const rider = sunFerryUnder(player) === e;
+  const before = e.x;
+  if (e.x === e.homeX && !rider && !e.outbound) {
+    e.y = e.homeY;
+    return;
+  }
+  if (e.wait > 0) {
+    e.wait--;
+  } else {
+    if (e.x === e.homeX) e.outbound = true;
+    e.x = toward(e.x, e.outbound ? e.farX : e.homeX, e.pace);
+    if (e.x === e.farX) {
+      e.outbound = false;
+      e.wait = 110;
+    }
+  }
+  const progress = (e.x - e.homeX) / (e.farX - e.homeX);
+  e.y = e.homeY + (e.farY - e.homeY) * progress -
+    Math.sin(Math.PI * progress) * (e.phase === 2 ? 94 : 38) +
+    Math.sin(progress * Math.PI * 4) * (e.phase === 2 ? 18 : 7);
+  e.facing = e.outbound || e.wait ? 1 : -1;
+  if (!rider) return;
+  if (e.phase === 1 && !shared.sunShadeCoach) {
+    shared.sunShadeCoach = tickCount;
+  }
+  player.x += e.x - before;
+  player.y = e.y - player.h;
+  player.downwardForce = 0;
+  shared.ridingCarpet = true;
+}
+
+function tickSunKite(e) {
+  const target = player.x + player.w / 2;
+  if (Math.abs(target - e.homeX) > 380) {
+    e.lock = 0;
+    return;
+  }
+  e.facing = target < e.x + e.w / 2 ? -1 : 1;
+  if (!e.dive && !e.recover) {
+    e.x = e.homeX + Math.sin(tickCount * 0.035 + e.homeX) * 78;
+    e.y = e.homeY + Math.cos(tickCount * 0.05) * 19;
+    const exposed = sunFerryUnder(player) && !sunWingCover();
+    e.lock = exposed ? Math.min(28, e.lock + 1) : Math.max(0, e.lock - 3);
+    if (e.lock === 28) {
+      e.dive = 43;
+      e.aimX = target;
+      e.aimY = player.y + 14;
+    }
+  }
+  if (e.dive > 0) {
+    e.dive--;
+    if (e.dive > 24 && sunWingCover()) e.aimY = Math.min(e.aimY, player.y - 74);
+    e.x = toward(e.x, e.aimX - e.w / 2, 7.3);
+    e.y = toward(e.y, e.aimY, 6.5);
+    if (!sunWingCover()) catchMomo(e);
+    if (!e.dive) { e.recover = 105; e.lock = 0; }
+  } else if (e.recover > 0) {
+    e.recover--;
+    e.x = toward(e.x, e.homeX, 3.8);
+    e.y = toward(e.y, e.homeY, 4.1);
+  }
+}
+
+function sunFlareState(period, offset) {
+  return (tickCount + offset) % period;
+}
+
+function tickSunFlight() {
+  for (const [x, period, offset] of level.sunFlares) {
+    const state = sunFlareState(period, offset);
+    if (state >= 44 && state < 78 && Math.abs(player.x + player.w / 2 - x) < 18 &&
+        player.y + player.h >= 240) {
+      finish("caught");
+      return;
+    }
+  }
+  if (!shared.sunGreeting && player.x >= 2430 && player.y + player.h <= 461 && player.y >= 290) {
+    shared.sunGreeting = tickCount;
+  }
+}
+
 function carryOnCarpets(b) {
-  shared.ridingCarpet = false;
+  shared.ridingCarpet = Boolean(level.sunPerches && sunFerryUnder(b));
   if (!enemies || b.downwardForce < 0) return;
   for (let i = 0; i < enemies.length; i += 1) {
     const e = enemies[i];
-    if (!e.kind.ride || e.gone) continue;
+    if (!e.kind.ride || e.gone || e.kind === ENEMIES.sunFerry) continue;
     const feet = b.y + b.h;
     if (feet < e.y - 8 || feet > e.y + e.h * 0.45) continue;
     if (b.x + b.w <= e.x + 6 || b.x >= e.x + e.w - 6) continue;
@@ -3061,7 +3177,7 @@ function tickSunIntro() {
       player.speed = 0;
       if (intro.t > 12) {
         intro.hops += 1;
-        if (intro.hops >= 4) {
+        if (intro.hops >= 2) {
           intro.phase = "point";
           intro.t = 0;
         } else {
@@ -3078,7 +3194,7 @@ function tickSunIntro() {
   } else if (intro.phase === "point") {
     player.speed = 0;
     player.facing = 1;
-    if (intro.t > 55) endSunIntro();
+    if (intro.t > 42) endSunIntro();
   }
 }
 
@@ -3089,7 +3205,7 @@ function drawSunHint() {
       // brief tip after handover
       ctx.font = "16px Georgia";
       ctx.fillStyle = "rgba(20, 8, 0, 0.55)";
-      const tip = "Hot crust — hop the carpets!";
+      const tip = "Ride the sun creatures to cool off";
       const tw = ctx.measureText(tip).width;
       ctx.fillRect(VIEW_W / 2 - tw / 2 - 14, 58, tw + 28, 32);
       ctx.fillStyle = "#fff6e4";
@@ -3098,7 +3214,7 @@ function drawSunHint() {
     return;
   }
   let tip = "Ouch! Hot feet!";
-  if (intro.phase === "point") tip = "Ride the sun carpets to cool off";
+  if (intro.phase === "point") tip = "Aim for the bright backs";
   ctx.font = "18px Georgia";
   ctx.fillStyle = "rgba(20, 8, 0, 0.6)";
   const tw = ctx.measureText(tip).width;
@@ -5822,7 +5938,10 @@ function tick() {
   }
   // Carpets move in the enemy tick; ride them after, then update surface heat.
   if (!riding && !scripting) carryOnCarpets(player);
-  if (!riding && !scripting) tickHeat();
+  if (!riding && !scripting) {
+    if (level.sunPerches) tickSunFlight();
+    if (!endState) tickHeat();
+  }
 }
 
 function clamp(value, low, high) {
@@ -6226,6 +6345,143 @@ function drawBottomWorksLight(view) {
   ctx.restore();
 }
 
+function sunFlightCreature(e, view) {
+  const x = e.x - view.x, y = e.y - view.y;
+  if (x < -e.w - 60 || x > view.w + 60 || y < -100 || y > view.h + 100) return;
+  const kite = e.kind === ENEMIES.sunKite;
+  const palette = kite ? ["#551c36", "#b34853", "#f49165"] :
+    [["#68344d", "#db755d", "#ffe0a4"], ["#4e425e", "#c77588", "#ffe3ca"], ["#355065", "#71a6aa", "#fff1b6"]][e.phase];
+  const [edge, face, light] = palette;
+  ctx.save();
+  ctx.translate(x + e.w / 2, y);
+  ctx.scale(e.facing * e.w / 234, e.h / 63);
+  ctx.lineJoin = "round";
+  const beat = Math.sin(tickCount * (kite ? 0.20 : 0.1) + e.homeX * 0.007);
+  const tip = kite ? 53 + beat * 33 : (e.phase === 1 ? 78 : 64) + beat * 19;
+  paintMineFacet([[-40, 21], [-80, 34], [-117, 25], [-108, 47], [-65, 46], [-23, 37]], edge);
+  paintMineFacet([[-46, 22], [-83, 40], [-109, tip], [-78, 57], [-36, 45], [14, 30]], face, edge, 4);
+  paintMineFacet([[-74, 43], [-109, tip], [-64, 53], [-23, 38]], light);
+  paintMineFacet([[-73, 20], [-43, 4], [23, 1], [60, 8], [82, 17], [105, 16],
+    [91, 32], [61, 39], [1, 42], [-52, 35]], face, edge, 4);
+  paintMineFacet([[-50, 13], [-35, 4], [21, 0], [58, 7], [73, 16],
+    [21, 12], [-12, 16]], light);
+  paintMineFacet([[23, 25], [37, 29], [69, 52 + beat * 9], [29, 48], [0, 33]], face, edge, 3);
+  paintMineFacet([[14, 30], [35, 33], [63, 50 + beat * 8], [33, 43]], light);
+  if (!kite && e.phase === 2) {
+    paintMineFacet([[-104, 43], [-126, 52 + beat * 8], [-113, 42], [-130, 31 - beat * 3], [-104, 32]],
+      light, edge, 2.2);
+  }
+  disc(69, 17, 4.5, "#35243a", 1);
+  disc(70, 16, 1.6, "#fff3d6", 1);
+  if (kite && e.lock) {
+    const lit = e.lock / 28;
+    halo(76, 18, 30, "255, 110, 75", lit * 0.73);
+    glint(76, 18, 5 + lit * 9, "#ffe18f", lit);
+  }
+  ctx.restore();
+}
+
+function drawSunFlightland(view) {
+  for (const [left, right] of level.sunGaps) {
+    const a = Math.max(left - view.x, 0), b = Math.min(right - view.x, view.w);
+    if (b <= a) continue;
+    const y = 508 - view.y;
+    const g = ctx.createLinearGradient(0, y, 0, view.h);
+    g.addColorStop(0, "#e18a62");
+    g.addColorStop(0.16, "#b16b65");
+    g.addColorStop(0.59, "#64405e");
+    g.addColorStop(1, "#332c4a");
+    ctx.fillStyle = g;
+    ctx.fillRect(a, y, b - a, view.h - y);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(a, y, b - a, view.h - y);
+    ctx.clip();
+    for (const [world, side] of [[left, 1], [right, -1]]) {
+      const x = world - view.x;
+      if (x < -85 || x > view.w + 85) continue;
+      paintMineFacet([[x, y], [x + side * 20, y + 15], [x + side * 13, y + 43],
+        [x + side * 40, y + 80], [x + side * 48, y + 134], [x, y + 153]],
+        "#d07964", "#a95762", 2);
+      paintMineFacet([[x, y + 30], [x + side * 13, y + 43], [x + side * 40, y + 80],
+        [x + side * 23, y + 90], [x, y + 65]], "#f1ac76");
+    }
+    for (let i = Math.floor((view.x + a) / 220); i * 220 - view.x < b; i++) {
+      const x = i * 220 - view.x, drift = i % 3 * 14;
+      paintMineFacet([[x - 140, y + 117 + drift], [x - 28, y + 69 + drift],
+        [x + 116, y + 78 + drift], [x + 197, y + 63 + drift], [x + 107, y + 92 + drift],
+        [x - 23, y + 93 + drift]], "rgba(250, 161, 108, 0.14)");
+    }
+    ctx.restore();
+  }
+  for (const [left, right, top] of level.sunPerches) {
+    const a = left - view.x, b = right - view.x, y = top - view.y;
+    if (b < -30 || a > view.w + 30) continue;
+    paintMineFacet([[a - 2, y + 4], [a + 26, y - 2], [b - 27, y - 3], [b + 1, y + 4],
+      [b - 33, y + 21], [a + 58, y + 29], [a + 14, y + 16]], "#ad8d8d", "#61384f", 3);
+    paintMineFacet([[a + 4, y + 3], [a + 26, y - 2], [b - 27, y - 3], [b - 6, y + 4],
+      [b - 41, y + 9], [a + 36, y + 8]], "#ffe1b2");
+    paintMineFacet([[a + 20, y + 15], [b - 27, y + 10], [b - 38, y + 22], [a + 57, y + 29]], "#7e6482");
+    for (const x of [a + 25, b - 26]) crystalGlint(x, y + 4, left / 75 + x / 200, 5, "#fff9d2");
+  }
+}
+
+function drawSunFlightHazards(view) {
+  for (const [x, period, offset] of level.sunFlares) {
+    const at = x - view.x, phase = sunFlareState(period, offset);
+    if (at < -24 || at > view.w + 24 || phase >= 78) continue;
+    const y = 530 - view.y;
+    const live = phase >= 44;
+    const top = live ? 240 - view.y : y - 16 - phase * 0.9;
+    const glow = ctx.createLinearGradient(0, y, 0, top);
+    glow.addColorStop(0, "#ffd575");
+    glow.addColorStop(0.55, live ? "#ee8262" : "#ffc36899");
+    glow.addColorStop(1, live ? "#ffb963bb" : "#ffb96300");
+    paintMineFacet([[at - (live ? 17 : 7), y], [at - 9, top + 22],
+      [at + 2 + Math.sin(tickCount * 0.6) * 6, top], [at + 11, top + 35], [at + 17, y]], glow);
+  }
+}
+
+function drawSunWingCover(view) {
+  const e = sunFerryUnder(player);
+  const x = player.x + player.w / 2 - view.x, y = e.y - view.y;
+  paintMineFacet([[x - 27, y + 3], [x - 20, y - 21], [x - 4, y - 32],
+    [x + 23, y - 23], [x + 33, y + 3]], e.phase === 2 ? "#79a4a8" : "#dc9b9b", "#554661", 2.5);
+  paintMineFacet([[x - 20, y - 21], [x - 4, y - 32], [x + 23, y - 23], [x - 3, y - 24]], "#f6dfbd");
+}
+
+function drawSunShadeCue(view) {
+  const age = tickCount - (shared.sunShadeCoach || -999);
+  if (age > 125 || age < 10 || sunWingCover()) return;
+  const x = player.x + player.w / 2 - view.x, y = player.y - view.y - 36;
+  ctx.save();
+  ctx.globalAlpha = clamp(Math.min((age - 10) / 12, (125 - age) / 20), 0, 1);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 13px system-ui, sans-serif";
+  const label = "↓ Tuck under the fin";
+  const w = ctx.measureText(label).width + 22;
+  ctx.fillStyle = "#492a43";
+  ctx.fillRect(x - w / 2, y - 11, w, 22);
+  ctx.fillStyle = "#fff0c9";
+  ctx.fillText(label, x, y);
+  ctx.restore();
+}
+
+function drawSunGreeting(view) {
+  if (!shared.sunGreeting) return;
+  const age = tickCount - shared.sunGreeting;
+  if (age > 145) return;
+  const x = 2545 - view.x, y = 366 - view.y;
+  const glow = clamp(Math.min(age / 22, (145 - age) / 36), 0, 1);
+  ctx.save();
+  halo(x, y + 22, 116, "255, 199, 116", glow * 0.42);
+  ctx.globalAlpha = glow * 0.44;
+  visionZebra(x - 16, y - 7, 0.49, false, 1);
+  for (let i = 0; i < 5; i++) glint(x - 36 + i * 19, y - 14 - Math.sin(i) * 24, 4, "#fff3c8", glow * 0.62);
+  ctx.restore();
+}
+
 function draw() {
   if (!artImage || !player) return;
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
@@ -6265,6 +6521,7 @@ function draw() {
     drawGalleryAlarm(view);
   }
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
+  if (level.sunPerches) drawSunFlightland(view);
   if (level.rubyPortals) {
     drawRelicBaseFacets(view);
     drawGeodeShimmer(view);
@@ -6293,8 +6550,16 @@ function draw() {
   if (level.fields) drawFields(view);
   if (level.lever) drawLever(view);
   if (level.lasers) drawLasers(view);
+  if (level.sunPerches) {
+    drawSunFlightHazards(view);
+    drawSunGreeting(view);
+  }
   enemies.forEach(function (enemy) {
     if (enemy.gone) return;
+    if (enemy.kind === ENEMIES.sunFerry || enemy.kind === ENEMIES.sunKite) {
+      sunFlightCreature(enemy, view);
+      return;
+    }
     // The boulder fades as it melts into the pool, and a fallen rock as it sinks into the floor.
     if (enemy.sinking) ctx.globalAlpha = Math.max(0.12, 1 - (enemy.melt || 0) / 95);
     else if (enemy.punched) ctx.globalAlpha = Math.max(0, 1 - enemy.punched / ROCK_SINK);
@@ -6321,6 +6586,10 @@ function draw() {
   const oreCover = shuttle && coveredByOre(shuttle);
   drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
   if (oreCover) drawOreCover(view, shuttle);
+  if (level.sunPerches) {
+    if (sunWingCover()) drawSunWingCover(view);
+    else drawSunShadeCue(view);
+  }
   const startled = age - RUBY_STORY.walk;
   if (arrival && startled > 0 && startled < RUBY_STORY.surprise) {
     const x = player.x + player.w / 2 - view.x;
@@ -6439,7 +6708,7 @@ async function startLevel(id, retry) {
   enemies = level.enemies.map(makeEnemy);
   tickCount = 0;
   if (level.tubeLight) prepareLavaRunPlayer();
-  if (level.sunIntro) beginSunIntro();
+  if (level.sunIntro && !(retry && savedSpot?.level === id)) beginSunIntro();
   if (level.beachIntro) beginBeachIntro();
   if (level.jungleIntro) beginJungleIntro(!!retry);
   startLoop();

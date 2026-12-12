@@ -368,16 +368,25 @@ const LEVELS = {
     idle: "animate",
     dust: "#fff0a3",
     player: { x: 180, y: 80, outfit: "shades", jump: -10 },
-    // Early stretch is carpets to learn riding; sparks and embers show up later.
-    enemies: [].concat(
-      spots("sunCarpet", [[520, 300], [980, 280], [1500, 320], [2100, 260], [2800, 300], [3600, 250],
-        [4500, 310], [5400, 270], [6300, 300], [7200, 280]]),
-      spots("sunRibbon", [[1800, 220], [3200, 200], [5000, 230], [6800, 210]]),
-      spots("sunSail", [[2600, 340], [4200, 360], [6000, 330]]),
-      spots("sunSpark", [[3100, 160], [4500, 180], [6200, 170], [7800, 190]]),
-      spots("sunEmber", [[3400, 400], [5200, 390], [7000, 370]]),
-      [["sunGuard", 9000, 270], ["sunGuard2", 9000, 270], ["sunGuard3", 9000, 270]]
-    ),
+    // From unhurried boarding, through hunting grounds, into the rift's flare belt.
+    sunPerches: [[2445, 2710, 446], [4810, 5160, 436], [7540, 7850, 443]],
+    sunGaps: [[625, 1170], [1630, 2230], [2940, 4650], [5380, 7440], [8030, 9095]],
+    sunFlares: [[6770, 224, 0], [7210, 199, 80], [8610, 210, 71]],
+    checkpoints: [[2445, 2510, 406, [350, 412]], [4810, 4890, 396, [330, 413]],
+      [7540, 7660, 403, [340, 418]]],
+    enemies: [
+      ["sunFerry", 300, 424, 1210, 353, 0, 4.2],
+      ["sunFerry", 1450, 402, 2410, 351, 0, 4.7],
+      ["sunFerry", 2730, 397, 3720, 302, 1, 4.8],
+      ["sunFerry", 3955, 347, 4680, 306, 1, 4.9],
+      ["sunFerry", 5165, 393, 6200, 283, 2, 5.4],
+      ["sunFerry", 6440, 327, 7450, 313, 2, 5.5],
+      ["sunFerry", 7850, 390, 9230, 366, 2, 5.6],
+      ["sunKite", 3280, 201], ["sunKite", 4170, 190],
+      ["sunKite", 5795, 194], ["sunKite", 8245, 191],
+      ["sunGuard", 9000, 270], ["sunGuard3", 9000, 270]
+    ],
+    pit: { ...MODALS.dizzy, title: "Momo missed the updraft!", action: "Try Again" },
     caught: MODALS.toasted,
     next: "cloud",
     blueNext: "cloud"
