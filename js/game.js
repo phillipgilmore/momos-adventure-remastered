@@ -1547,12 +1547,19 @@ function tickWardenBurnout(e) {
 }
 
 function tickGateWarden(e) {
+  const galleryGuard = level.galleryChase && e.homeX >= level.galleryChase.gate;
+  const restricted = galleryGuard && player.x < level.galleryChase.gate;
+  if (restricted) {
+    e.net = null;
+    e.windup = 0;
+  }
   if (e.net) tickGuardNet(e);
   if (endState || e.gone || tickWardenBurnout(e)) return;
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
-  const alerted = shared.galleryAlarm && e.homeX >= level.galleryChase.gate;
-  const sees = clearGrabwellSight(e, dx, dy, alerted ? 390 : e.solar ? 345 : 310, e.solar ? 210 : 155);
+  const alerted = galleryGuard && shared.galleryAlarm;
+  const sight = alerted ? 460 : e.solar ? 345 : 310;
+  const sees = !restricted && clearGrabwellSight(e, dx, dy, sight, e.solar ? 210 : 170);
   const rally = grabwellRally(e, 190);
   if (!e.solar && e.thrusting) e.packHeat += 1;
   const previousX = e.x;
@@ -1575,7 +1582,7 @@ function tickGateWarden(e) {
       const laneBias = span > 140 ? Math.sign(field) * span * 0.12 : 0;
       const patrolY = (e.airTop + e.airBottom) / 2 + Math.sin(tickCount / 60 + e.homeX / 113) * span * 0.43 + laneBias;
       const targetY = sees || e.galleryPursuer ? player.y - (e.solar ? 32 : 52) : patrolY;
-      const pace = sees ? (e.solar ? 2.25 : 1.65) : 0.95;
+      const pace = sees ? (e.solar ? 2.25 : 1.8) : galleryGuard ? 1.3 : 0.95;
       // Keep a firing gap. Close targets prompt a retreat instead of a dive into Momo.
       const direction = !sees || Math.abs(dx) > 175 ? e.facing : Math.abs(dx) < 80 ? -e.facing : 0;
       const targetX = e.galleryPursuer && !sees
@@ -1611,8 +1618,11 @@ function tickGateWarden(e) {
   }
 
   // A wall can stop this beat before the room's nominal patrol boundary.
+  if (e.noticedAt && tickCount - e.noticedAt < 30 && !e.windup) {
+    e.pose = 2 + Math.floor((tickCount - e.noticedAt) / 8) % 2;
+  }
   if (!sees && e.pose <= 2 && previousX === e.x) e.facing *= -1;
-  catchMomo(e);
+  if (!restricted) catchMomo(e);
 }
 
 function launchGuardNet(e) {
@@ -1867,6 +1877,15 @@ const ENEMIES = {
     tick: tickGateWarden,
     draw: function (e, view) {
       drawWardenThrust(e, view);
+      if (e.noticedAt && tickCount - e.noticedAt < 32) {
+        const age = tickCount - e.noticedAt;
+        const x = e.x + e.w / 2 + e.facing * 11 - view.x;
+        const y = e.y + 7 - view.y;
+        ctx.save();
+        halo(x, y, 17, "255, 155, 97", 0.65 * (1 - age / 32));
+        glint(x, y, 4 + (age % 7), "#ffda97", 1 - age / 32);
+        ctx.restore();
+      }
       if (e.burnout) drawGrabwellCall(e.solar ? "THRUSTER FAULT!" : "RECHARGING", e, view);
       else if (e.windup > 0) drawGrabwellCall(e.solar ? "LASER NET!" : "NET!", e, view);
       if (e.net) drawGuardNet(e.net, view);
@@ -4232,54 +4251,53 @@ function drawGemPlatform(x, y, w, h, shake) {
   ctx.restore();
 }
 
-const RUBY_STORY = {
-  arrival: { walk: 62, surprise: 45, duration: 278 },
-  mother: { duration: 308 },
-  elder: { duration: 205 },
-  siblings: { duration: 202 },
-  courage: { duration: 215 },
-  crossroads: { duration: 223 }
-};
+const RUBY_STORY = { walk: 62, surprise: 45, duration: 278 };
+const GALLERY_ECHO_LIFE = 74;
 let rubyStorySeen = {};
 
 function tickRubyDiscovery() {
   const center = player.x + player.w / 2;
   const lift = level.lifts.find(cab => cab.descent);
+  const feet = player.y + player.h;
   const atLanding = shared.service?.[lift.x]?.phase === "hold" &&
-    center >= lift.x && center < lift.x + lift.w &&
-    Math.abs(player.y + player.h - lift.low) <= 2;
-  let kind;
-  if (!rubyStorySeen.arrival && atLanding) kind = "arrival";
-  else if (!shared.galleryAlarm && player.y + player.h >= level.galleryFloor - 3 && onGround(player)) {
-    const carving = level.galleryMemories.find(memory =>
-      Math.abs(center - memory.x) <= 62 && !rubyStorySeen[memory.kind]);
-    kind = carving?.kind;
+    center >= lift.x && center < lift.x + lift.w && Math.abs(feet - lift.low) <= 2;
+  if (!rubyStorySeen.arrival && atLanding) {
+    shared.rubyStory = { start: tickCount };
+    player.speed = 0;
+    player.hidden = false;
+    player.facing = 1;
+    return true;
   }
-  if (!kind) return false;
-  shared.rubyStory = { kind, start: tickCount, y: player.y };
-  player.speed = 0;
-  player.hidden = false;
-  player.facing = 1;
-  return true;
+  if (shared.galleryEcho && tickCount - shared.galleryEcho.start >= GALLERY_ECHO_LIFE) {
+    shared.galleryEcho = null;
+  }
+  if (!rubyStorySeen.arrival || shared.galleryAlarm || Math.abs(feet - level.galleryWalk) > 90) return false;
+  const carving = level.galleryMemories.find(memory =>
+    Math.abs(center - memory.x) <= 66 && !rubyStorySeen[memory.kind]);
+  if (carving) {
+    rubyStorySeen[carving.kind] = true;
+    shared.galleryEcho = { carving, start: tickCount };
+  }
+  return false;
 }
 
 function tickRubyStory() {
   const scene = shared.rubyStory;
   const age = tickCount - scene.start;
-  const script = RUBY_STORY[scene.kind];
+  const script = RUBY_STORY;
   if (age >= script.duration) {
-    rubyStorySeen[scene.kind] = true;
+    rubyStorySeen.arrival = true;
     shared.rubyStory = null;
     jumpHeld = keys.up;
     return;
   }
-  if (scene.kind === "arrival" && age <= script.walk) {
+  if (age <= script.walk) {
     player.speed = 2.25;
     walk(player);
   } else {
     player.speed = 0;
   }
-  if (scene.kind === "arrival" && age === script.walk + 1) {
+  if (age === script.walk + 1) {
     player.squash = -0.36;
   }
   animateMomo();
@@ -4773,18 +4791,50 @@ function drawAncestralVision(kind, x, y, age, veil) {
   ctx.restore();
 }
 
+function drawGalleryEcho(view) {
+  const echo = shared.galleryEcho;
+  if (!echo || shared.galleryAlarm) return;
+  const age = tickCount - echo.start;
+  const fade = clamp(Math.min(age / 11, (GALLERY_ECHO_LIFE - age) / 19), 0, 1);
+  if (!fade) return;
+  const { carving } = echo;
+  const x = carving.x - view.x;
+  const y = level.galleryWalk - 80 - view.y;
+  ctx.save();
+  halo(x, y + 15, 112, carving.glow, fade * 0.42);
+  const stone = level.galleryFloor - 145 - view.y;
+  const thread = ctx.createLinearGradient(0, y + 45, 0, stone);
+  thread.addColorStop(0, "rgba(" + carving.glow + ", 0)");
+  thread.addColorStop(0.44, "rgba(" + carving.glow + ", 0.58)");
+  thread.addColorStop(1, "rgba(" + carving.glow + ", 0.12)");
+  ctx.globalAlpha = fade * 0.7;
+  ctx.strokeStyle = thread;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(x + 8, stone);
+  ctx.bezierCurveTo(x - 42, stone - 72, x + 40, y + 112, x, y + 45);
+  ctx.stroke();
+  if (carving.kind === "mother") {
+    ctx.globalAlpha = fade * 0.83;
+    visionZebra(x - 35, y + 3, 0.87, false, 1);
+    visionZebra(x + 34, y + 26, 0.51, true, 1);
+  } else {
+    drawAncestralVision(carving.kind, x, y, 28 + age * 1.7, fade);
+  }
+  ctx.restore();
+}
+
 function drawRubyDiscovery() {
   const scene = shared.rubyStory;
   if (!scene) return;
   const age = tickCount - scene.start;
-  const arrival = scene.kind === "arrival";
-  const duration = RUBY_STORY[scene.kind].duration;
-  const opening = arrival ? RUBY_STORY.arrival.walk + 4 : 8;
+  const duration = RUBY_STORY.duration;
+  const opening = RUBY_STORY.walk + 4;
   const veil = clamp(Math.min((age - opening) / 17, (duration - age) / 30), 0, 1);
   if (!veil) return;
   const centerX = VIEW_W * 0.57, centerY = VIEW_H * 0.49;
   ctx.save();
-  ctx.fillStyle = "rgba(24, 13, 51, " + veil * (arrival ? 0.32 : 0.73) + ")";
+  ctx.fillStyle = "rgba(24, 13, 51, " + veil * 0.32 + ")";
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   halo(centerX, centerY, VIEW_H * 0.38, "210, 140, 253", veil * 0.42);
   const beat = age - opening;
@@ -4799,27 +4849,23 @@ function drawRubyDiscovery() {
     ctx.stroke();
     ctx.restore();
   }
-  if (arrival || scene.kind === "mother") {
-    const drift = Math.sin(age * 0.025) * 5;
-    const scale = (arrival ? 0.90 : 1.16) * VIEW_H / 675;
-    const adult = clamp((beat - 40) / 45, 0, 1), foal = clamp((beat - 84) / 45, 0, 1);
-    const thread = clamp((beat - 125) / 46, 0, 1);
-    ctx.globalAlpha = veil * 0.79;
-    visionZebra(centerX - 57 * scale, centerY + drift, scale * 1.45, false, adult);
-    visionZebra(centerX + (72 - 18 * thread) * scale, centerY + 39 * scale + drift,
-      scale * 0.86, true, foal);
-    if (thread > 0) {
-      ctx.globalAlpha = veil * thread * 0.72;
-      ctx.strokeStyle = "#f3ccec";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(centerX - 30 * scale, centerY + 56 * scale + drift);
-      ctx.bezierCurveTo(centerX + 18, centerY + 139 * scale,
-        centerX + 108 * scale, centerY + 21, centerX + 157 * scale, centerY + 135 * scale);
-      ctx.stroke();
-    }
-  } else {
-    drawAncestralVision(scene.kind, centerX, centerY, age, veil);
+  const drift = Math.sin(age * 0.025) * 5;
+  const figureScale = 0.90 * VIEW_H / 675;
+  const adult = clamp((beat - 40) / 45, 0, 1), foal = clamp((beat - 84) / 45, 0, 1);
+  const thread = clamp((beat - 125) / 46, 0, 1);
+  ctx.globalAlpha = veil * 0.79;
+  visionZebra(centerX - 57 * figureScale, centerY + drift, figureScale * 1.45, false, adult);
+  visionZebra(centerX + (72 - 18 * thread) * figureScale, centerY + 39 * figureScale + drift,
+    figureScale * 0.86, true, foal);
+  if (thread > 0) {
+    ctx.globalAlpha = veil * thread * 0.72;
+    ctx.strokeStyle = "#f3ccec";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(centerX - 30 * figureScale, centerY + 56 * figureScale + drift);
+    ctx.bezierCurveTo(centerX + 18, centerY + 139 * figureScale,
+      centerX + 108 * figureScale, centerY + 21, centerX + 157 * figureScale, centerY + 135 * figureScale);
+    ctx.stroke();
   }
   const scale = VIEW_H / 675;
   for (let i = 0; i < 8; i++) {
@@ -5598,10 +5644,16 @@ function tickGalleryChase() {
   const chase = level.galleryChase;
   if (player.x < chase.gate) return;
   if (!shared.galleryAlarm) {
-    const observer = enemies.find(enemy => enemy.homeX >= chase.gate && clearGrabwellSight(enemy,
-      player.x + player.w / 2 - (enemy.x + enemy.w / 2),
-      player.y + player.h / 2 - (enemy.y + enemy.h / 2), 405, 155));
-    if (!observer || player.hidden) return;
+    const observer = enemies.find(enemy => {
+      if (enemy.homeX < chase.gate) return false;
+      const dx = player.x + player.w / 2 - (enemy.x + enemy.w / 2);
+      const dy = player.y + player.h / 2 - (enemy.y + enemy.h / 2);
+      const range = player.hidden ? 105 : Math.sign(dx) === enemy.facing ? 500 : 260;
+      return clearGrabwellSight(enemy, dx, dy, range, 190);
+    });
+    if (!observer) return;
+    observer.noticedAt = tickCount;
+    observer.facing = player.x < observer.x ? -1 : 1;
     shared.galleryAlarm = { since: tickCount };
   }
   const alarm = shared.galleryAlarm;
@@ -5713,7 +5765,6 @@ function tick() {
   tickEffects();
   for (let i = 0; i < enemies.length && !endState; i += 1) {
     const guard = enemies[i];
-    if (level.galleryChase && guard.homeX >= level.galleryChase.gate && player.x < level.galleryChase.gate) continue;
     guard.kind.tick(guard);
     if (level.galleryChase && guard.homeX >= level.galleryChase.gate) {
       guard.x = Math.max(guard.x, level.galleryChase.gate);
@@ -6142,12 +6193,10 @@ function draw() {
   }
   const scene = shared.rubyStory;
   const age = scene ? tickCount - scene.start : 0;
-  const arrival = scene?.kind === "arrival";
-  const memory = scene && !arrival;
-  const duration = scene ? RUBY_STORY[scene.kind].duration : 1;
+  const arrival = Boolean(scene);
+  const duration = scene ? RUBY_STORY.duration : 1;
   const ease = scene ? Math.sin(Math.PI * age / duration) ** 2 : 0;
   if (arrival) zoom *= 1 - 0.18 * ease;
-  if (memory) zoom *= 1 + 0.16 * ease;
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
   const bounds = level.sections ? collision : artImage;
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
@@ -6219,26 +6268,18 @@ function draw() {
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, view.w, view.h);
   }
-  if (memory) {
-    const carving = level.galleryMemories.find(entry => entry.kind === scene.kind);
-    const x = carving.x - view.x, y = scene.y - view.y - 52;
-    ctx.save();
-    const breath = 0.5 + 0.5 * Math.sin(age * 0.041);
-    halo(x, y, 134 + 14 * breath, carving.glow, ease * (0.34 + breath * 0.16));
-    ctx.restore();
-  }
-  drawBottomWorksLight(view);
+  if (level.galleryMemories) drawGalleryEcho(view);
   const shuttle = level.mineScanners ? riddenShuttle() : null;
   const oreCover = shuttle && coveredByOre(shuttle);
   drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
   if (oreCover) drawOreCover(view, shuttle);
-  const startled = age - RUBY_STORY.arrival.walk;
-  if (arrival && startled > 0 && startled < RUBY_STORY.arrival.surprise) {
+  const startled = age - RUBY_STORY.walk;
+  if (arrival && startled > 0 && startled < RUBY_STORY.surprise) {
     const x = player.x + player.w / 2 - view.x;
     const y = player.y - view.y - 23;
     ctx.save();
     for (const side of [-1, 1]) {
-      glint(x + side * 19, y - 3, 7, "#fff2cc", Math.sin(Math.PI * startled / RUBY_STORY.arrival.surprise));
+      glint(x + side * 19, y - 3, 7, "#fff2cc", Math.sin(Math.PI * startled / RUBY_STORY.surprise));
     }
     ctx.restore();
   }

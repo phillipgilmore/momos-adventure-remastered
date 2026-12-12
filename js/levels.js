@@ -339,10 +339,9 @@ const LEVELS = {
       ["caveWarden", 480, 539, 245],
       ["rookie", 255, 550, 225, 315], ["rookie", 840, 550, 780, 910],
       ["rookie", 1400, 540, 1320, 1470], ["rookie", 2020, 540, 2000, 2030],
-      // Guards pick up the trail beyond the sacred catwalk, on both routes.
-      ["caveWarden", 8790, 539, 165], ["caveWarden", 8970, 239, 140],
-      ["rookie", 8620, 540, 8540, 8670], ["rookie", 9080, 540, 9015, 9130],
-      ["rookie", 8805, 210, 8740, 8820], ["rookie", 9200, 242, 9130, 9215],
+      // Two jet-pack sentries sweep the approaches while the gate elites hold the exits.
+      ["gateWarden", 8660, 512, 8520, 8875, "earth", 440, 544],
+      ["gateWarden", 8950, 221, 8790, 9270, "solar", 154, 245],
       // The elite guards intercept at the stair approaches to the two gates.
       ["gateWarden", 10570, 155, 10280, 10650, "solar", 65, 169],
       ["gateWarden", 10550, 474, 10360, 10760, "earth", 430, 507]
@@ -743,6 +742,7 @@ function deepRubyMine(mine) {
       { x: 8050 + extra, kind: "crossroads", glow: "158, 218, 185" }
     ],
     galleryFloor: galleryDepth + 600,
+    galleryWalk: galleryLanding,
     galleryChase: { gate: 8450 + extra, low: galleryDepth + 600, high: galleryDepth + 270 },
     rubyPortals: mine.rubyPortals.map(portal => ({ ...portal, x: portal.x + extra, y: portal.y + galleryDepth })),
     lasers: mine.lasers.map(([x, y, right, bottom, ...timing]) => [...eastBox([x, y, right, bottom]), ...timing]),
