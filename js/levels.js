@@ -287,13 +287,13 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
-    art: "art/ruby.png?15",
-    collision: "maps/ruby_block.png?8",
+    art: "art/ruby.png?27",
+    collision: "maps/ruby_block.png?13",
     music: "sound/rubycave_music.mp3",
-    alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 9200, 500] }], "dust",
-      ["beacon", { spots: [[7740, 70, 180]], color: "#ffe27a" }],
-      ["beacon", { spots: [[6260, 340, 140]], color: "#ffd0e0", alpha: 0.22, every: 160 }],
-      ["beacon", { spots: [[8060, 470, 200]], color: "#6aff90", alpha: 0.28 }]],
+    alive: [["glints", { per: 3, every: [120, 360] }], ["glints", { per: 5, box: [0, 0, 12500, 500] }], "dust",
+      ["beacon", { spots: [[11040, 70, 180]], color: "#ffe27a" }],
+      ["beacon", { spots: [[9560, 340, 140]], color: "#ffd0e0", alpha: 0.22, every: 160 }],
+      ["beacon", { spots: [[11360, 470, 200]], color: "#6aff90", alpha: 0.28 }]],
     dust: "#f7c3dc",
     player: { x: 60, y: 380, outfit: "miner", jump: -10 },
     rubies: [
@@ -309,43 +309,47 @@ const LEVELS = {
       { box: [1920, 170, 1998, 204], hold: 38 },
       { box: [2140, 230, 2218, 264], hold: 38 },
       { box: [2320, 280, 2398, 314], hold: 38 },
-      { box: [3340, 200, 3418, 234], hold: 26 },
-      { box: [3680, 160, 3758, 194], hold: 26 },
-      { box: [4020, 210, 4098, 244], hold: 26 },
-      { box: [4360, 170, 4438, 204], hold: 26 },
-      { box: [4680, 200, 4758, 234], hold: 26 },
-      { box: [4900, 180, 4978, 214], hold: 26 },
-      { box: [6500, 322, 6578, 356], hold: 18 }
+      { box: [9800, 322, 9878, 356], hold: 18 }
     ],
     rubyGone: 200,
+    parkedCarts: [1260, 2075],
+    rubblePits: [
+      { left: 1060, right: 1168, period: 235, offset: 45 },
+      { left: 1880, right: 1996, period: 224, offset: 135 }
+    ],
+    rubyPortals: [
+      { x: 11040, y: 102, rx: 45, ry: 43, color: "255, 222, 136", turn: 1 },
+      { x: 11360, y: 469, rx: 58, ry: 53, color: "153, 255, 222", turn: -1 }
+    ],
     lifts: [
-      { x: 2680, w: 110, low: 560, high: 270, period: 400, hold: 65 },
-      { x: 5040, w: 110, low: 560, high: 270, period: 460, hold: 75 },
-      { x: 2996, w: 88, low: 600, high: 270, period: 460, hold: 90, summon: true }
+      { x: 5980, w: 110, low: 560, high: 270, period: 400, hold: 65 },
+      { x: 8340, w: 110, low: 560, high: 270, period: 460, hold: 75 },
+      { x: 6296, w: 88, low: 775, high: 270, period: 460, hold: 90, summon: true, speed: 1.12 }
     ],
     lasers: [
-      [7080, 200, 7080, 320, 190, 70, 40],
-      [7540, 148, 7760, 148, 210, 80, 0]
+      [10380, 200, 10380, 320, 190, 70, 40],
+      [10840, 148, 11060, 148, 210, 80, 0]
     ],
+    pit: { ...MODALS.dizzy, title: "Whoops! Momo took a tumble", action: "Try Again" },
     zapped: MODALS.zapped,
-    checkpoints: [[2500, 2420, 230], [3600, 3480, 230], [6240, 6180, 316],
-      [7700, 7600, 518, [390, 558]], [7520, 7420, 136, [0, 220]]],
+    checkpoints: [[2348, 2305, 559], [3610, 3520, 560], [4230, 4212, 560], [4450, 4420, 560], [5440, 5415, 560], [5800, 5720, 230], [6900, 6780, 230], [9540, 9480, 316],
+      [11000, 10900, 518, [390, 558]], [10820, 10720, 136, [0, 220]]],
     enemies: [
-      // The first floor, first lift landing, then the established gallery encounter.
-      ["caveWarden", 480, 539, 245], ["caveWarden", 2560, 210, 90], ["caveWarden", 4530, 217],
+      // The dig entrance is staffed. The shrine itself begins beyond the cargo lift.
+      ["caveWarden", 480, 539, 245],
       ["rookie", 255, 550, 225, 315], ["rookie", 840, 550, 780, 910],
-      ["rookie", 1400, 540, 1320, 1470], ["rookie", 2100, 540, 2030, 2170],
-      ["rookie", 2390, 217, 2370, 2430], ["rookie", 2610, 217, 2575, 2618],
-      ["rookie", 4300, 230, 4220, 4380], ["rookie", 4800, 230, 4730, 4880],
-      // The second lift opens onto two routes, with a foreman on each.
-      ["caveWarden", 5490, 539, 165], ["caveWarden", 5670, 239, 140],
-      ["rookie", 5320, 540, 5240, 5370], ["rookie", 5780, 540, 5715, 5830],
-      ["rookie", 5505, 210, 5440, 5520], ["rookie", 5900, 242, 5830, 5915],
+      ["rookie", 1400, 540, 1320, 1470], ["rookie", 2020, 540, 2000, 2030],
+      // Two jet-pack sentries sweep the approaches while the gate elites hold the exits.
+      ["gateWarden", 8660, 512, 8520, 8875, "earth", 440, 544],
+      ["gateWarden", 8950, 221, 8790, 9270, "solar", 154, 245],
       // The elite guards intercept at the stair approaches to the two gates.
-      ["gateWarden", 7270, 155, 6980, 7350, "solar", 65, 169],
-      ["gateWarden", 7250, 474, 7060, 7460, "earth", 430, 507]
+      ["gateWarden", 10570, 155, 10280, 10650, "solar", 65, 169],
+      ["gateWarden", 10550, 474, 10360, 10760, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
+    inspected: { ...MODALS.spotted, title: "The lookout saw you above the ore!", action: "Try Again" },
+    sorted: { ...MODALS.spotted, title: "Jump over the ore rake at the amber arrow!", action: "Try Again" },
+    scanned: { ...MODALS.spotted, title: "Hold ↓ in the ore cart to fool the scanner!", action: "Try Again" },
     next: "beach",
     blueNext: "sun"
   },
@@ -663,3 +667,102 @@ const SOUND_FX = [
   ["You Win", "sound/Win1.m4a"],
   ["You Lose", "sound/lose_fx.m4a"]
 ];
+// The Ruby Mine uses the painted mine as an atlas. Reusing local cave pieces
+// keeps the collision bitmap small even when the playable cavern is very deep.
+function deepRubyMine(mine) {
+  const end = 6290;
+  const galleryDepth = 2240;
+  const shaftLeft = 8400, shaftRight = 8500, extra = shaftLeft - end;
+  const shaftTop = 1700, galleryLanding = galleryDepth + 270;
+  const districts = [
+    { left: 2340, right: 4050, depth: 0, district: 0, color: "#eeb478",
+      pit: [2580, 3890], floor: 600, exitFloor: 600, title: "TIMBER", mark: "rake" },
+    { left: 4050, right: 6270, depth: 320, district: 1, color: "#d2a3fa",
+      pit: [4450, 6100], floor: 920, exitFloor: 920, title: "AMETHYST", mark: "beam" },
+    { left: 6270, right: shaftLeft, depth: 640, district: 2, color: "#a9dadb",
+      pit: [6540, 8200], floor: 1240, exitFloor: shaftTop, title: "BOTTOM WORKS", mark: "descent" }
+  ];
+  const sections = [{ left: 0, right: districts[0].left, source: 0, depth: 0 }, ...districts,
+    { left: shaftRight, right: 12500 + extra, source: 6390, depth: galleryDepth }];
+  const tracks = [
+    { left: 2430, right: 3910, floor: 600, speed: 3.9 },
+    { left: 4300, right: 5135, floor: 920, speed: 4.1, stops: [[4640, 64], [4860, 105]] },
+    { left: 5290, right: 6130, floor: 920, speed: 4.25, stops: [[5590, 119], [5740, 67]] },
+    { left: 6390, right: 7255, floor: 1240, speed: 5.15,
+      ramp: [[0, 0], [120, 0], [275, 125], [610, 125], [865, 255]] },
+    { left: 7390, right: 8220, floor: 1495, speed: 5.45,
+      ramp: [[0, 0], [115, 0], [195, 66], [645, 66], [830, 205]] }
+  ].map((track, index) => ({
+    ...track, start: track.left, shuttle: true, gated: true,
+    transfer: index === 1 || index === 3, receiver: index === 2 || index === 4
+  }));
+  const pits = [...mine.rubblePits,
+    { left: 4450, right: 6100, chuteX: 4750, period: 219, offset: 22, floor: 920, mounted: true },
+    { left: 4450, right: 6100, chuteX: 5670, period: 187, offset: 102, floor: 920, mounted: true }
+  ];
+  const scanners = [[4560, 920], [4970, 920], [5510, 920], [5840, 920], [6015, 920],
+    [7170, 1465], [8150, 1680]].map(([x, floor]) => ({ x, floor }));
+  const sorters = [[2860, 600], [3250, 600], [3595, 600], [6785, 1365], [7755, 1561]]
+    .map(([x, floor]) => ({ x, floor }));
+  const ledges = [[4050, 731, 4125, 750], [4165, 824, 4245, 843],
+    [6270, 1035, 6345, 1054]];
+  const checkpoints = [[2338, 2340, 560], [4060, 4190, 880], [6285, 6305, 1200],
+    [8330, 8300, 1660]];
+  const signs = [{ x: 154, y: 368, title: "GRABWELL" },
+    ...districts.map(part => ({ x: part.left + 51, y: part.floor - 52, title: part.title, color: part.color, mark: part.mark })),
+    { x: 8346, y: 1648, mark: "restricted" },
+    { x: shaftRight + 94, y: galleryLanding - 52, mark: "restricted" },
+    { x: 6535 + extra, y: galleryDepth + 548, mark: "restricted" },
+    { x: 9340 + extra, y: 304 + galleryDepth, title: "◆ ↓    ☀ ↑" }];
+  const eastBox = ([x, y, right, bottom]) => [x + extra, y + galleryDepth, right + extra, bottom + galleryDepth];
+  const placed = (x, y) => x >= end
+    ? [x + extra, y + galleryDepth] : [x, y];
+  for (const [x, spawn, y, band] of mine.checkpoints.filter(point => point[0] >= 6390)) {
+    const depth = galleryDepth;
+    checkpoints.push([x + extra, spawn + extra, y + depth, band && band.map(value => value + depth)]);
+  }
+  checkpoints.push([8460 + extra, 8170 + extra, galleryDepth + 230]);
+  const lifts = mine.lifts.filter(lift => lift.summon || lift.x >= 6390).map(lift => {
+    if (lift.summon) return { ...lift, x: lift.x + extra, high: shaftTop, low: galleryLanding,
+      descent: true, speed: 1.7 };
+    const depth = galleryDepth;
+    return { ...lift, x: lift.x + extra, high: lift.high + depth, low: lift.low + depth };
+  });
+  return {
+    ...mine, sections, depthShaft: { left: shaftLeft, right: shaftRight, top: shaftTop, bottom: galleryLanding },
+    signs, ledges, mineTracks: tracks, rubblePits: pits,
+    mineScanners: scanners, oreSorters: sorters, lifts, checkpoints,
+    parkedCarts: mine.parkedCarts.filter(x => x < districts[0].left).map(x => { const [worldX, floor] = placed(x, 600); return { x: worldX, floor }; }),
+    rubies: mine.rubies.filter(gem => gem.box[0] < districts[0].left || gem.box[0] >= end).map(gem => gem.box[0] >= end ? { ...gem, box: eastBox(gem.box) } : gem),
+    galleryMemories: [
+      { x: 6665 + extra, kind: "mother", glow: "237, 161, 218" },
+      { x: 7075 + extra, kind: "elder", glow: "249, 211, 141" },
+      { x: 7445 + extra, kind: "siblings", glow: "149, 223, 232" },
+      { x: 7745 + extra, kind: "courage", glow: "176, 165, 246" },
+      { x: 8050 + extra, kind: "crossroads", glow: "158, 218, 185" }
+    ],
+    galleryFloor: galleryDepth + 600,
+    galleryWalk: galleryLanding,
+    galleryChase: { gate: 8450 + extra, low: galleryDepth + 600, high: galleryDepth + 270 },
+    rubyPortals: mine.rubyPortals.map(portal => ({ ...portal, x: portal.x + extra, y: portal.y + galleryDepth })),
+    lasers: mine.lasers.map(([x, y, right, bottom, ...timing]) => [...eastBox([x, y, right, bottom]), ...timing]),
+    enemies: mine.enemies.filter(([, x]) => x < districts[0].left || x >= 8450).map(([kind, x, y, ...args]) => {
+      const [worldX, worldY] = placed(x, y);
+      if (x >= end && ["rookie", "gateWarden"].includes(kind)) {
+        args[0] += extra;
+        args[1] += extra;
+      }
+      if (kind === "gateWarden") {
+        args[3] += galleryDepth;
+        args[4] += galleryDepth;
+      }
+      return [kind, worldX, worldY, ...args];
+    }),
+    alive: [...sections.map(part => ["glints", {
+      per: 4, every: [120, 360], box: [part.left, part.depth + 245, part.right, part.depth + 619]
+    }]), ...mine.alive.filter(entry => !Array.isArray(entry) || entry[0] !== "glints").map(entry =>
+      Array.isArray(entry) && entry[0] === "beacon"
+        ? [entry[0], { ...entry[1], spots: entry[1].spots.map(([x, y, size]) => [x + extra, y + galleryDepth, size]) }]
+        : entry)]
+  };
+}

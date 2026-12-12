@@ -186,6 +186,25 @@ function cellAt(x, y) {
   if (upsideDown) y = collision.height - 1 - y;   // while a lift beam has Momo: see turnOver
   if (x < 0 || x >= collision.width || y < 0) return EMPTY;
   if (y >= collision.height) return PIT;
+  if (level.sections) {
+    const shaft = level.depthShaft;
+    if (level.ledges.some(([left, top, right, bottom]) => x >= left && x < right && y >= top && y < bottom)) return SOLID;
+    if (x >= shaft.left && x < shaft.right) return y >= shaft.bottom ? SOLID : EMPTY;
+    // The gallery is entered from the bottom of the lift, through the catwalk opening.
+    if (x >= shaft.right && x < shaft.right + 70 && y < shaft.bottom - 82) return SOLID;
+    const section = level.sections.find(part => x >= part.left && x < part.right);
+    if (section.pit) {
+      if (x >= section.pit[0] && x < section.pit[1]) {
+        return y >= section.exitFloor + 110 ? PIT : EMPTY;
+      }
+      const floor = x < section.pit[0] ? section.floor : section.exitFloor;
+      return y >= floor ? SOLID : EMPTY;
+    }
+    const localY = y - section.depth;
+    if (localY < 0) return EMPTY;
+    if (localY >= collision.atlasHeight) return SOLID;
+    return collision.cells[localY * collision.atlasWidth + x - section.left + section.source];
+  }
   return collision.cells[y * collision.width + x];
 }
 
@@ -199,10 +218,10 @@ function solidAt(x, y) {
   return mapSolidAt(x, y);
 }
 
-// A standable top: map solid with air above it, or a soft platform strip (lift, ruby, carpet).
+// A standable top: map solid with air above it, or a soft platform strip (lift, ruby, carpet, cart).
 function floorAt(x, y) {
   if (mapSolidAt(x, y) && !mapSolidAt(x, y - 1)) return true;
-  return softFloorAt(x, y);
+  return softSolidAt(x, y);
 }
 
 // Rising into a roof: solid just above the head, while the torso column is open.
@@ -1254,11 +1273,12 @@ const ROOKIE_DASH = 18;
 const ROOKIE_RECOVERY = 48;
 
 // Try a nearby landing when a step is too tall to walk or the floor drops away.
-function grabwellFits(e, x, y) {
+function grabwellFits(e, x, y, passingCart) {
   if (x < 0 || x + e.w > collision.width || y < 0) return false;
   for (const sx of [x + 6, x + e.w / 2, x + e.w - 6]) {
     for (const sy of [y + 2, y + e.h / 2, y + e.h - 1]) {
-      if (solidAt(sx, sy) || cellAt(sx, sy) === PIT) return false;
+      const cell = cellAt(sx, sy);
+      if (cell === SOLID || cell === ICE || cell === PIT || softSolidAt(sx, sy, passingCart)) return false;
     }
   }
   return true;
@@ -1499,7 +1519,7 @@ function tickMineWarden(e) {
 // A pack has a vertical beat of its own. In the vault the gravity lane also
 // nudges the Warden's patrol toward the ceiling or floor.
 function flyGateWarden(e, x, y, unstable = false) {
-  const pace = unstable ? 4.2 : 2.25;
+  const pace = unstable ? 4.2 : e.galleryPursuer ? 3.4 : 2.25;
   const nextX = e.x + clamp(x - e.x, -pace, pace);
   const climb = unstable ? 3.4 : e.solar ? 2.1 : 1.45;
   const nextY = e.y + clamp(y - e.y, -climb, climb);
@@ -1549,11 +1569,19 @@ function tickWardenBurnout(e) {
 }
 
 function tickGateWarden(e) {
+  const galleryGuard = level.galleryChase && e.homeX >= level.galleryChase.gate;
+  const restricted = galleryGuard && player.x < level.galleryChase.gate;
+  if (restricted) {
+    e.net = null;
+    e.windup = 0;
+  }
   if (e.net) tickGuardNet(e);
   if (endState || e.gone || tickWardenBurnout(e)) return;
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
-  const sees = clearGrabwellSight(e, dx, dy, e.solar ? 345 : 310, e.solar ? 210 : 155);
+  const alerted = galleryGuard && shared.galleryAlarm;
+  const sight = alerted ? 460 : e.solar ? 345 : 310;
+  const sees = !restricted && clearGrabwellSight(e, dx, dy, sight, e.solar ? 210 : 170);
   const rally = grabwellRally(e, 190);
   if (!e.solar && e.thrusting) e.packHeat += 1;
   const previousX = e.x;
@@ -1575,11 +1603,12 @@ function tickGateWarden(e) {
       const field = level.fields ? fieldAt(e) : 0;
       const laneBias = span > 140 ? Math.sign(field) * span * 0.12 : 0;
       const patrolY = (e.airTop + e.airBottom) / 2 + Math.sin(tickCount / 60 + e.homeX / 113) * span * 0.43 + laneBias;
-      const targetY = sees ? player.y - (e.solar ? 32 : 52) : patrolY;
-      const pace = sees ? (e.solar ? 2.25 : 1.65) : 0.95;
+      const targetY = sees || e.galleryPursuer ? player.y - (e.solar ? 32 : 52) : patrolY;
+      const pace = sees ? (e.solar ? 2.25 : 1.8) : galleryGuard ? 1.3 : 0.95;
       // Keep a firing gap. Close targets prompt a retreat instead of a dive into Momo.
       const direction = !sees || Math.abs(dx) > 175 ? e.facing : Math.abs(dx) < 80 ? -e.facing : 0;
-      const targetX = !sees && rally ? grabwellSearchX(e, rally) : e.x + direction * pace;
+      const targetX = e.galleryPursuer && !sees
+        ? player.x - 125 : !sees && rally ? grabwellSearchX(e, rally) : e.x + direction * pace;
       flyGateWarden(e, clamp(targetX, e.postLeft, e.postRight), clamp(targetY, e.airTop, e.airBottom));
       e.stride += 1;
       e.pose = 1 + Math.floor(e.stride / (sees ? 7 : 13)) % 2;
@@ -1611,8 +1640,11 @@ function tickGateWarden(e) {
   }
 
   // A wall can stop this beat before the room's nominal patrol boundary.
+  if (e.noticedAt && tickCount - e.noticedAt < 30 && !e.windup) {
+    e.pose = 2 + Math.floor((tickCount - e.noticedAt) / 8) % 2;
+  }
   if (!sees && e.pose <= 2 && previousX === e.x) e.facing *= -1;
-  catchMomo(e);
+  if (!restricted) catchMomo(e);
 }
 
 function launchGuardNet(e) {
@@ -1874,6 +1906,15 @@ const ENEMIES = {
     tick: tickGateWarden,
     draw: function (e, view) {
       drawWardenThrust(e, view);
+      if (e.noticedAt && tickCount - e.noticedAt < 32) {
+        const age = tickCount - e.noticedAt;
+        const x = e.x + e.w / 2 + e.facing * 11 - view.x;
+        const y = e.y + 7 - view.y;
+        ctx.save();
+        halo(x, y, 17, "255, 155, 97", 0.65 * (1 - age / 32));
+        glint(x, y, 4 + (age % 7), "#ffda97", 1 - age / 32);
+        ctx.restore();
+      }
       if (e.burnout) drawGrabwellCall(e.solar ? "THRUSTER FAULT!" : "RECHARGING", e, view);
       else if (e.windup > 0) drawGrabwellCall(e.solar ? "LASER NET!" : "NET!", e, view);
       if (e.net) drawGuardNet(e.net, view);
@@ -2770,6 +2811,16 @@ function controlMomo() {
     if (!keys.left && !keys.right) player.speed = 0;
     if (player.speed !== 0) player.facing = player.speed < 0 ? -1 : 1;
   }
+  if (player.rubyRide != null) {
+    const b = level.rubies[player.rubyRide].box;
+    if (player.x + player.w <= b[0] || player.x >= b[2]) player.rubyRide = null;
+  }
+  if (player.rubbleStun > 0) {
+    player.rubbleStun -= 1;
+    player.speed = player.rubblePush;
+    jumpHeld = keys.up;
+    return;
+  }
   if (p.swim) {
     // Swimming and flying: hold up to keep rising.
     if (keys.up) {
@@ -2778,7 +2829,13 @@ function controlMomo() {
         playEffect(level.jumpSound);
       }
     }
-  } else if (keys.up && !jumpHeld && onGround(player)) {
+  } else if (keys.up && !jumpHeld && (onGround(player) || player.rubyRide != null)) {
+    player.rubyRide = null;
+    const cart = level.oreSorters && riddenShuttle();
+    if (cart && level.oreSorters.some(bar => bar.x > cart.left && bar.x < cart.right &&
+        Math.abs(player.x - bar.x) < 150)) {
+      player.sorterJump = cart.speed;
+    }
     player.downwardForce = p.jump;
     player.jumpHeight = 0;
     player.squash = -1;  // stretch as she takes off
@@ -2806,7 +2863,7 @@ function standingOn(b) {
       if (!floorAt(xs[i], y)) continue;
       const cell = cellAt(xs[i], y);
       if (cell === SOLID || cell === ICE) return cell;
-      if (softFloorAt(xs[i], y)) return SOLID;
+      if (softSolidAt(xs[i], y)) return SOLID;
     }
   }
   return EMPTY;
@@ -2856,14 +2913,28 @@ function slideMomo() {
 
 // ---------------------------------------------------------------- falling rubies and mining lifts
 
-// One-way soft floors: not in the collision map. Only their top strip is standable, so a descending
-// cabin or a jump up through a ruby never pins Momo inside a thick box.
-function softFloorAt(x, y) {
+// Soft solids: not in the collision map. Rubies, lifts and carpets are one-way top strips so a
+// descending cabin never pins Momo. Mine carts keep a full body for Grabwell pathing (3rd arg set),
+// and only their deck strip counts as a standable floor.
+function softSolidAt(x, y, passingCart) {
   if (level.rubies && shared.ruby) {
     for (let i = 0; i < level.rubies.length; i += 1) {
       if (shared.ruby[i].fallenAt) continue;
       const b = level.rubies[i].box;
       if (x >= b[0] && x < b[2] && y >= b[1] && y < b[1] + 4) return true;
+    }
+  }
+  if (shared.mineCarts) {
+    const pathing = arguments.length >= 3;
+    for (let i = 0; i < shared.mineCarts.length; i += 1) {
+      const cart = shared.mineCarts[i];
+      if (cart === passingCart || x < cart.x || x >= cart.x + CART_WIDTH) continue;
+      const deck = cart.floor - CART_HEIGHT;
+      if (pathing) {
+        if (y >= deck && y < cart.floor) return true;
+      } else if (y >= deck && y < deck + 3) {
+        return true;
+      }
     }
   }
   if (level.lifts) {
@@ -3559,7 +3630,7 @@ function drawTip(tip, plate, ink) {
 function liftFloor(L) {
   if (L.summon) {
     const st = shared.service && shared.service[L.x];
-    return { x0: L.x, x1: L.x + L.w, y: st ? st.y : L.low };
+    return { x0: L.x, x1: L.x + L.w, y: st ? st.y : L.descent ? L.high : L.low };
   }
   const move = Math.max(1, L.period - 2 * L.hold);
   const half = move / 2;
@@ -3577,39 +3648,30 @@ function liftFloor(L) {
   return { x0: L.x, x1: L.x + L.w, y: y };
 }
 
-// A service lift waits on the floor until she steps on, then rides up and comes back.
-// It advances once per tick. softSolid and carry read the same y; they must not step it again.
+// Service lifts move only after boarding and hold at the destination until she steps off.
 function stepSummon(L) {
-  shared.service = shared.service || {};
-  let st = shared.service[L.x];
-  if (!st) st = shared.service[L.x] = { phase: "wait", y: L.low, prev: L.low, t: 0, stepped: -1 };
-  if (st.stepped === tickCount) return;
-  st.stepped = tickCount;
+  const entry = L.descent ? L.high : L.low;
+  const exit = L.descent ? L.low : L.high;
+  const speed = L.speed || 1.8;
+  shared.service ||= {};
+  const st = shared.service[L.x] ||= { phase: "wait", y: entry, prev: entry, t: 0 };
   st.prev = st.y;
-  const feet = player ? player.y + player.h : 0;
-  const aboard = player &&
-    player.x + player.w > L.x + 4 && player.x < L.x + L.w - 4 &&
-    feet >= Math.min(st.y, st.prev) - 10 && feet <= Math.max(st.y, st.prev) + 14;
+  const feet = player.y + player.h;
+  const aboard = player.x + player.w > L.x + 4 && player.x < L.x + L.w - 4 &&
+    feet >= st.y - 10 && feet <= st.y + 14;
   if (st.phase === "wait") {
-    st.y = L.low;
-    if (aboard && player.downwardForce >= 0) st.phase = "up";
-  } else if (st.phase === "up") {
-    st.y = Math.max(L.high, st.y - 1.8);
-    if (st.y <= L.high + 0.01) {
-      st.y = L.high;
+    if (aboard && player.downwardForce >= 0) st.phase = "depart";
+  } else if (st.phase === "depart") {
+    st.y = toward(st.y, exit, speed);
+    if (st.y === exit) {
       st.phase = "hold";
       st.t = 0;
     }
   } else if (st.phase === "hold") {
-    st.y = L.high;
-    st.t += 1;
-    if (st.t > (L.hold || 90) && !aboard) st.phase = "down";
+    if (++st.t > (L.hold || 90) && !aboard) st.phase = "return";
   } else {
-    st.y = Math.min(L.low, st.y + 1.8);
-    if (st.y >= L.low - 0.01) {
-      st.y = L.low;
-      st.phase = "wait";
-    }
+    st.y = toward(st.y, entry, speed);
+    if (st.y === entry) st.phase = "wait";
   }
 }
 
@@ -3634,6 +3696,7 @@ function tickRubies() {
     const gem = level.rubies[i];
     const b = gem.box;
     if (st.fallenAt) {
+      if (player.rubyRide === i) rideFallingRuby(b, st);
       const bottom = b[3] - b[1];
       if (!st.landed && rubyFallY(b, st) >= st.landingY) {
         st.landed = true;
@@ -3676,6 +3739,7 @@ function tickRubies() {
       if (st.stood >= (gem.hold || 38)) {
         st.fallenAt = tickCount;
         st.landed = false;
+        if (player.rubyRide == null) player.rubyRide = i;
         const x = (b[0] + b[2]) / 2;
         let floor = b[3];
         while (floor < collision.height && cellAt(x, floor) !== SOLID) floor += 1;
@@ -3689,6 +3753,26 @@ function tickRubies() {
       st.stood = 0;
     }
   }
+}
+
+function rideFallingRuby(box, state) {
+  const y = Math.min(rubyFallY(box, state), state.landingY ?? Infinity) - player.h;
+  const feet = player.y + player.h;
+  const previousTop = box[1] + 0.45 * (tickCount - state.fallenAt - 1) ** 2;
+  if (state.landed || player.downwardForce < 0 || player.x + player.w <= box[0] ||
+      player.x >= box[2] || Math.abs(feet - previousTop) > level.gravity + 8) {
+    player.rubyRide = null;
+    return;
+  }
+  for (let floor = Math.min(feet, y + player.h); floor < y + player.h; floor += 1) {
+    if (footXs(player).some(function (x) { return solidAt(x, floor); })) {
+      player.rubyRide = null;
+      return;
+    }
+  }
+  player.y = y;
+  player.downwardForce = 0;
+  if (y + player.h >= state.landingY) player.rubyRide = null;
 }
 
 function carryOnLifts(b) {
@@ -3716,65 +3800,1129 @@ function carryOnLifts(b) {
   }
 }
 
-function drawGemPlatform(x, y, w, h, shake) {
-  // Faceted cut gem (flat table, chamfered crown) — not a smooth bubble.
-  const cx = x + w / 2 + (shake || 0), cy = y + h / 2;
-  const rx = w / 2 - 1, ry = h / 2 - 1;
-  const ch = Math.min(rx, ry) * 0.32;
-  const inset = Math.min(rx, ry) * 0.38;
-  const outer = [
-    [cx - rx + ch, cy - ry], [cx + rx - ch, cy - ry], [cx + rx, cy - ry + ch], [cx + rx, cy + ry - ch],
-    [cx + rx - ch, cy + ry], [cx - rx + ch, cy + ry], [cx - rx, cy + ry - ch], [cx - rx, cy - ry + ch]
-  ];
-  const inner = [
-    [cx - rx + inset + ch * 0.4, cy - ry + inset], [cx + rx - inset - ch * 0.4, cy - ry + inset],
-    [cx + rx - inset, cy - ry + inset + ch * 0.4], [cx + rx - inset, cy + ry - inset - ch * 0.4],
-    [cx + rx - inset - ch * 0.4, cy + ry - inset], [cx - rx + inset + ch * 0.4, cy + ry - inset],
-    [cx - rx + inset, cy + ry - inset - ch * 0.4], [cx - rx + inset, cy - ry + inset + ch * 0.4]
-  ];
-  const faces = ["#ff8496", "#ff4f66", "#f4283f", "#c5122f", "#9e0b2b", "#860826", "#b80f2e", "#ee3a52"];
-  const order = [0, 7, 6, 5, 4, 3, 2, 1];
+const CART_WIDTH = 92;
+const CART_HEIGHT = 56;
+const CART_FLOOR = 600;
+
+function mineTrackFloor(track, x) {
+  if (!track.ramp) return track.baseFloor ?? track.floor;
+  const base = track.baseFloor ?? track.floor;
+  const at = x - track.left;
+  const upper = track.ramp.findIndex(([offset]) => at <= offset);
+  if (upper === -1) return base + track.ramp.at(-1)[1];
+  if (upper === 0) return base;
+  const [a, low] = track.ramp[upper - 1], [b, high] = track.ramp[upper];
+  return base + low + (high - low) * (at - a) / (b - a);
+}
+
+function prepareMineCarts() {
+  if (!level.mineTracks) return;
+  shared.mineCarts = level.mineTracks.map(track => ({
+    x: track.start, left: track.left, right: track.right, speed: track.speed, floor: track.floor, baseFloor: track.floor, ramp: track.ramp,
+    wait: 0, angle: 0, shuttle: track.shuttle, gated: track.gated, transfer: track.transfer, receiver: track.receiver,
+    stops: track.stops || [], stopIndex: 0, departed: false
+  }));
+  shared.mineInspections = shared.mineCarts.flatMap(cart => cart.stops.map(([stop, duration], index) => {
+    const x = stop + CART_WIDTH / 2;
+    const deck = cart.floor - 164;
+    const guard = makeEnemy(["caveWarden", x - 28, deck - ENEMIES.caveWarden.h, 0]);
+    guard.facing = index % 2 ? -1 : 1;
+    return { cart, stop, duration, x, deck, guard, exposed: 0 };
+  }));
+  for (const cart of level.parkedCarts) {
+    shared.mineCarts.push({ ...cart, parked: true, angle: 0 });
+  }
+}
+
+function mineCartSupports(body, cart) {
+  return body.downwardForce >= 0 && Math.abs(body.y + body.h - (cart.floor - CART_HEIGHT)) <= 2.5 &&
+    body.x + body.w > cart.x && body.x < cart.x + CART_WIDTH;
+}
+
+function riddenShuttle() {
+  const center = player.x + player.w / 2;
+  return shared.mineCarts.find(cart => cart.shuttle && mineCartSupports(player, cart) &&
+    center > cart.x && center < cart.x + CART_WIDTH);
+}
+
+function coveredByOre(cart = riddenShuttle()) {
+  return Boolean(cart && keys.down && !keys.left && !keys.right);
+}
+
+function tickMineSecurity() {
+  if (level.mineScanners.some(({ x, floor }) =>
+    player.x <= x + 3 && player.x + player.w >= x - 3 &&
+    player.y + player.h > floor - 563 && player.y < floor + 38) && !coveredByOre()) {
+    finish("scanned");
+  }
+  for (const inspection of shared.mineInspections) {
+    const { cart, stop, duration } = inspection;
+    const watching = cart.x === stop && cart.wait > 0 && duration - cart.wait >= 16;
+    const underLookout = Math.abs(player.x + player.w / 2 - inspection.x) < 64 &&
+      player.y + player.h >= inspection.deck && player.y < cart.floor + 16;
+    inspection.exposed = watching && underLookout && !coveredByOre() ? inspection.exposed + 1 : 0;
+    if (inspection.exposed >= 14) finish("inspected");
+  }
+  if (level.oreSorters.some(({ x, floor }) =>
+    player.x + player.w > x - 9 && player.x < x + 9 &&
+    player.y + player.h > floor - CART_HEIGHT - 33 && player.y < floor - CART_HEIGHT + 5)) {
+    finish("sorted");
+  }
+}
+
+function tickMineCarts() {
+  const bodies = [player, ...enemies.filter(e => !e.gone && !e.ledge && !e.thrusting)];
+  for (const cart of shared.mineCarts) {
+    if (cart.parked) continue;
+    if (cart.gated && !cart.departed) {
+      if (!mineCartSupports(player, cart)) {
+        if (cart.receiver) {
+          const nextDock = cart.left + 22 * (1 - Math.cos(tickCount * 0.04));
+          cart.angle += (nextDock - cart.x) / 12;
+          cart.x = nextDock;
+        }
+        continue;
+      }
+      cart.departed = true;
+      cart.wait = 26;
+    }
+    if (cart.wait > 0) {
+      cart.wait -= 1;
+      continue;
+    }
+    let next = clamp(cart.x + cart.speed, cart.left, cart.right);
+    const stop = cart.stops[cart.stopIndex];
+    const atStop = cart.speed > 0 && stop && cart.x < stop[0] && next >= stop[0];
+    if (atStop) next = stop[0];
+    const step = next - cart.x;
+    const floor = mineTrackFloor(cart, next);
+    const rise = floor - cart.floor;
+    const edge = step > 0 ? next + CART_WIDTH : next;
+    const moves = [];
+    let blocked = false;
+    for (const b of bodies) {
+      if (b.x >= next + CART_WIDTH || b.x + b.w <= next || b.y >= cart.floor) continue;
+      const feet = b.y + b.h;
+      const rider = mineCartSupports(b, cart);
+      if (!rider && feet <= cart.floor - CART_HEIGHT + 2.5) continue;
+      const x = rider ? b.x + step : step > 0 ? edge : edge - b.w;
+      const y = rider ? b.y + rise : b.y;
+      if (!grabwellFits(b, x, y, cart)) {
+        blocked = true;
+        break;
+      }
+      moves.push([b, x, y]);
+    }
+    if (!blocked) {
+      for (const [b, x, y] of moves) {
+        b.x = x;
+        b.y = y;
+      }
+      cart.x = next;
+      cart.floor = floor;
+      cart.angle = (cart.angle + step / 12) % (Math.PI * 2);
+      if (atStop) {
+        cart.stopIndex++;
+        cart.wait = stop[1];
+      }
+    }
+    if (blocked || cart.x === cart.left || cart.x === cart.right) {
+      cart.speed *= -1;
+      cart.wait = blocked ? 14 : cart.transfer ? 240 : 90;
+      if (cart.x === cart.left) {
+        cart.departed = false;
+        cart.stopIndex = 0;
+      }
+    }
+  }
+}
+
+function pitRubble(pit, t) {
+  // Chute warns first; the staggered rocks then spread across both sides of the opening.
+  const cycle = (t + pit.offset) % pit.period;
+  const middle = pit.chuteX ?? (pit.left + pit.right) / 2;
+  const rocks = [];
+  for (let i = 0; i < 3; i += 1) {
+    const age = cycle - 38 - i * 8;
+    if (age < 0 || age > 54) continue;
+    const floor = pit.floor ?? CART_FLOOR;
+    const y = floor - 345 + age * 2.5 + age ** 2 * 0.077;
+    if (y > floor + 63) continue;
+    rocks.push({ x: middle + (i - 1) * (16 + age * 0.91), y, age, i });
+  }
+  return rocks;
+}
+
+function tickMineRubble() {
+  if (player.rubbleStun > 0 || (level.mineScanners && coveredByOre())) return;
+  for (const pit of level.rubblePits) {
+    for (const rock of pitRubble(pit, tickCount)) {
+      if (!touching({ x: rock.x - 14, y: rock.y - 12, w: 28, h: 24 }, player, true)) continue;
+      const middle = pit.chuteX ?? (pit.left + pit.right) / 2;
+      player.rubyRide = null;
+      player.rubbleStun = 19;
+      player.rubblePush = player.x + player.w / 2 < middle ? 3.1 : -3.1;
+      player.downwardForce = 5;
+      player.jumpHeight = 0;
+      addEffect("grit", rock.x, rock.y, -player.rubblePush * 0.35, 1, 4, "#e7abcd");
+      return;
+    }
+  }
+}
+
+function drawMineRubble(view) {
+  for (const pit of level.rubblePits) {
+    const center = (pit.chuteX ?? (pit.left + pit.right) / 2) - view.x;
+    if (center < -90 || center > view.w + 90) continue;
+    const floor = pit.floor ?? CART_FLOOR;
+    if (pit.mounted) drawMountedChute(center, floor - 600 - view.y);
+    drawGrabwellPlate(center - 31, floor - 429 - view.y);
+    const cycle = (tickCount + pit.offset) % pit.period;
+    if (cycle < 38) {
+      ctx.fillStyle = cycle % 14 < 8 ? "#ffc56b" : "#a64c36";
+      ctx.fillRect(center - 7, (pit.floor ?? CART_FLOOR) - 369 - view.y, 14, 8);
+      for (let i = 0; i < 5; i += 1) {
+        const x = center + (i - 2) * 7;
+        const y = (pit.floor ?? CART_FLOOR) - 351 - view.y + (cycle + i * 7) % 36;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    for (const rock of pitRubble(pit, tickCount)) {
+      ctx.save();
+      ctx.translate(rock.x - view.x, rock.y - view.y);
+      ctx.rotate(rock.age * 0.085 * (rock.i === 1 ? -1 : 1));
+      const side = rock.i === 1 ? 1 : -1;
+      ctx.scale(side, 1);
+      ctx.lineJoin = "round";
+      paintMineFacet([[-17, 3], [-11, -10], [1, -14], [16, -5], [14, 7], [1, 13], [-11, 10]],
+        "#8f3c61", "#3c273e", 2);
+      paintMineFacet([[-11, -10], [1, -14], [16, -5], [3, -3], [-7, 3]], "#df7190");
+      paintMineFacet([[3, -3], [16, -5], [14, 7], [1, 13]], "#a84c73");
+      paintMineFacet([[-6, -9], [1, -12], [5, -9], [-5, -5]], "#ffc0b8");
+      ctx.restore();
+    }
+  }
+}
+
+function drawMountedChute(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = "#463545";
+  for (const rail of [-55, 55]) ctx.fillRect(rail - 3, 0, 6, 142);
+  paintMineFacet([[-70, 124], [70, 124], [64, 163], [25, 217], [22, 243],
+    [-22, 243], [-26, 216], [-62, 169]], "#788366", "#423040", 4);
+  paintMineFacet([[-58, 132], [56, 132], [29, 171], [-40, 175]], "#a6a47a");
+  ctx.fillStyle = "#54404a";
+  ctx.fillRect(-65, 142, 130, 12);
+  for (let i = -60; i < 55; i += 15) {
+    paintMineFacet([[i, 154], [i + 5, 154], [i + 12, 142], [i + 7, 142]], "#e8b257");
+  }
+  mineWarning(6, 182, "•");
+  ctx.restore();
+}
+
+function paintMineFacet(points, fill, edge, weight, target = ctx) {
+  target.beginPath();
+  points.forEach(([x, y], i) => i ? target.lineTo(x, y) : target.moveTo(x, y));
+  target.closePath();
+  target.fillStyle = fill;
+  target.fill();
+  if (edge) {
+    target.strokeStyle = edge;
+    target.lineWidth = weight;
+    target.stroke();
+  }
+}
+
+function drawCartOre(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
   ctx.lineJoin = "round";
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = "#5a0620";
-  ctx.beginPath();
-  ctx.moveTo(outer[0][0], outer[0][1]);
-  for (let i = 1; i < 8; i += 1) ctx.lineTo(outer[i][0], outer[i][1]);
-  ctx.closePath();
-  ctx.fillStyle = "#5a0620";
-  ctx.fill();
-  for (let i = 0; i < 8; i += 1) {
-    const j = (i + 1) % 8;
+  paintMineFacet([[7, 17], [17, 8], [27, 11], [38, 2], [51, 5], [59, 13], [67, 7], [84, 17]],
+    "#a52d61", "#40233e", 3);
+  paintMineFacet([[17, 8], [26, 13], [34, 14], [38, 2], [51, 5], [47, 15], [58, 13], [67, 7], [76, 12], [67, 17], [12, 17]],
+    "#ed6486");
+  paintMineFacet([[37, 5], [47, 6], [44, 11], [35, 11]], "#ffb5ae");
+  ctx.restore();
+}
+
+function drawGrabwellPlate(x, y, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.translate(-46, -31);
+  paintMineFacet([[31, 23], [61, 23], [59, 39], [33, 39]], "#51594b", "#473644", 2);
+  ctx.fillStyle = "#f7d495";
+  ctx.fillRect(44, 23, 4, 5);
+  ctx.fillRect(39, 27, 14, 3);
+  paintMineFacet([[40, 28], [37, 30], [35, 35], [39, 37], [43, 34], [40, 34], [43, 29]], "#f7d495");
+  paintMineFacet([[52, 28], [55, 30], [57, 35], [53, 37], [49, 34], [52, 34], [49, 29]], "#f7d495");
+  ctx.restore();
+}
+
+function paintMineCart(x, y, angle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = "round";
+  drawCartOre(0, 0);
+  paintMineFacet([[3, 17], [89, 17], [83, 41], [70, 46], [21, 46], [10, 41]],
+    "#985a40", "#352735", 3);
+  paintMineFacet([[7, 19], [85, 19], [80, 37], [13, 37]], "#d59760");
+  paintMineFacet([[10, 39], [82, 39], [74, 45], [21, 45]], "#70484a");
+  paintMineFacet([[4, 16], [88, 16], [88, 22], [4, 22]], "#f1ba7c", "#352735", 2);
+  // A cast side plate and the Grabwell grappler stencil.
+  paintMineFacet([[9, 24], [17, 24], [22, 38], [14, 38]], "#a86b4b");
+  paintMineFacet([[74, 24], [85, 23], [80, 37], [69, 40]], "#ac754e");
+  drawGrabwellPlate(46, 31);
+  for (const rivet of [20, 27, 65, 72]) disc(rivet, 25, 1.4, "#ffe1a5", 1);
+  for (const cx of [22, 70]) {
+    disc(cx, 45, 10, "#352735", 1);
+    disc(cx, 45, 6.5, "#9b7060", 1);
+    ctx.save();
+    ctx.translate(cx, 45);
+    ctx.rotate(angle);
+    ctx.fillStyle = "#e5ab77";
+    ctx.fillRect(-5, -1, 10, 2);
+    ctx.fillRect(-1, -5, 2, 10);
+    ctx.restore();
+    disc(cx, 45, 2.2, "#473440", 1);
+  }
+  ctx.restore();
+}
+
+function drawIncline(view, track) {
+  const center = CART_WIDTH / 2;
+  if (track.right + center < view.x || track.left > view.x + view.w) return;
+  const profile = track.ramp || [[0, 0], [track.right - track.left, 0]];
+  const points = profile.map(([offset, rise]) =>
+    [track.left + offset + center - view.x, track.floor + rise - view.y]);
+  ctx.save();
+  ctx.lineJoin = "round";
+  for (let offset = 90; offset < track.right - track.left - 55; offset += 64) {
+    const x = track.left + offset + center - view.x;
+    const y = mineTrackFloor(track, track.left + offset) - view.y;
+    paintMineFacet([[x - 11, y - 1], [x + 8, y - 1], [x + 11, y + 14], [x - 7, y + 14]],
+      "#a36b4e", "#392c3b", 2);
+    disc(x - 1, y + 9, 1.6, "#e6b77c", 1);
+    ctx.fillStyle = "#4a3442";
+    ctx.fillRect(x - 4, y, 8, Math.max(16, track.floor + 148 - view.y - y));
+    ctx.fillStyle = "#a66f59";
+    ctx.fillRect(x - 4, y, 3, Math.max(16, track.floor + 148 - view.y - y));
+  }
+  for (let offset = 154; offset < track.right - track.left - 55; offset += 128) {
+    const x = track.left + offset + center - view.x;
+    const y = mineTrackFloor(track, track.left + offset) - view.y;
     ctx.beginPath();
-    ctx.moveTo(outer[i][0], outer[i][1]);
-    ctx.lineTo(outer[j][0], outer[j][1]);
-    ctx.lineTo(inner[j][0], inner[j][1]);
-    ctx.lineTo(inner[i][0], inner[i][1]);
-    ctx.closePath();
-    ctx.fillStyle = faces[order.indexOf(i)];
-    ctx.fill();
+    ctx.moveTo(x - 62, mineTrackFloor(track, track.left + offset - 64) - view.y + 29);
+    ctx.lineTo(x, y + 78);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#604451";
     ctx.stroke();
   }
+  for (const [dy, weight, color] of [[2, 10, "#352638"], [0, 4, "#d2a270"], [14, 4, "#80545a"]]) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => i ? ctx.lineTo(x, y + dy) : ctx.moveTo(x, y + dy));
+    ctx.lineWidth = weight;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+  if (track.transfer) {
+    const x = track.right + center - view.x;
+    const y = mineTrackFloor(track, track.right) - view.y;
+    ctx.fillStyle = "#4e3542";
+    ctx.fillRect(x - 15, y - 31, 29, 18);
+    ctx.fillRect(x - 2, y - 12, 4, 12);
+    for (const shift of [-8, 2]) {
+      paintMineFacet([[x + shift, y - 28], [x + shift + 7, y - 22], [x + shift, y - 16],
+        [x + shift - 3, y - 19], [x + shift + 1, y - 22], [x + shift - 3, y - 25]], "#f0bc6f");
+    }
+  }
+  ctx.restore();
+}
+
+function drawMineInspections(view) {
+  for (const inspection of shared.mineInspections) {
+    const { x: worldX, deck, guard, cart, stop, duration, exposed } = inspection;
+    const x = worldX - view.x, y = deck - view.y;
+    if (x < -145 || x > view.w + 145) continue;
+    const active = cart.x === stop && cart.wait > 0;
+    const checking = active && duration - cart.wait >= 16;
+    ctx.save();
+    for (const post of [-48, 48]) {
+      ctx.fillStyle = "#3f303f";
+      ctx.fillRect(x + post - 3, y - 166, 7, 169);
+      ctx.fillStyle = "#916451";
+      ctx.fillRect(x + post - 2, y - 166, 2, 165);
+    }
+    drawMineLiftDeck(x - 58, y, 116, 19);
+    drawBody(guard, view);
+    drawGrabwellPlate(x, y + 12, 0.78);
+    const lamp = checking ? (exposed ? "#fa8664" : "#efc069") : active ? "#ffe6a4" : "#94ba9c";
+    disc(x + 47, y + 7, 4.4, lamp, 1);
+    if (checking) {
+      const tip = cart.floor - CART_HEIGHT + 6 - view.y;
+      const cone = ctx.createLinearGradient(0, y, 0, tip);
+      cone.addColorStop(0, "rgba(255, 211, 130, 0.26)");
+      cone.addColorStop(1, exposed ? "rgba(246, 92, 75, 0.34)" : "rgba(255, 211, 130, 0.05)");
+      paintMineFacet([[x + 47, y + 8], [x - 60, tip], [x + 67, tip]], cone);
+    }
+    ctx.restore();
+  }
+}
+
+function drawMineCarts(view) {
+  for (const track of level.mineTracks) drawIncline(view, track);
+  for (const cart of shared.mineCarts) {
+    if (cart.x + CART_WIDTH < view.x || cart.x > view.x + view.w) continue;
+    paintMineCart(cart.x - view.x, cart.floor - CART_HEIGHT - view.y, cart.angle);
+  }
+}
+
+function drawOreCover(view, cart) {
+  drawCartOre(cart.x - view.x, cart.floor - CART_HEIGHT - 8 - view.y);
+}
+
+function mineWarning(x, y, symbol) {
+  ctx.save();
+  ctx.lineJoin = "round";
+  paintMineFacet([[x, y - 17], [x + 19, y + 15], [x - 19, y + 15]], "#f6bf62", "#352938", 3);
+  ctx.fillStyle = "#45303b";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 16px system-ui, sans-serif";
+  ctx.fillText(symbol, x, y + 5);
+  ctx.restore();
+}
+
+function drawMineScanner(view, scanner) {
+  const x = scanner.x - view.x;
+  const top = scanner.floor - 563 - view.y;
+  if (x < -20 || x > view.w + 20) return;
+  ctx.save();
+  paintMineFacet([[x - 15, top - 38], [x + 15, top - 38], [x + 13, top - 9],
+    [x + 7, top], [x - 7, top], [x - 13, top - 9]], "#646c59", "#392c3d", 3);
+  paintMineFacet([[x + 8, top - 35], [x + 14, top - 35], [x + 12, top - 10],
+    [x + 6, top - 7]], "#3e4949");
+  ctx.fillStyle = "#e8bd84";
+  ctx.fillRect(x - 11, top - 37, 22, 3);
+  ctx.fillStyle = "#f8a68a";
+  ctx.fillRect(x - 6, top - 5, 12, 5);
+  mineWarning(x, top - 16, "✷");
+  const covered = coveredByOre();
+  ctx.strokeStyle = covered ? "#4a9c86" : "#a93155";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(inner[0][0], inner[0][1]);
-  for (let i = 1; i < 8; i += 1) ctx.lineTo(inner[i][0], inner[i][1]);
-  ctx.closePath();
-  ctx.fillStyle = "#f5243f";
-  ctx.fill();
+  ctx.moveTo(x, top);
+  ctx.lineTo(x, scanner.floor + 38 - view.y);
   ctx.stroke();
-  // Table highlight (top-left facet light).
-  ctx.fillStyle = "#ff6c7e";
+  ctx.strokeStyle = covered ? "#c5ffe0" : "#ffc88f";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawOreSorter(view, sorter) {
+  const x = sorter.x - view.x;
+  const y = sorter.floor - CART_HEIGHT - 33 - view.y;
+  if (x < -108 || x > view.w + 108 || y < -90 || y > view.h + 90) return;
+  const cart = riddenShuttle();
+  const center = player.x + player.w / 2;
+  const ready = cart && cart.speed > 0 && center >= sorter.x - 95 && center < sorter.x - 20;
+  ctx.save();
+
+  // The powered rake sits at ore height, just above the cart rim.
+  ctx.fillStyle = "#332635";
+  ctx.fillRect(x - 7, y + 25, 14, 111);
+  ctx.fillStyle = "#76564a";
+  ctx.fillRect(x - 4, y + 35, 5, 92);
+  ctx.fillStyle = "#382632";
+  ctx.fillRect(x - 14, y - 3, 28, 42);
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(inner[0][0], inner[0][1] + (inner[5][1] - inner[0][1]) * 0.42);
-  ctx.lineTo(inner[0][0] + (inner[1][0] - inner[0][0]) * 0.42, inner[0][1]);
-  ctx.lineTo(inner[0][0] + (inner[1][0] - inner[0][0]) * 0.62, inner[0][1]);
-  ctx.lineTo(inner[0][0] - ch * 0.2, inner[0][1] + (inner[5][1] - inner[0][1]) * 0.55);
+  ctx.rect(x - 10, y, 20, 32);
+  ctx.clip();
+  ctx.fillStyle = "#492a32";
+  ctx.fillRect(x - 10, y, 20, 32);
+  ctx.strokeStyle = "#f0ac52";
+  ctx.lineWidth = 4;
+  for (let i = -8; i < 48; i += 9) {
+    ctx.beginPath();
+    ctx.moveTo(x - 14, y + i);
+    ctx.lineTo(x + 14, y + i - 14);
+    ctx.stroke();
+  }
+  ctx.restore();
+  for (let i = 0; i < 3; i++) {
+    const tooth = y + 28 + i * 4;
+    ctx.fillStyle = "#c3926d";
+    ctx.fillRect(x - 18, tooth, 10, 2);
+  }
+  disc(x + 6, y + 34, 3, tickCount % 36 < 20 ? "#ffd083" : "#996443", 1);
+
+  // The amber marker gives a fixed point to watch from the approaching cart.
+  ctx.fillStyle = ready ? "#ffd76e" : "#ad7951";
+  ctx.fillRect(x - 96, y + 42, 6, 22);
+  ctx.beginPath();
+  ctx.moveTo(x - 103, y + 46);
+  ctx.lineTo(x - 93, y + 36);
+  ctx.lineTo(x - 83, y + 46);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = "#ffffff";
+  mineWarning(x + 7, y + 67, "↑");
+  if (ready) halo(x - 93, y + 45, 22, "255, 191, 81", 0.26);
+  ctx.restore();
+}
+
+const RUBY_STRATA_ART = "art/ruby_mine/ore-face.jpg";
+const RUBY_WALL_ART = "art/ruby_mine/cave-wall.jpg?2";
+const RUBY_GEODE_ART = "art/ruby_mine/geode-wall.jpg";
+
+async function preloadRubyArt() {
+  await Promise.all([RUBY_STRATA_ART, RUBY_WALL_ART, RUBY_GEODE_ART].map(async function (path) {
+    spriteImages[path] ||= await loadImage(path);
+  }));
+}
+
+function drawGemPlatform(x, y, w, h, shake) {
+  ctx.save();
+  ctx.translate(x + shake, y);
+  ctx.scale(w / 78, h / 34);
+  ctx.lineJoin = "round";
+  paintMineFacet([[1, 12], [12, 4], [30, 2], [43, 5], [58, 2], [76, 10],
+    [71, 20], [54, 30], [42, 33], [27, 27], [14, 30], [5, 22]], "#8e254e", "#48213d", 2);
+  paintMineFacet([[2, 12], [12, 5], [30, 3], [43, 6], [58, 3], [75, 10],
+    [57, 14], [44, 13], [29, 16], [15, 14]], "#ed6782");
+  paintMineFacet([[12, 6], [29, 3], [38, 7], [21, 11], [7, 12]], "#ffb0a2");
+  paintMineFacet([[30, 16], [44, 13], [57, 14], [52, 24], [42, 32]], "#cb426e");
+  paintMineFacet([[5, 19], [15, 14], [25, 21], [18, 27], [12, 25]], "#bc3b67");
+  paintMineFacet([[57, 14], [75, 10], [70, 20], [64, 24]], "#a22d58");
+  ctx.restore();
+}
+
+const RUBY_STORY = { walk: 62, surprise: 45, duration: 278 };
+const GALLERY_ECHO_LIFE = 74;
+let rubyStorySeen = {};
+
+function tickRubyDiscovery() {
+  const center = player.x + player.w / 2;
+  const lift = level.lifts.find(cab => cab.descent);
+  const feet = player.y + player.h;
+  const atLanding = shared.service?.[lift.x]?.phase === "hold" &&
+    center >= lift.x && center < lift.x + lift.w && Math.abs(feet - lift.low) <= 2;
+  if (!rubyStorySeen.arrival && atLanding) {
+    shared.rubyStory = { start: tickCount };
+    player.speed = 0;
+    player.hidden = false;
+    player.facing = 1;
+    return true;
+  }
+  if (shared.galleryEcho && tickCount - shared.galleryEcho.start >= GALLERY_ECHO_LIFE) {
+    shared.galleryEcho = null;
+  }
+  if (!rubyStorySeen.arrival || shared.galleryAlarm || Math.abs(feet - level.galleryWalk) > 90) return false;
+  const carving = level.galleryMemories.find(memory =>
+    Math.abs(center - memory.x) <= 66 && !rubyStorySeen[memory.kind]);
+  if (carving) {
+    rubyStorySeen[carving.kind] = true;
+    shared.galleryEcho = { carving, start: tickCount };
+  }
+  return false;
+}
+
+function tickRubyStory() {
+  const scene = shared.rubyStory;
+  const age = tickCount - scene.start;
+  const script = RUBY_STORY;
+  if (age >= script.duration) {
+    rubyStorySeen.arrival = true;
+    shared.rubyStory = null;
+    jumpHeld = keys.up;
+    return;
+  }
+  if (age <= script.walk) {
+    player.speed = 2.25;
+    walk(player);
+  } else {
+    player.speed = 0;
+  }
+  if (age === script.walk + 1) {
+    player.squash = -0.36;
+  }
+  animateMomo();
+  tickEffects();
+}
+
+// Positions in the repeating wall paintings, before mirroring the parallax tiles.
+const RUBY_WALL_GLINTS = [[0.05,0.18], [0.14,0.14], [0.19,0.05], [0.10,0.78], [0.17,0.79],
+  [0.37,0.93], [0.50,0.75], [0.52,0.17], [0.64,0.92], [0.74,0.10], [0.80,0.71], [0.89,0.82], [0.95,0.30]];
+const GEODE_WALL_GLINTS = [[0.08,0.62], [0.16,0.24], [0.26,0.46], [0.33,0.15], [0.39,0.61],
+  [0.46,0.66], [0.52,0.26], [0.61,0.53], [0.68,0.18], [0.76,0.60], [0.86,0.49], [0.94,0.75]];
+
+function crystalGlint(x, y, phase, size, color, glow) {
+  const wave = Math.max(0, Math.sin(tickCount * 0.034 + phase));
+  const light = wave ** 4;
+  if (light < 0.04) return;
+  ctx.save();
+  if (glow) halo(x, y, size * 3.5, glow, light * 0.35);
+  glint(x, y, size * (0.45 + 0.55 * light), color, light * 0.85);
+  ctx.restore();
+}
+
+const GEODE_CRYSTAL_FACETS = [
+  // Roof points, floor clusters and the faces of the five carved ancestors.
+  [6400, 84], [6820, 80], [7200, 87], [7680, 85], [8130, 90], [8690, 92],
+  [10020, 102], [11290, 74], [11740, 110], [11905, 145],
+  [6410, 567], [6760, 569], [7120, 566], [7490, 569], [8030, 560], [8290, 570],
+  [9550, 577], [10990, 525], [11580, 523], [11845, 565],
+  [6665, 472], [7075, 478], [7445, 459], [7745, 478], [8050, 443]
+];
+
+function drawGeodeShimmer(view) {
+  ctx.save();
+  if (rubyStorySeen.arrival && !shared.galleryAlarm) {
+    level.galleryMemories.forEach(({ x: worldX, kind, glow }, i) => {
+      const x = worldX - view.x, y = level.galleryFloor - 66 - view.y;
+      if (rubyStorySeen[kind] || x < -130 || x > view.w + 130) return;
+      const pulse = 0.5 + 0.5 * Math.sin(tickCount * 0.034 + i * 1.5);
+      halo(x, y, 82, glow, 0.19 + 0.23 * pulse);
+    });
+  }
+  GEODE_CRYSTAL_FACETS.forEach(([worldX, worldY], i) => {
+    const x = worldX + level.depthShaft.right - 6390 - view.x;
+    const y = worldY + level.sections.at(-1).depth - view.y;
+    if (x < -100 || x > view.w + 100 || y < -100 || y > view.h + 100) return;
+    const phase = i * 2.4;
+    const tint = i % 3 === 1 ? "132, 188, 255" : "205, 120, 255";
+    halo(x, y, 63 + 9 * Math.sin(tickCount * 0.014 + phase), tint,
+      0.15 + 0.065 * Math.sin(tickCount * 0.022 + phase));
+    crystalGlint(x, y, phase, 9, "#f7ddff", tint);
+    crystalGlint(x + 14, y + 19, phase + 1.9, 5, "#d3ebff", tint);
+  });
+  ctx.restore();
+}
+
+let haulageBackdropLayer;
+const HAULAGE_BLEND = 240;
+
+function drawHaulageBackdrop(view, part) {
+  const palettes = [
+    ["#39283f", "#4b344c", "#654050", "#865063"],
+    ["#271f42", "#3b2b54", "#503665", "#6d477e"],
+    ["#1a1c31", "#292943", "#383853", "#505777"]
+  ];
+  const [base, far, near, rim] = palettes[part.district];
+  const l = Math.max(0, part.left - HAULAGE_BLEND - view.x), r = Math.min(view.w, part.right + HAULAGE_BLEND - view.x);
+  if (r <= l) return;
+  haulageBackdropLayer ||= document.createElement("canvas");
+  const layer = haulageBackdropLayer;
+  const widthPx = Math.ceil(view.w), heightPx = Math.ceil(view.h);
+  if (layer.width !== widthPx) layer.width = widthPx;
+  if (layer.height !== heightPx) layer.height = heightPx;
+  const paint = layer.getContext("2d");
+  paint.clearRect(0, 0, widthPx, heightPx);
+  paint.save();
+  paint.beginPath();
+  paint.rect(l, 0, r - l, view.h);
+  paint.clip();
+  paint.fillStyle = base;
+  paint.fillRect(l, 0, r - l, view.h);
+  const vein = spriteImages[RUBY_WALL_ART];
+  const span = 1610, driftX = view.x * 0.30;
+  const rowY = -Math.min(72, Math.max(0, (view.y - part.depth) * 0.15));
+  for (let tile = Math.floor((l + driftX) / span); tile * span - driftX < r; tile++) {
+    const left = tile * span - driftX;
+    paint.save();
+    paint.translate(left + (tile % 2 ? span : 0), rowY);
+    paint.scale(tile % 2 ? -1 : 1, 1);
+    paint.drawImage(vein, 0, 0, span, view.h + 76);
+    paint.restore();
+  }
+  paint.globalAlpha = 0.70;
+  paint.fillStyle = base;
+  paint.fillRect(l, 0, r - l, view.h);
+  for (const [scale, width, height, color, trim] of [[0.17, 390, 490, far, near], [0.36, 545, 550, near, rim]]) {
+    const drift = view.x * scale;
+    for (let i = Math.floor((l + drift) / width) - 1; i * width - drift < r; i++) {
+      const x = i * width - drift;
+      const y = part.floor - 625 - view.y * scale - part.depth * (1 - scale)
+        + ((i % 3 + 3) % 3) * 35;
+      const seed = (Math.imul(i + 17, 7919) ^ Math.imul(part.district + 41, 131)) >>> 0;
+      const shoulder = 38 + seed % 46;
+      const crown = 99 + (seed >>> 5) % 85;
+      const crest = y + 57 + (seed >>> 9) % 79;
+      const right = x + Math.min(width - 12, crown + 133 + (seed >>> 13) % 59);
+      const root = Math.max(view.h + 90, y + height);
+      const join = y + 335;
+      const body = paint.createLinearGradient(0, crest, 0, root);
+      body.addColorStop(0, color);
+      body.addColorStop(0.61, color);
+      body.addColorStop(1, base);
+      paint.globalAlpha = scale === 0.17 ? 0.91 : 0.98;
+      // Keep the foot of every formation below the camera, including on the tier drops.
+      paintMineFacet([[x - 23, root], [x + shoulder, y + 204], [x + crown, crest],
+        [right - 28, crest + 26], [right, join], [right + 47, root]], body, null, 0, paint);
+      paintMineFacet([[x + crown, crest], [right - 28, crest + 26], [right - 50, crest + 42],
+        [x + crown + 19, crest + 27], [x + shoulder, y + 204]], trim, null, 0, paint);
+      paintMineFacet([[x + crown + 19, crest + 27], [right - 50, crest + 42],
+        [right, join], [right + 47, root], [x + crown + 62, root]], color, base, 2, paint);
+      paintMineFacet([[x + shoulder, y + 217], [x + crown + 9, y + 177],
+        [x + crown + 69, y + 191], [right - 35, y + 166], [right - 44, y + 185],
+        [x + crown + 70, y + 199], [x + crown + 12, y + 187]], trim, null, 0, paint);
+      if (seed % 3 !== 0) {
+        const spur = x + width - 57;
+        const tip = y + 236 + seed % 58;
+        paintMineFacet([[spur - 54, root], [spur - 12, tip + 30], [spur + 13, tip],
+          [spur + 48, tip + 30], [spur + 61, root]], color, base, 3, paint);
+        paintMineFacet([[spur - 12, tip + 30], [spur + 13, tip], [spur + 48, tip + 30],
+          [spur + 18, tip + 44]], trim, null, 0, paint);
+      }
+      // Ceiling silhouettes continue past the camera rather than leaving an empty top band.
+      paintMineFacet([[x - 40, -40], [x + width + 24, -40], [x + width - 18, y + 61],
+        [x + 310, y + 44], [x + 219, y + 96], [x + 141, y + 43], [x + 56, y + 68]], color, null, 0, paint);
+      const spark = Math.max(0, Math.sin(tickCount * 0.03 + i * 2.4)) ** 5;
+      if (spark > 0.08) {
+        paint.globalAlpha = spark * 0.65;
+        paint.fillStyle = part.color;
+        paint.fillRect(x + crown + 18, crest + 23, 2, 5);
+        paint.fillRect(x + crown + 16, crest + 25, 6, 2);
+        paint.globalAlpha = 1;
+      }
+    }
+  }
+  paint.restore();
+  const seam = part.left - view.x;
+  const fade = paint.createLinearGradient(seam - HAULAGE_BLEND, 0, seam + HAULAGE_BLEND, 0);
+  fade.addColorStop(0, "transparent");
+  fade.addColorStop(0.33, "rgba(0,0,0,0.23)");
+  fade.addColorStop(0.67, "rgba(0,0,0,0.77)");
+  fade.addColorStop(1, "#000");
+  paint.globalCompositeOperation = "destination-in";
+  paint.fillStyle = fade;
+  paint.fillRect(0, 0, widthPx, heightPx);
+  if (part.district === 2) {
+    const end = part.right - view.x;
+    const exit = paint.createLinearGradient(end - HAULAGE_BLEND, 0, end + HAULAGE_BLEND, 0);
+    exit.addColorStop(0, "#000");
+    exit.addColorStop(1, "transparent");
+    paint.fillStyle = exit;
+    paint.fillRect(0, 0, widthPx, heightPx);
+  }
+  paint.globalCompositeOperation = "source-over";
+  ctx.drawImage(layer, 0, 0);
+}
+
+function paintRubyWallLayer(target, view, art, spots) {
+  const width = 2150;
+  const drift = view.x * 0.30;
+  const first = Math.floor(drift / width);
+  target.save();
+  for (let tile = first; tile * width - drift < view.w; tile++) {
+    const x = tile * width - drift;
+    target.save();
+    target.translate(x + (tile % 2 ? width : 0), 0);
+    target.scale(tile % 2 ? -1 : 1, 1);
+    target.drawImage(art, 0, 0, width, view.h);
+    target.fillStyle = "rgba(25, 26, 45, 0.53)";
+    target.fillRect(0, 0, width, view.h);
+    spots.forEach(([u, v], i) => {
+      const lit = Math.max(0, Math.sin(tickCount * 0.034 + i * 2.1 + tile)) ** 4;
+      if (lit < 0.04) return;
+      const x = u * width, y = v * view.h, tip = 2 + lit * 2;
+      target.globalAlpha = lit * 0.7;
+      paintMineFacet([[x, y - tip], [x + 0.75, y - 0.75], [x + tip, y], [x + 0.75, y + 0.75],
+        [x, y + tip], [x - 0.75, y + 0.75], [x - tip, y], [x - 0.75, y - 0.75]],
+        "#c2a0ca", null, 0, target);
+      target.globalAlpha = 1;
+    });
+    target.restore();
+  }
+  target.restore();
+}
+
+let rubyGeodeBackdrop;
+
+function blendRubyGeode(view) {
+  const shaft = level.depthShaft;
+  if (view.x + view.w < shaft.left - 510) return;
+  if (view.x > shaft.right + 620) {
+    paintRubyWallLayer(ctx, view, spriteImages[RUBY_GEODE_ART], GEODE_WALL_GLINTS);
+    return;
+  }
+  rubyGeodeBackdrop ||= document.createElement("canvas");
+  const layer = rubyGeodeBackdrop;
+  const width = Math.ceil(view.w), height = Math.ceil(view.h);
+  if (layer.width !== width) layer.width = width;
+  if (layer.height !== height) layer.height = height;
+  const paint = layer.getContext("2d");
+  paint.clearRect(0, 0, width, height);
+  paintRubyWallLayer(paint, view, spriteImages[RUBY_GEODE_ART], GEODE_WALL_GLINTS);
+  const x = shaft.right - view.x;
+  const y = shaft.bottom - 410 - view.y;
+  const veil = paint.createLinearGradient(x - 330, y - 145, x + 370, y + 165);
+  veil.addColorStop(0, "transparent");
+  veil.addColorStop(0.25, "rgba(0,0,0,0.10)");
+  veil.addColorStop(0.52, "rgba(0,0,0,0.54)");
+  veil.addColorStop(0.78, "rgba(0,0,0,0.88)");
+  veil.addColorStop(1, "#000");
+  paint.globalCompositeOperation = "destination-in";
+  paint.fillStyle = veil;
+  paint.fillRect(0, 0, width, height);
+  paint.globalCompositeOperation = "source-over";
+  ctx.drawImage(layer, 0, 0);
+}
+
+function drawRubyParallax(view, zoom) {
+  ctx.save();
+  ctx.scale(zoom, zoom);
+  if (view.x <= level.depthShaft.right + 620) {
+    paintRubyWallLayer(ctx, view, spriteImages[RUBY_WALL_ART], RUBY_WALL_GLINTS);
+  }
+
+  if (view.x < level.sections[0].right + HAULAGE_BLEND) {
+    ctx.save();
+    ctx.translate(0, -view.y);
+    drawDistantMine(view);
+    ctx.restore();
+  }
+  for (const part of level.sections) if (part.pit) drawHaulageBackdrop(view, part);
+  blendRubyGeode(view);
+
+  for (const pit of level.rubblePits) {
+    const x = pit.left - view.x;
+    if (pit.right < view.x || x > view.w) continue;
+    const top = (pit.floor ?? CART_FLOOR) - view.y;
+    const dark = ctx.createLinearGradient(0, top, 0, top + 62);
+    dark.addColorStop(0, "rgba(12, 8, 22, 0.45)");
+    dark.addColorStop(0.8, "#030309");
+    dark.addColorStop(1, "#000000");
+    ctx.fillStyle = dark;
+    ctx.fillRect(x, top, pit.right - pit.left, view.h - top);
+  }
+  ctx.restore();
+}
+
+function drawDistantOreCart(x, railY) {
+  ctx.save();
+  ctx.translate(x, railY);
+  ctx.fillStyle = "#a75070";
   ctx.beginPath();
-  ctx.arc(inner[0][0] + 3, inner[0][1] + 3, 2.2, 0, Math.PI * 2);
+  ctx.moveTo(4, -14);
+  ctx.lineTo(10, -20);
+  ctx.lineTo(15, -17);
+  ctx.lineTo(21, -22);
+  ctx.lineTo(30, -14);
+  ctx.closePath();
   ctx.fill();
+  ctx.fillStyle = "#996846";
+  ctx.beginPath();
+  ctx.moveTo(0, -15);
+  ctx.lineTo(34, -15);
+  ctx.lineTo(29, -6);
+  ctx.lineTo(5, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#bb8c64";
+  ctx.fillRect(0, -15, 34, 2);
+  for (const wheel of [8, 26]) {
+    disc(wheel, -4, 4, "#332739", 1);
+    disc(wheel, -4, 1.5, "#9e776c", 1);
+  }
+  ctx.restore();
+}
+
+function drawMineCrate(x, y, width) {
+  const h = width * 0.83;
+  paintMineFacet([[x, y + 3], [x + 5, y], [x + width, y], [x + width, y + h],
+    [x + width - 5, y + h + 3], [x, y + h + 3]], "#6c5452", "#342c3f", 1.5);
+  paintMineFacet([[x + 1, y + 3], [x + 5, y], [x + width, y],
+    [x + width - 5, y + 4]], "#b29472");
+  ctx.fillStyle = "#947456";
+  ctx.fillRect(x + 3, y + 5, width - 8, h - 5);
+  paintMineFacet([[x + 3, y + h], [x + 5, y + h + 1], [x + width - 5, y + 7],
+    [x + width - 8, y + 6]], "#bd9672");
+}
+
+function drawMineLiftDeck(x, y, width, height, distant = false) {
+  const shoulder = Math.min(9, width / 8);
+  ctx.save();
+  ctx.lineJoin = "round";
+  paintMineFacet([[x, y], [x + width, y], [x + width, y + height * 0.55],
+    [x + width - shoulder, y + height], [x + shoulder, y + height], [x, y + height * 0.55]],
+    distant ? "#725a5e" : "#af7753", "#372b3b", 2.4);
+  ctx.fillStyle = distant ? "#baa186" : "#ffcc8d";
+  ctx.fillRect(x + 1, y + 1, width - 2, height * 0.17);
+  ctx.fillStyle = "#554351";
+  ctx.fillRect(x + 3, y + height * 0.37, width - 6, height * 0.27);
+  for (let bolt = 10; bolt < width - 6; bolt += distant ? 13 : 17) {
+    disc(x + bolt, y + height * 0.5, distant ? 1 : 1.7, "#e4b580", 1);
+  }
+  for (const edge of [shoulder, width - shoulder]) {
+    disc(x + edge, y + height * 0.78, height * 0.25, "#473442", 1);
+    disc(x + edge, y + height * 0.78, height * 0.11, "#b58a71", 1);
+  }
+  ctx.restore();
+}
+
+function drawDistantMine(view) {
+  if (view.x > 6320) return;
+  const shift = view.x * 0.65;
+  const right = 4550 - shift;
+  ctx.save();
+  ctx.strokeStyle = "#695d76";
+  ctx.lineWidth = 3;
+  for (const y of [145, 174]) {
+    ctx.beginPath();
+    ctx.moveTo(-shift, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+    for (let n = Math.max(0, Math.floor(shift / 53)); n * 53 - shift < Math.min(right, view.w); n += 1) {
+      const x = n * 53 - shift;
+      ctx.fillStyle = "#4e455d";
+      ctx.fillRect(x, y + 3, 7, 13);
+    }
+  }
+  for (const x of [505, 940, 1470, 2140, 2870, 3370]) {
+    const left = x - shift;
+    if (left < -38 || left > view.w) continue;
+    drawMineCrate(left + 12, 151, 17);
+    drawMineCrate(left, 155, 18);
+  }
+  for (let n = 0; n < 6; n += 1) {
+    const x = (tickCount * 1.2 + n * 597) % 4550 - shift;
+    const y = n % 2 ? 145 : 174;
+    if (x > -34 && x < right - 34 && x < view.w) drawDistantOreCart(x, y);
+  }
+  for (const [x0, offset] of [[630, 0], [1550, 111], [2350, 220], [3140, 83], [4080, 182]]) {
+    const x = x0 - shift;
+    if (x < -60 || x > view.w + 24) continue;
+    const y = 103 + (1 - Math.cos((tickCount + offset) / 55)) * 75;
+    ctx.fillStyle = "#403347";
+    ctx.fillRect(x - 7, 44, 62, 9);
+    ctx.fillRect(x - 4, 0, 8, 60);
+    ctx.fillRect(x + 44, 0, 8, 60);
+    for (const cable of [11, 36]) {
+      disc(x + cable, 49, 4, "#956c55", 1);
+      ctx.fillStyle = "#87758f";
+      ctx.fillRect(x + cable - 1, 52, 2, y - 52);
+    }
+    drawMineLiftDeck(x, y, 48, 13, true);
+  }
+  ctx.restore();
+}
+
+function drawRelicBaseFacets(view) {
+  const section = level.sections.at(-1);
+  const shift = section.left - section.source;
+  // Small crystal faces tie the cavern floor and portal alcoves to the playable rubies.
+  for (const [localX, floor, face, side] of [
+    [6725, 600, "#b17dcc", "#563e79"], [7145, 600, "#8ec6d5", "#486d91"],
+    [8085, 600, "#b883d1", "#684680"], [9516, 600, "#b788de", "#593e84"],
+    [10952, 558, "#8fd1b7", "#426f6e"], [11592, 558, "#96d9c0", "#457a76"],
+    [11116, 176, "#eca86f", "#995d5b"]
+  ]) {
+    const x = localX + shift - view.x;
+    const y = floor + section.depth - view.y;
+    if (x < -35 || x > view.w + 35 || y < -10 || y > view.h + 32) continue;
+    paintMineFacet([[x - 17, y], [x - 14, y - 13], [x - 8, y - 18], [x - 3, y - 12],
+      [x + 5, y - 27], [x + 11, y - 22], [x + 18, y]], face, "#382b53", 2);
+    paintMineFacet([[x + 5, y - 27], [x + 11, y - 22], [x + 18, y], [x + 2, y]], side);
+    paintMineFacet([[x - 8, y - 16], [x - 4, y - 11], [x - 10, y - 10]], "#e4c9e5");
+  }
+}
+
+function drawRubyPortals(view) {
+  for (const portal of level.rubyPortals) {
+    const x = portal.x - view.x;
+    if (x + portal.rx < 0 || x - portal.rx > view.w) continue;
+    ctx.save();
+    ctx.translate(x, portal.y - view.y);
+    ctx.scale(portal.rx, portal.ry);
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx.clip();
+    const light = ctx.createRadialGradient(0, 0, 0.02, 0, 0, 1);
+    light.addColorStop(0, "rgba(" + portal.color + ", 0.40)");
+    light.addColorStop(0.45, "rgba(" + portal.color + ", 0.7)");
+    light.addColorStop(1, "rgba(" + portal.color + ", 0)");
+    ctx.globalCompositeOperation = "screen";
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 0.095;
+    ctx.lineCap = "round";
+    for (let arm = 0; arm < 3; arm += 1) {
+      const angle = arm * Math.PI * 2 / 3 + tickCount * 0.016 * portal.turn;
+      ctx.beginPath();
+      for (let p = 0; p <= 42; p += 1) {
+        const radius = 0.10 + p * 0.021;
+        const turn = angle + portal.turn * p * 0.086;
+        const px = Math.cos(turn) * radius;
+        const py = Math.sin(turn) * radius;
+        if (p) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function visionZebra(x, y, scale, mirror, opacity) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(mirror ? -scale : scale, scale);
+  ctx.globalAlpha *= opacity;
+  ctx.lineJoin = "round";
+  paintMineFacet([[-60, 38], [-52, 1], [-30, -6], [6, -3], [20, -27], [19, -47],
+    [26, -62], [31, -48], [41, -60], [42, -43], [58, -31], [68, -20], [62, -10],
+    [42, -12], [31, 7], [38, 46], [27, 46], [20, 27], [-20, 28], [-24, 48],
+    [-36, 48], [-31, 26], [-46, 24], [-48, 45], [-59, 45]], "#c4a4de", "#f8ddff", 1.5);
+  for (const stripe of [
+    [[-49, 0], [-40, -4], [-34, 21], [-43, 18]],
+    [[-25, -5], [-14, -4], [-10, 26], [-19, 27]],
+    [[1, -3], [12, -9], [16, 21], [7, 25]],
+    [[18, -22], [25, -36], [35, -30], [27, -16]],
+    [[31, -46], [43, -42], [48, -36], [37, -38]],
+    [[37, -18], [55, -20], [59, -15], [42, -13]]
+  ]) paintMineFacet(stripe, "#604b83");
+  disc(48, -32, 2.2, "#352444", ctx.globalAlpha);
+  ctx.restore();
+}
+
+function drawAncestralVision(kind, x, y, age, veil) {
+  ctx.save();
+  ctx.translate(x, y);
+  const scale = VIEW_H / 675;
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = veil * 0.85;
+  const fade = clamp((age - 27) / 46, 0, 1);
+  const wave = Math.sin(age * 0.038);
+  if (kind === "elder") {
+    visionZebra(-71, 21, 1.26, false, fade);
+    ctx.strokeStyle = "#e5c788";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-9, -32);
+    ctx.quadraticCurveTo(18, -91, 113, -71);
+    ctx.stroke();
+    for (const [sx, sy, size] of [[12, -54, 5], [48, -70, 8], [82, -76, 5], [113, -71, 13]]) {
+      glint(sx, sy, size, "#ffe2a3", veil * fade);
+    }
+  } else if (kind === "siblings") {
+    visionZebra(-68 + wave * 12, 24 - Math.max(0, wave) * 27, 0.84, false, fade);
+    visionZebra(68 - wave * 12, 24 + Math.min(0, wave) * 27, 0.84, true, fade);
+    ctx.strokeStyle = "#9be4ed";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-118, 56); ctx.quadraticCurveTo(0, -48, 118, 56); ctx.stroke();
+    glint(0, -1, 9, "#d5fcfc", veil * fade);
+  } else if (kind === "courage") {
+    for (const height of [-58, -20, 15, 48]) {
+      ctx.strokeStyle = "#aa9be1";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-140, height * 0.6 + wave * 13);
+      ctx.quadraticCurveTo(-45, height - 64, 48, height);
+      ctx.stroke();
+    }
+    visionZebra(28, 12, 1.18, true, fade);
+    glint(22, -26, 11, "#ffe3cf", veil * fade);
+  } else {
+    visionZebra(0, 45, 0.79, false, fade);
+    for (const [side, color] of [[-1, "#94dcc3"], [1, "#ffc386"]]) {
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(side * 91, -34 + wave * side * 7, 35, 47, side * 0.23, 0, Math.PI * 2);
+      ctx.stroke();
+      glint(side * 91, -36 + wave * side * 7, 12, color, veil * fade);
+    }
+  }
+  ctx.restore();
+}
+
+function drawGalleryEcho(view) {
+  const echo = shared.galleryEcho;
+  if (!echo || shared.galleryAlarm) return;
+  const age = tickCount - echo.start;
+  const fade = clamp(Math.min(age / 11, (GALLERY_ECHO_LIFE - age) / 19), 0, 1);
+  if (!fade) return;
+  const { carving } = echo;
+  const x = carving.x - view.x;
+  const y = level.galleryWalk - 80 - view.y;
+  ctx.save();
+  halo(x, y + 15, 112, carving.glow, fade * 0.42);
+  const stone = level.galleryFloor - 145 - view.y;
+  const thread = ctx.createLinearGradient(0, y + 45, 0, stone);
+  thread.addColorStop(0, "rgba(" + carving.glow + ", 0)");
+  thread.addColorStop(0.44, "rgba(" + carving.glow + ", 0.58)");
+  thread.addColorStop(1, "rgba(" + carving.glow + ", 0.12)");
+  ctx.globalAlpha = fade * 0.7;
+  ctx.strokeStyle = thread;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(x + 8, stone);
+  ctx.bezierCurveTo(x - 42, stone - 72, x + 40, y + 112, x, y + 45);
+  ctx.stroke();
+  if (carving.kind === "mother") {
+    ctx.globalAlpha = fade * 0.83;
+    visionZebra(x - 35, y + 3, 0.87, false, 1);
+    visionZebra(x + 34, y + 26, 0.51, true, 1);
+  } else {
+    drawAncestralVision(carving.kind, x, y, 28 + age * 1.7, fade);
+  }
+  ctx.restore();
+}
+
+function drawRubyDiscovery() {
+  const scene = shared.rubyStory;
+  if (!scene) return;
+  const age = tickCount - scene.start;
+  const duration = RUBY_STORY.duration;
+  const opening = RUBY_STORY.walk + 4;
+  const veil = clamp(Math.min((age - opening) / 17, (duration - age) / 30), 0, 1);
+  if (!veil) return;
+  const centerX = VIEW_W * 0.57, centerY = VIEW_H * 0.49;
+  ctx.save();
+  ctx.fillStyle = "rgba(24, 13, 51, " + veil * 0.32 + ")";
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  halo(centerX, centerY, VIEW_H * 0.38, "210, 140, 253", veil * 0.42);
+  const beat = age - opening;
+  const ring = clamp(beat / 76, 0, 1);
+  if (ring < 1) {
+    ctx.save();
+    ctx.globalAlpha = veil * Math.sin(Math.PI * ring) * 0.64;
+    ctx.strokeStyle = "#f4c8fa";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(centerX, centerY, 10 + ring * 270, 8 + ring * 132, -0.23, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const drift = Math.sin(age * 0.025) * 5;
+  const figureScale = 0.90 * VIEW_H / 675;
+  const adult = clamp((beat - 40) / 45, 0, 1), foal = clamp((beat - 84) / 45, 0, 1);
+  const thread = clamp((beat - 125) / 46, 0, 1);
+  ctx.globalAlpha = veil * 0.79;
+  visionZebra(centerX - 57 * figureScale, centerY + drift, figureScale * 1.45, false, adult);
+  visionZebra(centerX + (72 - 18 * thread) * figureScale, centerY + 39 * figureScale + drift,
+    figureScale * 0.86, true, foal);
+  if (thread > 0) {
+    ctx.globalAlpha = veil * thread * 0.72;
+    ctx.strokeStyle = "#f3ccec";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(centerX - 30 * figureScale, centerY + 56 * figureScale + drift);
+    ctx.bezierCurveTo(centerX + 18, centerY + 139 * figureScale,
+      centerX + 108 * figureScale, centerY + 21, centerX + 157 * figureScale, centerY + 135 * figureScale);
+    ctx.stroke();
+  }
+  const scale = VIEW_H / 675;
+  for (let i = 0; i < 8; i++) {
+    const angle = i * 2.4 + age * 0.009;
+    const radius = (85 + (i % 3) * 25) * scale;
+    glint(centerX + Math.cos(angle) * radius, centerY + Math.sin(angle) * radius * 0.57,
+      4 + i % 3, "#ffdcfa", veil * (0.25 + 0.25 * Math.sin(age / 13 + i)));
+  }
+  ctx.restore();
 }
 
 function rubyFallY(b, st) {
@@ -3795,32 +4943,31 @@ function drawRubies(view) {
     } else if (st.stood > (gem.hold || 38) * 0.5) {
       shake = Math.sin(tickCount * 1.8) * (1 + 2 * st.stood / (gem.hold || 38));
     }
-    drawGemPlatform(b[0] - view.x, y - view.y, b[2] - b[0], b[3] - b[1], shake);
+    const x = b[0] - view.x + shake, w = b[2] - b[0], h = b[3] - b[1];
+    const top = y - view.y;
+    drawGemPlatform(x, top, w, h, 0);
+    crystalGlint(x + w * 0.40, top + h * 0.26, i * 1.7, 10, "#fff1fb", "255, 120, 186");
+    crystalGlint(x + w * 0.69, top + h * 0.47, i * 1.7 + 2.2, 6, "#ffd0f0");
   });
 }
 
 function drawLifts(view) {
   if (!level.lifts) return;
-  level.lifts.forEach(function (L, n) {
+  level.lifts.forEach(function (L) {
     const cab = liftFloor(L);
     if (cab.x1 < view.x - 20 || cab.x0 > view.x + view.w + 20) return;
-    const x = cab.x0 - view.x, y = cab.y - view.y, w = L.w;
-    ctx.strokeStyle = "#6a6490";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x + w / 2, Math.min(L.high, L.low) - view.y - 40);
-    ctx.lineTo(x + w / 2, y);
-    ctx.stroke();
-    ctx.fillStyle = "#2a2466";
-    ctx.fillRect(x - 4, y, w + 8, 14);
-    ctx.fillStyle = "#c8c2ee";
-    ctx.fillRect(x, y + 2, w, 8);
-    for (let k = 0; k * 18 < w; k += 1) {
-      ctx.fillStyle = k % 2 ? "#ffc83a" : "#2a2466";
-      ctx.fillRect(x + k * 18, y + 3, 12, 6);
+    const x = cab.x0 - view.x, y = cab.y - view.y;
+    const top = L.high - (L.descent ? 96 : 112) - view.y;
+    ctx.save();
+    // Twin cables stay attached to the same deck. The rollers ride the painted guide rails.
+    for (const edge of [12, L.w - 12]) {
+      ctx.fillStyle = "#211c23";
+      ctx.fillRect(x + edge - 2, top, 5, y - top);
+      ctx.fillStyle = "#9c8e78";
+      ctx.fillRect(x + edge, top, 1, y - top);
     }
-    if ((tickCount + n * 40) % 90 < 70) drawRuby(x + w * 0.35, y - 8, 8);
-    if ((tickCount + n * 40) % 90 < 50) drawRuby(x + w * 0.7, y - 10, 7);
+    drawMineLiftDeck(x - 3, y, L.w + 6, 25);
+    ctx.restore();
   });
 }
 
@@ -4469,6 +5616,12 @@ function drawLasers(view) {
     if (Math.max(spec[0], spec[2]) < view.x - 20 || Math.min(spec[0], spec[2]) > view.x + view.w + 20) return;
     const now = laserNow(spec);
     const x0 = spec[0] - view.x, y0 = spec[1] - view.y, x1 = spec[2] - view.x, y1 = spec[3] - view.y;
+    if (level.sections) {
+      const mount = Math.max(y0, y1) + (x0 === x1 ? -40 : 28);
+      ctx.fillStyle = "#6d504d";
+      ctx.fillRect(x0 - 30, mount - 46, 6, 46);
+      mineWarning(x0 - 27, mount - 43, "✷");
+    }
     ctx.lineCap = "round";
     if (now === 1) {
       const throb = 0.75 + 0.25 * Math.sin(tickCount * 0.8);
@@ -4535,6 +5688,37 @@ function drawBelt(view) {
 // A retry starts at the last checkpoint. Entering the level starts at the beginning.
 let savedSpot = null;      // { level, spot }: the last checkpoint she reached, and in which level
 
+function tickGalleryChase() {
+  const chase = level.galleryChase;
+  if (player.x < chase.gate) return;
+  if (!shared.galleryAlarm) {
+    const observer = enemies.find(enemy => {
+      if (enemy.homeX < chase.gate) return false;
+      const dx = player.x + player.w / 2 - (enemy.x + enemy.w / 2);
+      const dy = player.y + player.h / 2 - (enemy.y + enemy.h / 2);
+      const range = player.hidden ? 105 : Math.sign(dx) === enemy.facing ? 500 : 260;
+      return clearGrabwellSight(enemy, dx, dy, range, 190);
+    });
+    if (!observer) return;
+    observer.noticedAt = tickCount;
+    observer.facing = player.x < observer.x ? -1 : 1;
+    shared.galleryAlarm = { since: tickCount };
+  }
+  const alarm = shared.galleryAlarm;
+  if (!alarm.pursuer && tickCount - alarm.since >= 155 && player.x >= chase.gate + 135) {
+    const x = chase.gate + 36;
+    let floor = player.y + player.h < chase.high + 100 ? chase.high : chase.low;
+    while (floor > 0 && solidAt(x, floor - 1)) floor -= 1;
+    while (floor < collision.height && !solidAt(x + 16, floor)) floor += 1;
+    if (floor >= collision.height) return;
+    const pursuer = makeEnemy(["gateWarden", x, floor - 52, chase.gate + 22,
+      x + 1360, "earth", chase.high - 150, chase.low - 45]);
+    pursuer.galleryPursuer = true;
+    enemies.push(pursuer);
+    alarm.pursuer = pursuer;
+  }
+}
+
 function saveSpot() {
   level.checkpoints.forEach(function (spot) {
     if (player.x < spot[0] || (spot[3] && (player.y < spot[3][0] || player.y > spot[3][1]))) return;
@@ -4548,6 +5732,10 @@ function saveSpot() {
 function tick() {
   if (!player || endState) return;
   tickCount += 1;
+  if (shared.rubyStory) {
+    tickRubyStory();
+    return;
+  }
   if (onRocket()) {
     // In the rocket: nothing else moves until it has gone, and then the level is won.
     if (rocketRise() > level.rocket.h + 240) finish("win");
@@ -4584,10 +5772,13 @@ function tick() {
     tickTubeIntro();
   }
   tickServiceLifts();
+  if (shared.mineCarts) tickMineCarts();
   if (!riding) {
     // A conveyor carries her along on top of whatever she is doing herself.
     const own = player.speed;
     const carried = beltUnder(player);
+    if (player.sorterJump && (player.downwardForce < 0 || !onGround(player))) player.speed += player.sorterJump;
+    else player.sorterJump = 0;
     player.speed += carried;
     walk(player);
     if (beachPlanted()) poseBeachIntro();
@@ -4606,6 +5797,10 @@ function tick() {
   if (level.poolErupt) tickPoolErupt();
   if (level.magmaPoolX) tickMagmaPool();
   if (level.rubies) tickRubies();
+  if (level.rubblePits) tickMineRubble();
+  if (level.mineScanners) tickMineSecurity();
+  if (level.galleryMemories && tickRubyDiscovery()) return;
+  if (level.galleryChase) tickGalleryChase();
   if (level.icicles) tickIcicles();
   if (level.lights) tickLights();
   if (level.lasers) tickLasers();
@@ -4617,7 +5812,11 @@ function tick() {
   if (level.jungleIntro) tickJungleWatch();
   tickEffects();
   for (let i = 0; i < enemies.length && !endState; i += 1) {
-    enemies[i].kind.tick(enemies[i]);
+    const guard = enemies[i];
+    guard.kind.tick(guard);
+    if (level.galleryChase && guard.homeX >= level.galleryChase.gate) {
+      guard.x = Math.max(guard.x, level.galleryChase.gate);
+    }
     if (level.lifts && !enemies[i].thrusting) carryOnLifts(enemies[i]);
     animate(enemies[i]);
   }
@@ -4728,17 +5927,349 @@ function drawTubeLighting(view, zoom) {
   ctx.globalCompositeOperation = "source-over";
 }
 
+function paintRubyRock(view, left, top, right, bottom, shade, material = "wall") {
+  const x = Math.max(view.x, left), y = Math.max(view.y, top);
+  const w = Math.min(view.x + view.w, right) - x;
+  const h = Math.min(view.y + view.h, bottom) - y;
+  if (w <= 0 || h <= 0) return;
+  const bedrock = material === "ore" || material === "geode";
+  const image = spriteImages[bedrock ? RUBY_STRATA_ART : RUBY_WALL_ART];
+  const tileW = bedrock ? 1180 : 1570;
+  const tileH = bedrock ? 310 : 515;
+  const grade = material === "geode" ? "hue-rotate(-30deg) saturate(75%)" : "saturate(87%)";
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x - view.x, y - view.y, w, h);
+  ctx.clip();
+  ctx.filter = grade;
+  for (let row = Math.floor((y - top) / tileH); top + row * tileH < y + h; row++) {
+    for (let col = Math.floor(x / tileW); col * tileW < x + w; col++) {
+      const invert = (row + col) % 2;
+      ctx.save();
+      ctx.translate(col * tileW - view.x + (invert ? tileW : 0),
+        top + row * tileH - view.y + (row % 2 ? tileH : 0));
+      ctx.scale(invert ? -1 : 1, row % 2 ? -1 : 1);
+      if (bedrock) {
+        ctx.drawImage(image, 0, image.height * 0.16, image.width, image.height * 0.67, 0, 0, tileW, tileH);
+      } else {
+        ctx.drawImage(image, 0, 0, tileW, tileH);
+      }
+      ctx.restore();
+    }
+  }
+  ctx.filter = "none";
+  ctx.fillStyle = shade;
+  ctx.fillRect(x - view.x, y - view.y, w, h);
+  ctx.restore();
+}
+
+function drawHaulageRock(view, left, top, right, bottom, district) {
+  const shades = ["rgba(30, 18, 38, 0.20)", "rgba(48, 25, 74, 0.28)",
+    "rgba(14, 22, 48, 0.37)", "rgba(55, 30, 85, 0.39)"];
+  paintRubyRock(view, left, top, right, bottom, shades[district], district === 3 ? "geode" : "ore");
+  const x = Math.max(left, view.x), r = Math.min(right, view.x + view.w);
+  if (r <= x || top < view.y - 3 || top > view.y + view.h) return;
+  ctx.save();
+  ctx.fillStyle = ["#bd91b4", "#ba8fc8", "#8e88b1", "#c4a3df"][district];
+  for (let edge = Math.floor(x / 96) * 96; edge < r; edge += 96) {
+    const from = Math.max(x, edge + 3), end = Math.min(r, edge + 79);
+    if (end > from) ctx.fillRect(from - view.x, top - view.y, end - from, 2.5);
+  }
+  ctx.restore();
+}
+
+function drawHaulageBanks(view, part) {
+  const [gapLeft, gapRight] = part.pit;
+  drawHaulageRock(view, part.left, part.floor, gapLeft, collision.height, part.district);
+  drawHaulageRock(view, gapRight, part.exitFloor, part.right, collision.height, part.district);
+  const left = Math.max(gapLeft, view.x) - view.x;
+  const right = Math.min(gapRight, view.x + view.w) - view.x;
+  if (right > left) {
+    const lip = part.floor + 34 - view.y;
+    const shadow = ctx.createLinearGradient(0, lip, 0, lip + (part.exitFloor - part.floor) + 128);
+    shadow.addColorStop(0, "transparent");
+    shadow.addColorStop(1, "#0d0a1c");
+    ctx.fillStyle = shadow;
+    ctx.fillRect(left, lip, right - left, view.h - lip);
+  }
+}
+
+function drawRestrictedPlate() {
+  paintMineFacet([[-49, -17], [49, -17], [49, 17], [-49, 17]], "#6e626a", "#342936", 3);
+  ctx.fillStyle = "#ba9d87";
+  ctx.fillRect(-46, -15, 92, 3);
+  disc(-23, 0, 13, "#332937", 1);
+  disc(-23, 0, 10, "#e9bb99", 1);
+  ctx.strokeStyle = "#b7494e";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(-23, 0, 11, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-30, 7); ctx.lineTo(-16, -7); ctx.stroke();
+  paintMineFacet([[14, -11], [34, -11], [34, 7], [24, 12], [14, 7]], "#403647", "#ccaa76", 2);
+  paintMineFacet([[24, -8], [30, -2], [24, 5], [18, -2]], "#f0c783");
+  for (const bolt of [-43, 43]) disc(bolt, 11, 1.7, "#e9c3a0", 1);
+}
+
+function drawCarvedMineSign(view, sign) {
+  const x = sign.x - view.x, y = sign.y - view.y;
+  if (x < -100 || x > view.w + 100 || y < -64 || y > view.h + 38) return;
+  const crystal = sign.mark === "beam";
+  const ink = sign.color || "#ffdcaa";
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = "round";
+  paintMineFacet([[-45, 9], [-35, 11], [-37, 52], [-47, 52]], "#564050");
+  paintMineFacet([[40, 9], [48, 8], [47, 52], [39, 52]], "#564050");
+  if (sign.mark === "restricted") {
+    drawRestrictedPlate();
+    ctx.restore();
+    return;
+  }
+  paintMineFacet([[-67, -10], [-52, -19], [56, -17], [69, -3], [60, 18], [-61, 16]],
+    crystal ? "#695086" : "#795442", "#392b3c", 3);
+  paintMineFacet([[-66, -9], [-52, -18], [56, -16], [66, -5], [43, -11], [-55, -11]],
+    crystal ? "#ac80c0" : "#b7855a");
+  for (const bolt of [-55, 54]) disc(bolt, 4, 2.3, "#d8a976", 1);
+  ctx.fillStyle = ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 11px system-ui, sans-serif";
+  if (!sign.mark) {
+    ctx.fillText(sign.title, 0, 1);
+  } else {
+    ctx.fillText(sign.title, 13, 1);
+    const sx = -37;
+    ctx.strokeStyle = "#3e3146";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(sx, 0, 11, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    if (sign.mark === "rake") {
+      ctx.moveTo(sx - 6, 5); ctx.quadraticCurveTo(sx, -13, sx + 6, 5);
+      ctx.moveTo(sx - 4, 6); ctx.lineTo(sx + 4, 6);
+    } else if (sign.mark === "beam") {
+      ctx.moveTo(sx, -8); ctx.lineTo(sx, -2);
+      ctx.moveTo(sx - 6, 5); ctx.lineTo(sx + 6, 5);
+      ctx.moveTo(sx - 5, 2); ctx.lineTo(sx + 5, 2);
+    } else {
+      ctx.moveTo(sx, -7); ctx.lineTo(sx, 7);
+      ctx.moveTo(sx - 4, 3); ctx.lineTo(sx, 7); ctx.lineTo(sx + 4, 3);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawGeodeCeiling(view, part) {
+  const left = Math.max(part.left, view.x), right = Math.min(part.right, view.x + view.w);
+  const lip = part.depth - view.y;
+  if (right <= left || lip < -35) return;
+  const facetWidth = 84;
+  const edge = index => lip + 10 + Math.sin(index * 1.52) * 17 + Math.sin(index * 0.67) * 9;
+  const start = Math.floor(left / facetWidth), end = Math.ceil(right / facetWidth);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left - view.x, 0, right - left, view.h);
+  ctx.clip();
+  const outline = [[left - view.x, -4], [right - view.x, -4]];
+  for (let i = end; i >= start; i--) outline.push([i * facetWidth - view.x, edge(i)]);
+  const seam = part.left - view.x;
+  const shade = ctx.createLinearGradient(seam, 0, seam + 192, 0);
+  shade.addColorStop(0, "rgba(35, 25, 51, 0.10)");
+  shade.addColorStop(1, "#332447");
+  paintMineFacet(outline, shade);
+  for (let i = start; i < end; i++) {
+    const x = i * facetWidth - view.x, y = edge(i), next = edge(i + 1);
+    const peak = 38 + (i % 5) * 13;
+    ctx.globalAlpha = clamp((i * facetWidth - part.left + 28) / 192, 0.12, 1);
+    paintMineFacet([[x, y], [x + facetWidth, next], [x + 66, next - peak * 0.58],
+      [x + 30, y - peak], [x + 5, y - peak * 0.68]], i % 3 === 1 ? "#5b427a" : "#483461");
+    paintMineFacet([[x + 5, y - peak * 0.68], [x + 30, y - peak], [x + 66, next - peak * 0.58],
+      [x + 44, y - peak * 0.47]], "#624a83");
+    paintMineFacet([[x + 12, y - 5], [x + 34, y - 14], [x + 65, next - 4],
+      [x + 43, y - 6]], "#38284f");
+    if (i % 2 === 0) {
+      paintMineFacet([[x - 18, y - peak - 56], [x + 37, y - peak - 111], [x + 130, y - peak - 83],
+        [x + 159, y - peak - 37], [x + 74, y - peak - 23]], "#3d2c55");
+      paintMineFacet([[x + 37, y - peak - 111], [x + 130, y - peak - 83], [x + 79, y - peak - 70],
+        [x + 2, y - peak - 65]], "#493761");
+    }
+  }
+  ctx.restore();
+}
+
+function drawDeepRubyArt(view) {
+  const shaft = level.depthShaft;
+  for (const part of level.sections) {
+    const left = Math.max(part.left, view.x), right = Math.min(part.right, view.x + view.w);
+    if (right <= left) continue;
+    if (part.pit) {
+      drawHaulageBanks(view, part);
+      continue;
+    }
+    const top = Math.max(part.depth, view.y);
+    const rockBase = part.depth + 607;
+    const bottom = Math.min(rockBase, view.y + view.h);
+    if (part.left === shaft.right) drawGeodeCeiling(view, part);
+    if (bottom > top) ctx.drawImage(artImage, part.source + left - part.left, top - part.depth,
+      right - left, bottom - top, left - view.x, top - view.y, right - left, bottom - top);
+    if (part.left === shaft.right) {
+      drawHaulageRock(view, part.left, rockBase, part.right, collision.height, 3);
+      continue;
+    }
+    const underfloor = rockBase;
+    const pits = level.rubblePits.filter(pit => pit.left >= part.left && pit.right <= part.right);
+    let bank = part.left;
+    for (const pit of [...pits, { left: part.right, right: part.right }]) {
+      drawHaulageRock(view, bank, underfloor, pit.left, collision.height, 0);
+      paintRubyRock(view, pit.left, underfloor, pit.right, collision.height, "rgba(11, 8, 25, 0.78)");
+      bank = pit.right;
+    }
+  }
+
+  if (view.x < 24) paintRubyRock(view, 0, 0, 24, collision.height, "rgba(26, 15, 39, 0.39)", "ore");
+  // Masonry keys the old haulage ledges into the exposed rock at each drop.
+  for (const part of level.sections.slice(2, -2)) {
+    const x = part.left - view.x;
+    const y = part.depth + 280 - view.y;
+    if (x < -12 || x > view.w + 80 || y < -380 || y > view.h + 22) continue;
+    for (let course = 0; course < 6; course++) {
+      const width = 39 + course * 5;
+      const top = y + course * 56;
+      ctx.fillStyle = "#33273d";
+      ctx.fillRect(x - width, top, width, 55);
+      ctx.fillStyle = "#594052";
+      ctx.fillRect(x - width + 5, top + 3, width - 9, 46);
+      ctx.fillStyle = "#8c6274";
+      ctx.fillRect(x - width + 5, top + 3, width - 12, 3);
+      ctx.fillStyle = "#433246";
+      ctx.fillRect(x - 12, top + 6, 7, 44);
+    }
+  }
+  for (const [left, top, right, bottom] of level.ledges) {
+    if (right < view.x || left > view.x + view.w || bottom < view.y || top > view.y + view.h) continue;
+    const x = left - view.x, y = top - view.y;
+    paintRubyRock(view, left, top, right, bottom, "rgba(34, 16, 38, 0.28)", "ore");
+    ctx.fillStyle = "#a87a8e";
+    ctx.fillRect(x, y, right - left, 4);
+    ctx.fillStyle = "#684459";
+    for (let rung = 8; rung < right - left; rung += 17) ctx.fillRect(x + rung, y + 4, 3, 15);
+  }
+  const x = shaft.left - view.x, y = shaft.top - view.y;
+  if (x > -180 && x < view.w) {
+    const tunnel = ctx.createLinearGradient(x, 0, x + 100, 0);
+    tunnel.addColorStop(0, "rgba(13, 8, 23, 0.57)");
+    tunnel.addColorStop(0.5, "rgba(41, 25, 60, 0.05)");
+    tunnel.addColorStop(1, "rgba(13, 8, 23, 0.62)");
+    ctx.fillStyle = tunnel;
+    ctx.fillRect(x, y - 300, 100, shaft.bottom - shaft.top + 360);
+    const jamb = ctx.createLinearGradient(x + 100, 0, x + 194, 0);
+    jamb.addColorStop(0, "rgba(22, 13, 38, 0.46)");
+    jamb.addColorStop(1, "transparent");
+    ctx.fillStyle = jamb;
+    ctx.fillRect(x + 100, y - 300, 94, shaft.bottom - shaft.top + 218);
+    for (let brace = y - 100; brace < shaft.bottom - view.y; brace += 122) {
+      ctx.fillStyle = "#372735";
+      ctx.fillRect(x + 2, brace, 96, 8);
+      ctx.fillStyle = "#825852";
+      ctx.fillRect(x + 2, brace, 96, 2);
+    }
+    for (const side of [5, 90]) {
+      ctx.fillStyle = "#91604d";
+      ctx.fillRect(x + side, y - 180, 5, shaft.bottom - shaft.top + 180);
+    }
+    ctx.fillStyle = "#996850";
+    ctx.fillRect(x - 5, y - 106, 110, 14);
+  }
+  for (const sign of level.signs) drawCarvedMineSign(view, sign);
+}
+
+function drawGalleryAlarm(view) {
+  const chase = level.galleryChase;
+  if (!chase) return;
+  const alarm = shared.galleryAlarm;
+  for (const [worldX, floor] of [[chase.gate + 154, chase.low], [chase.gate + 351, chase.high + 30]]) {
+    const x = worldX - view.x, y = floor - view.y - 81;
+    if (x < -70 || x > view.w + 70) continue;
+    ctx.save();
+    ctx.fillStyle = "#594651";
+    ctx.fillRect(x - 4, y + 12, 8, 69);
+    paintMineFacet([[x - 14, y + 12], [x - 12, y - 3], [x + 12, y - 3],
+      [x + 14, y + 12]], alarm ? "#ec6b58" : "#757264", "#392938", 3);
+    if (alarm) {
+      const pulse = 0.35 + 0.3 * Math.sin((tickCount - alarm.since) * 0.13);
+      halo(x, y + 2, 66, "255, 93, 68", pulse);
+    }
+    ctx.restore();
+  }
+}
+
+function drawBottomWorksLight(view) {
+  const bottom = level.sections?.find(part => part.district === 2);
+  if (!bottom || player.x < bottom.left || player.x >= level.depthShaft.right) return;
+  const cartDepth = clamp((player.x - bottom.left) / 820, 0, 0.87);
+  const emergence = clamp((player.y - (level.depthShaft.bottom - 280)) / 230, 0, 1);
+  const strength = cartDepth * (1 - emergence);
+  const x = player.x + player.w / 2 - view.x;
+  const y = player.y - view.y + 12;
+  const direction = player.facing;
+  const beam = ctx.createRadialGradient(x, y, 36, x + direction * 136, y + 24, 334);
+  beam.addColorStop(0, "rgba(7, 5, 20, 0)");
+  beam.addColorStop(0.48, "rgba(7, 5, 20, " + strength * 0.16 + ")");
+  beam.addColorStop(1, "rgba(7, 5, 20, " + strength + ")");
+  ctx.save();
+  ctx.fillStyle = beam;
+  ctx.fillRect(0, 0, view.w, view.h);
+  if (strength > 0.05) halo(x + direction * 10, y - 7, 36, "255, 204, 143", strength * 0.50);
+  ctx.restore();
+}
+
 function draw() {
   if (!artImage || !player) return;
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
-  const zoom = VIEW_H / level.viewHeight;
-  const view = { w: VIEW_W / zoom, h: level.viewHeight };
-  view.x = clamp(player.x + player.w / 2 - view.w * 0.35, 0, Math.max(0, artImage.width - view.w));
-  view.y = clamp(player.y - level.lookUp, 0, Math.max(0, artImage.height - view.h));
+  const serviceLift = level.galleryMemories && level.lifts.find(lift => lift.summon);
+  let shaftDepth = 0;
+  let zoom = VIEW_H / level.viewHeight;
+  if (serviceLift && player.x + player.w / 2 >= serviceLift.x &&
+      player.x + player.w / 2 < serviceLift.x + serviceLift.w) {
+    const progress = clamp((player.y + player.h - serviceLift.high) / (serviceLift.low - serviceLift.high), 0, 1);
+    const focus = Math.sin(Math.PI * progress) ** 2;
+    zoom *= 1 + 0.65 * focus;
+    shaftDepth = focus;
+  }
+  const scene = shared.rubyStory;
+  const age = scene ? tickCount - scene.start : 0;
+  const arrival = Boolean(scene);
+  const duration = scene ? RUBY_STORY.duration : 1;
+  const ease = scene ? Math.sin(Math.PI * age / duration) ** 2 : 0;
+  if (arrival) zoom *= 1 - 0.18 * ease;
+  const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
+  const bounds = level.sections ? collision : artImage;
+  view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
+  view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-  ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, VIEW_W, VIEW_H);
+  if (level.rubyPortals) {
+    drawRubyParallax(view, zoom);
+    if (player.x < level.depthShaft.right) {
+      const depth = clamp((player.y - 540) / 1800, 0, 1);
+      ctx.fillStyle = "rgba(28, 16, 48, " + depth * 0.39 + ")";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+  }
   ctx.save();
   ctx.scale(zoom, zoom);
+  if (level.sections) {
+    drawDeepRubyArt(view);
+    drawGalleryAlarm(view);
+  }
+  else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
+  if (level.rubyPortals) {
+    drawRelicBaseFacets(view);
+    drawGeodeShimmer(view);
+    drawRubyPortals(view);
+  }
   drawScenery(view, false);
   drawBeachHorizon(view);
   drawUmbrellaShade(view);
@@ -4747,6 +6278,15 @@ function draw() {
   if (level.rocket) drawRocket(view);
   if (level.lifts) drawLifts(view);
   if (level.rubies) drawRubies(view);
+  if (shared.mineCarts) {
+    drawMineCarts(view);
+    drawMineInspections(view);
+  }
+  if (level.rubblePits) drawMineRubble(view);
+  if (level.mineScanners) {
+    for (const scanner of level.mineScanners) drawMineScanner(view, scanner);
+    for (const sorter of level.oreSorters) drawOreSorter(view, sorter);
+  }
   if (level.icicles) drawIcicles(view);
   if (level.core) drawCore(view);
   if (level.belt) drawBelt(view);
@@ -4768,10 +6308,33 @@ function draw() {
   drawEffects(view);
   if (level.tide) drawTide(view);
   if (level.kelp) drawKelp(view);
-  drawMomo(view);
+  if (shaftDepth > 0) {
+    const shade = ctx.createRadialGradient(player.x + player.w / 2 - view.x, player.y - view.y,
+      34, player.x + player.w / 2 - view.x, player.y - view.y, view.w * 0.66);
+    shade.addColorStop(0, "transparent");
+    shade.addColorStop(1, "rgba(12, 6, 24, " + shaftDepth * 0.85 + ")");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, view.w, view.h);
+  }
+  if (level.galleryMemories) drawGalleryEcho(view);
+  const shuttle = level.mineScanners ? riddenShuttle() : null;
+  const oreCover = shuttle && coveredByOre(shuttle);
+  drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
+  if (oreCover) drawOreCover(view, shuttle);
+  const startled = age - RUBY_STORY.walk;
+  if (arrival && startled > 0 && startled < RUBY_STORY.surprise) {
+    const x = player.x + player.w / 2 - view.x;
+    const y = player.y - view.y - 23;
+    ctx.save();
+    for (const side of [-1, 1]) {
+      glint(x + side * 19, y - 3, 7, "#fff2cc", Math.sin(Math.PI * startled / RUBY_STORY.surprise));
+    }
+    ctx.restore();
+  }
   if (level.lights) drawLights(view);
   drawScenery(view, true);
   ctx.restore();
+  if (level.galleryMemories) drawRubyDiscovery();
   drawTubeLighting(view, zoom);
   if (level.tubeLight || (shared.sunIntro && shared.sunIntro.bangUntil)) {
     ctx.save();
@@ -4819,6 +6382,7 @@ async function startLevel(id, retry) {
   const myLoad = ++loadId;
   levelId = id;
   level = Object.assign({}, LEVEL_DEFAULTS, LEVELS[id]);
+  if (id === "ruby") level = deepRubyMine(level);
   level.player = Object.assign({}, PLAYER_DEFAULTS, LEVELS[id].player);
   playMusic(level.music);
   endState = null;
@@ -4832,7 +6396,8 @@ async function startLevel(id, retry) {
     loaded = await Promise.all([loadImage(level.art), loadImage(level.collision),
       loadImage("art/sprites/momo_" + level.player.outfit + ".png"),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
-      level.rocket ? loadImage(level.rocket.sheet) : null]);
+      level.rocket ? loadImage(level.rocket.sheet) : null,
+      level.rubies ? preloadRubyArt() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -4842,14 +6407,22 @@ async function startLevel(id, retry) {
     return;
   }
   if (myLoad !== loadId) return;
+  if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
   collision = readCollision(loaded[1]);
+  if (level.sections) {
+    collision.atlasWidth = collision.width;
+    collision.atlasHeight = collision.height;
+    collision.width = level.sections.at(-1).right;
+    collision.height += level.sections.at(-1).depth;
+  }
   momoSheet = loaded[2];
   longNeckSheet = loaded[3];
   rocketSheet = loaded[4];
   shared = { off: {}, seen: 0 };   // beams the lever has shut off, and how long a searchlight has had her
   upsideDown = false;
   prepareRubies();
+  prepareMineCarts();
   effects = [];
   bolts = [];
   flock = null;
