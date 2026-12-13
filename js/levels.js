@@ -36,6 +36,7 @@ const SPRITES = {
   crab: same("art/sprites/crab_r", 2),
   seagull: pair("art/sprites/seagull_", 2),
   urchin: same("art/sprites/urchin", 2),
+  sandRoll: same("art/sprites/sand_roll", 2),
   // Sun creatures: remastered copies of the family sunrays, plus tinted variants.
   // Right-facing frames are numbered 5-8 (same as the originals).
   sunray: { right: frames("art/sprites/sunray_r", 4, 5), left: frames("art/sprites/sunray_l", 4) },
@@ -566,35 +567,51 @@ const LEVELS = {
   },
   beach: {
     name: "Beach",
-    art: "art/beach.png?8",
-    collision: "maps/beach_block.png?5",
+    art: "art/beach.png?11",
+    collision: "maps/beach_block.png?7",
     music: "sound/beachlvl_music.mp3",
     dust: "#fbe9b4",
     beachIntro: true,
-    // Sun on the open sand, shade under a cloud bank or an umbrella.
-    // Burn is high enough that a sunny phase will toast you without shade.
-    heat: { mode: "beach", max: 160, burn: 0.85, coolAir: 0.25, coolShade: 2.6, lose: "toasted" },
-    // Leap cliff at the end: climb the steps, jump into the water.
-    cliff: { edge: 4280, top: 398, water: 520 },
+    // Three phases: shade shore → sand castle climb → tide flats + cliff leap.
+    beachPhases: { castle: 1320, tide: 3480 },
+    heat: { mode: "beach", max: 150, burn: 1.05, coolAir: 0.2, coolShade: 3.0, lose: "toasted" },
+    cliff: { edge: 5160, top: 398, water: 520 },
     tide: {
-      period: 560,
-      high: 250,
-      rise: 48,
-      pools: [[1580, 1840, 642, 560], [2430, 2710, 648, 560], [3270, 3550, 636, 560]]
+      period: 480,
+      high: 220,
+      rise: 55,
+      // Large basins: [x0, x1, basinFloor, lipY]
+      pools: [[3580, 4020, 620, 560], [4120, 4580, 628, 560]]
     },
-    umbrellas: [[1040, 430, 150], [2140, 430, 150], [2940, 430, 160], [3680, 430, 140]],
+    umbrellas: [[520, 430, 150], [880, 430, 150], [1180, 430, 140], [1960, 390, 140]],
+    // Palms [x, canopyY, halfWidth] — shade after the umbrella run.
+    palms: [[1860, 250, 70], [2580, 80, 80], [3180, 200, 70], [3380, 280, 60]],
+    // Keep arches and courtyard walls.
+    shadeBoxes: [[2140, 2360, 200, 390], [2480, 2680, 120, 250], [2760, 2940, 140, 250]],
+    drawbridge: { x0: 1568, x1: 1792, y: 498, open: 140, shut: 90 },
+    checkpoints: [[1320, 1340, 478], [3480, 3500, 518]],
     alive: [
-      ["shimmer", { on: "open", box: [40, 418, 3920, 500], per: 3.2, size: [3, 7], colors: ["#ffffff", "#d8ffff"] }],
-      ["glitter", { on: "solid", box: [0, 540, 4400, 675], per: 0.9, size: [2, 4], colors: ["#fff6d8", "#ffffff"] }],
-      ["pollen", { count: 18, colors: ["#fff6e0", "#ffffff"], box: [0, 360, 4400, 560], alpha: 0.55 }]
+      ["shimmer", { on: "open", box: [40, 418, 1300, 500], per: 3.2, size: [3, 7], colors: ["#ffffff", "#d8ffff"] }],
+      ["glitter", { on: "solid", box: [0, 540, 5200, 675], per: 0.9, size: [2, 4], colors: ["#fff6d8", "#ffffff"] }],
+      ["pollen", { count: 22, colors: ["#fff6e0", "#ffffff"], box: [0, 200, 5200, 560], alpha: 0.5 }]
     ],
     player: { x: 220, y: 200, outfit: "shades", jump: -10 },
     enemies: [].concat(
-      [["seagull", 900, 280, 700, 2100], ["seagull", 2300, 250, 1800, 3300], ["seagull", 3500, 300, 2800, 4100]],
-      [["beachCrab", 1100, 504, 960, 1540], ["beachCrab", 2100, 504, 1900, 2400],
-        ["beachCrab", 3000, 504, 2760, 3240], ["beachCrab", 3600, 504, 3480, 3800]],
-      [["urchin", 1640, 598], ["urchin", 1765, 598], ["urchin", 2505, 604], ["urchin", 2625, 604],
-        ["urchin", 3340, 592], ["urchin", 3465, 592]]
+      // Phase 1 — shade shore: gull patrol, then a crab between umbrellas
+      [["seagull", 700, 260, 480, 1280]],
+      [["beachCrab", 1000, 504, 860, 1240]],
+      // Phase 2 — sand castle: nest gulls, ledge crabs, rolling sand balls
+      [["seagull", 2500, 120, 2200, 3000], ["seagull", 2700, 140, 2400, 3100]],
+      [["beachCrab", 1680, 505, 1588, 1768], ["beachCrab", 2000, 430, 1920, 2460],
+        ["beachCrab", 2400, 280, 2200, 2680]],
+      [["sandRoll", 2140, 360, 2100, 2340], ["sandRoll", 2560, 230, 2340, 2900],
+        ["sandRoll", 3040, 340, 2920, 3160]],
+      [["sandDrop", 2520, 188, 20], ["sandDrop", 2620, 188, 55], ["sandDrop", 2820, 208, 40]],
+      // Phase 3 — tide floors (urchins); gull watches the flats
+      [["urchin", 3680, 600], ["urchin", 3780, 600], ["urchin", 3880, 600],
+        ["urchin", 4240, 608], ["urchin", 4360, 608], ["urchin", 4480, 608]],
+      [["seagull", 4200, 280, 3600, 4700]],
+      [["beachCrab", 4560, 504, 4480, 4660]]
     ),
     caught: MODALS.pinched,
     pecked: MODALS.pecked,
