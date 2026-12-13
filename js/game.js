@@ -2991,7 +2991,7 @@ function sunWingCover() {
 function updateSunBelly() {
   const want = keys.down && !keys.up && !keys.left && !keys.right;
   const mount = shared.sunBelly || sunFerryUnder(player);
-  if (!mount || mount.phase === 0) return;
+  if (!mount) return;
   if (want) {
     shared.sunBelly = mount;
     player.speed = 0;
@@ -3037,7 +3037,7 @@ function tickSunFerry(e) {
     Math.sin(progress * Math.PI * 4) * (e.phase === 2 ? 18 : 7);
   e.facing = e.outbound || e.wait ? 1 : -1;
   if (!rider) return;
-  if (e.phase === 1 && !shared.sunShadeCoach) {
+  if (!shared.sunShadeCoach) {
     shared.sunShadeCoach = tickCount;
   }
   player.x += e.x - before;
@@ -6410,20 +6410,88 @@ function drawSunGnat(e, x, y) {
   halo(-8, 2, 27 + locked * 12, "255, 112, 48", 0.24 + locked * 0.28);
   ctx.globalAlpha = 1;
   for (const side of [-1, 1]) {
-    paintMineFacet([[2, side * 4], [-7, side * (21 + beat * 7)], [-21, side * 15],
-      [-11, side * 3]], side < 0 ? "#ffe0a0" : "#f9986e", "#8f4353", 1.7);
+    const tip = side * (16 + beat * 7);
+    ctx.beginPath();
+    ctx.moveTo(1, side * 2);
+    ctx.bezierCurveTo(-2, tip, -16, tip * 1.38, -21, tip * 0.81);
+    ctx.quadraticCurveTo(-20, side * 6, -6, side * 3);
+    ctx.fillStyle = side < 0 ? "#ffe2a4" : "#ed886a";
+    ctx.fill();
+    ctx.strokeStyle = "#91475b";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-5, side * 4);
+    ctx.quadraticCurveTo(-9, tip * 0.8, -17, tip * 0.92);
+    ctx.strokeStyle = "#fff0ba";
+    ctx.stroke();
   }
-  paintMineFacet([[-11, -5], [-4, -9], [10, -8], [17, -2], [12, 7], [-5, 9], [-13, 4]],
-    "#bd4d50", "#552338", 2.7);
-  paintMineFacet([[-9, 2], [-16, -4], [-24, Math.sin(tickCount * 0.7) * 5], [-15, 7]],
-    "#ff9c5b");
-  disc(8, -2, 4, "#3d253b", 1);
-  disc(9.5, -3.4, 1.5, "#fff0c2", 1);
+  ctx.fillStyle = "#623048";
+  ctx.beginPath(); ctx.ellipse(-6, 2, 12, 8, -0.22, 0, Math.PI * 2); ctx.fill();
+  disc(-7, 1, 7.3, "#c35150", 1);
+  disc(4, 1, 8, "#a84250", 1);
+  disc(11, -2, 6.7, "#ea8a62", 1);
+  disc(12, -2, 3.9, "#442d44", 1);
+  disc(13, -3.1, 1.4, "#fff0c2", 1);
+  ctx.beginPath();
+  ctx.moveTo(11, -7);
+  ctx.quadraticCurveTo(12, -13, 17, -12);
+  ctx.strokeStyle = "#69364a";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  disc(17, -12, 1.5, "#ffd08b", 1);
+  disc(-10, 2, 2.2, "#fda05f", 1);
   for (let i = 0; i < 5; i++) {
     const age = (tickCount + i * 7) % 25;
     const spark = Math.max(0, 1 - age / 25);
     glint(-15 - age, Math.sin(i * 2.2 + tickCount * 0.16) * (4 + age * 0.6),
       2 + spark * 2.9, i % 2 ? "#fff1a6" : "#ff8d55", spark);
+  }
+  ctx.restore();
+}
+
+function drawSunMigrant(e, view) {
+  const x = e.x + e.w / 2 - view.x;
+  const y = e.y + e.h / 2 - view.y;
+  if (x < -95 || x > view.w + 95 || y < -65 || y > view.h + 65) return;
+  const sweep = Math.sin(tickCount * 0.13 + e.homeX) * 12;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(e.facing * e.w / 106, e.h / 56);
+  ctx.globalAlpha *= e.y < 170 ? 0.74 : 1;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#753c55";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-17, 5);
+  ctx.bezierCurveTo(-42, 15, -51, -3 + sweep / 2, -69, 5 + sweep / 2);
+  ctx.stroke();
+
+  // Broad scalloped fins fold around a warm, freckled body.
+  ctx.beginPath();
+  ctx.moveTo(36, -3);
+  ctx.bezierCurveTo(18, -15, -6, -14, -41, -29 + sweep);
+  ctx.bezierCurveTo(-37, -9 + sweep, -32, 0, -22, 5);
+  ctx.bezierCurveTo(-31, 12, -36, 17, -45, 28 - sweep);
+  ctx.bezierCurveTo(-24, 25 - sweep, -7, 20, 7, 10);
+  ctx.quadraticCurveTo(24, 15, 36, -3);
+  ctx.fillStyle = "#d57865";
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(25, -4);
+  ctx.quadraticCurveTo(-3, -6, -32, -21 + sweep);
+  ctx.quadraticCurveTo(-19, -5, 4, 2);
+  ctx.quadraticCurveTo(-10, 17, -35, 22 - sweep);
+  ctx.quadraticCurveTo(-2, 18, 25, -4);
+  ctx.fillStyle = "#fac28d";
+  ctx.fill();
+  disc(24, 1, 2.9, "#603444", 1);
+  disc(25, 0, 1, "#fff1c3", 1);
+  for (const [spotX, spotY, size] of [[13,-4,1.6], [7,-3,1.2], [0,-2,1.15], [-6,-3,0.9]]) {
+    disc(spotX, spotY, size, "#ffe5aa", 1);
   }
   ctx.restore();
 }
@@ -6491,10 +6559,11 @@ function drawSolarSurfaceLife(view) {
     if (world < 40 || world > 9190) continue;
     const x = world - view.x;
     const whiteHot = level.sunHeatFields.some(([left, right]) => world > left && world < right);
+    if (whiteHot) continue;
     const sway = Math.sin(tickCount * 0.045 + i * 2.17);
     const height = 15 + (i * 13 % 53) + sway * 9;
     const y = base - height;
-    const warm = whiteHot ? ["#f7ffff", "#a1e9ff", "#5c98d2"] : ["#fff0b2", "#f7b26f", "#c97167"];
+    const warm = ["#fff0b2", "#f7b26f", "#c97167"];
     paintMineFacet([[x - 9, base + 3], [x - 11 + sway * 6, y + 17], [x + sway * 12, y],
       [x + 10 + sway * 11, y + 14], [x + 13, base + 3]], warm[2]);
     paintMineFacet([[x - 5, base], [x - 7 + sway * 6, y + 19], [x + sway * 12, y],
@@ -6525,35 +6594,54 @@ function drawSunFlightland(view) {
     ctx.rect(a, ground - 96, b - a, view.h - ground + 96);
     ctx.clip();
     for (let i = Math.floor((view.x + a) / 126) - 1; i * 126 - view.x < b; i++) {
-      const x = i * 126 - view.x;
+      const x = i * 126 - view.x + Math.sin(i * 23.7) * 26;
       if (x + view.x < left - 18 || x + view.x > right + 18) continue;
-      const skew = (i % 4) * 7;
-      const pulse = 0.5 + Math.sin(i * 2 + tickCount * 0.09) * 0.32;
-      paintMineFacet([[x - 34, ground + 115], [x + 22, ground + 48 + skew],
-        [x + 15, ground + 69 + skew], [x + 87, ground + 6], [x + 53, ground + 54],
-        [x + 68, ground + 44], [x + 11, ground + 102]], "#30265c");
+      const drift = tickCount * 0.045 + i * 2.4;
+      const rise = 32 + Math.sin(drift) * 13;
+      const span = 43 + Math.cos(i * 2.1) * 18;
+      const y = ground + 51 + Math.sin(i * 1.7) * 37;
       ctx.save();
-      ctx.globalAlpha *= pulse;
-      paintMineFacet([[x - 18, ground + 96], [x + 28, ground + 45 + skew],
-        [x + 23, ground + 64 + skew], [x + 83, ground + 11], [x + 44, ground + 65],
-        [x + 51, ground + 57]], "#aab4fc");
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(i * 43.2) * 0.5);
+      ctx.scale(0.8 + Math.sin(i * 2.7) * 0.21, 0.8 + Math.cos(i * 3.2) * 0.33);
+      ctx.translate(-x, -y);
+      ctx.beginPath();
+      ctx.moveTo(x - span, y + 22);
+      ctx.bezierCurveTo(x - 14, y + 33, x + 54, y + 19, x + 46, y - 7);
+      ctx.bezierCurveTo(x + 38, y - rise, x - 1, y - 12, x + 12, y + 1);
+      ctx.bezierCurveTo(x - 11, y - 9, x + 6, y - rise - 13, x + 36, y - rise);
+      ctx.bezierCurveTo(x + 105, y - 4, x + 36, y + 61, x - span, y + 22);
+      const convection = ctx.createLinearGradient(0, y - rise, 0, y + 38);
+      convection.addColorStop(0, "#49478dbb");
+      convection.addColorStop(1, "#49478d00");
+      ctx.fillStyle = convection;
+      ctx.fill();
+      ctx.strokeStyle = "#9fbaff35";
+      ctx.lineWidth = 2 + Math.sin(drift);
+      ctx.stroke();
       ctx.restore();
     }
-    for (let i = Math.floor((view.x + a) / 39) - 1; i * 39 - view.x < b; i++) {
-      const x = i * 39 - view.x;
+    for (let i = Math.floor((view.x + a) / 56) - 1; i * 56 - view.x < b; i++) {
+      const x = i * 56 - view.x;
       if (x + view.x < left - 5 || x + view.x > right + 5) continue;
-      const flicker = 34 + (Math.sin(i * 1.8 + tickCount * 0.16) + 1) * 23;
-      const lean = Math.sin(tickCount * 0.11 + i * 5) * 11;
-      const plasma = ctx.createLinearGradient(0, ground - flicker, 0, ground + 18);
-      plasma.addColorStop(0, "#a2c6ff38");
-      plasma.addColorStop(0.48, "#bcddff");
-      plasma.addColorStop(0.83, "#fffdfa");
-      plasma.addColorStop(1, "#91caff");
-      paintMineFacet([[x - 21, ground + 5], [x - 15, ground - flicker * 0.48],
-        [x + lean, ground - flicker], [x + 8, ground - flicker * 0.46],
-        [x + 27, ground + 5]], plasma);
-      if (i % 3 === 0) glint(x + lean, ground - flicker - 1, 3, "#e5f8ff",
-        (Math.sin(i + tickCount * 0.13) + 1) * 0.45);
+      const phase = i * 1.8 + tickCount * 0.095;
+      const flicker = 30 + (Math.sin(phase) + 1) * 26 + (i % 4 === 0 ? 20 : 0);
+      const lean = Math.sin(phase * 0.8) * 24;
+      const plasma = ctx.createLinearGradient(0, ground - flicker, 0, ground + 14);
+      plasma.addColorStop(0, "#a2c6ff39");
+      plasma.addColorStop(0.43, "#769feada");
+      plasma.addColorStop(0.73, "#f9ffff");
+      plasma.addColorStop(1, "#729cdf00");
+      ctx.beginPath();
+      ctx.moveTo(x - 34, ground + 12);
+      ctx.bezierCurveTo(x - 26, ground - 15, x + 7, ground - 9, x - 7, ground - flicker * 0.7);
+      ctx.quadraticCurveTo(x - 14, ground - flicker * 0.93, x + lean, ground - flicker);
+      ctx.bezierCurveTo(x + lean - 12, ground - flicker * 0.6, x + 42, ground - 35, x + 28, ground + 12);
+      ctx.closePath();
+      ctx.fillStyle = plasma;
+      ctx.fill();
+      const age = (tickCount + i * 17) % 51 / 51;
+      disc(x + lean * age, ground - 13 - age * (flicker + 12), 2.4 - age * 1.5, "#d5f8ff", 1 - age);
     }
     ctx.restore();
   }
@@ -6722,9 +6810,7 @@ function draw() {
   enemies.forEach(function (enemy) {
     if (enemy.gone) return;
     if (enemy.kind === ENEMIES.sunMigrant) {
-      if (enemy.y < 170) ctx.globalAlpha = 0.51;
-      drawBody(enemy, view);
-      ctx.globalAlpha = 1;
+      drawSunMigrant(enemy, view);
       return;
     }
     if (enemy.kind === ENEMIES.sunFerry || enemy.kind === ENEMIES.sunGnat) {
