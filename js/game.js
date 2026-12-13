@@ -3009,8 +3009,7 @@ function tickSunMigrant(e) {
   const approachingBath = e.bath ? clamp(1 - Math.abs(e.x + e.w / 2 - e.bath) / 315, 0, 1) : 0;
   e.y = e.homeY + Math.sin(at * 2) * 21 + 202 * Math.sin(approachingBath * Math.PI / 2) ** 2;
   e.facing = Math.sin(at) < 0 ? -1 : 1;
-  // The flock is harmless at altitude. A bathing ray can intersect the travel lane.
-  if (e.y > 171 && (!sunWingCover() || e.y + e.h > shared.sunBelly.y + 38)) catchMomo(e);
+  catchMomo(e);
 }
 
 function tickSunFerry(e) {
@@ -3086,15 +3085,30 @@ function tickSunGnat(e) {
   }
 }
 
-function sunFlareState(period, offset) {
-  return (tickCount + offset) % period;
+const SUN_PLASMA_BASE = 524;
+const SUN_FLARE_IGNITION = 44;
+const SUN_FLARE_LIFTOFF = 82;
+const SUN_FLARE_END = 116;
+
+function sunFlareState(period, offset, height, tick = tickCount) {
+  const phase = (tick + offset) % period;
+  const build = clamp((phase - 19) / (SUN_FLARE_IGNITION - 19), 0, 1);
+  const surge = clamp((phase - SUN_FLARE_IGNITION) / (SUN_FLARE_LIFTOFF - SUN_FLARE_IGNITION), 0, 1);
+  const lift = clamp((phase - SUN_FLARE_LIFTOFF) / (SUN_FLARE_END - SUN_FLARE_LIFTOFF), 0, 1);
+  return {
+    height: height * (0.12 + 0.58 * build + 0.95 * surge),
+    base: SUN_PLASMA_BASE - 570 * lift ** 1.45,
+    live: phase >= SUN_FLARE_IGNITION && lift < 0.58,
+    alpha: phase < SUN_FLARE_IGNITION ? build * 0.65 : (1 - lift) ** 0.9,
+    phase
+  };
 }
 
-const SUN_PLASMA_BASE = 524;
-
-// Both the ribbon and its hit test sample the same arch.
-function solarArcHeight(offset, width, height) {
-  return SUN_PLASMA_BASE - height * Math.sqrt(Math.max(0, 1 - (offset / width) ** 2));
+// The leading edge of the surge doubles as the collision surface.
+function solarArcHeight(offset, width, flare) {
+  const span = offset / width;
+  return flare.base - flare.height * Math.sqrt(Math.max(0, 1 - span ** 2)) *
+    (1 + 0.11 * Math.sin(span * 3 + flare.phase * 0.13));
 }
 
 function tickSunFlight() {
@@ -3104,12 +3118,12 @@ function tickSunFlight() {
     return;
   }
   for (const [x, period, offset, width, height] of level.sunFlares) {
-    const phase = sunFlareState(period, offset);
-    if (phase < 44 || phase >= 78) continue;
+    const flare = sunFlareState(period, offset, height);
+    if (!flare.live) continue;
     const middle = player.x + player.w / 2;
     for (const sample of [middle - 12, middle, middle + 12]) {
       if (Math.abs(sample - x) > width) continue;
-      const y = solarArcHeight(sample - x, width, height);
+      const y = solarArcHeight(sample - x, width, flare);
       if (player.y + 5 < y + 8 && player.y + player.h - 5 > y - 8) {
         finish("caught");
         return;
@@ -6451,13 +6465,33 @@ function drawSunMigrant(e, view) {
   const x = e.x + e.w / 2 - view.x;
   const y = e.y + e.h / 2 - view.y;
   if (x < -95 || x > view.w + 95 || y < -65 || y > view.h + 65) return;
-  const sweep = Math.sin(tickCount * 0.13 + e.homeX) * 12;
+  const sweep = Math.sin(tickCount * 0.061 + e.homeX) * 12;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(e.facing * e.w / 106, e.h / 56);
   ctx.globalAlpha *= e.y < 170 ? 0.74 : 1;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
+  for (const [rootX, rootY, tail] of [[-40, -24 + sweep, false], [-43, 23 - sweep, false], [-60, 6 + sweep / 2, true]]) {
+    const flicker = Math.sin(tickCount * 0.21 + rootX);
+    const stretch = (tail ? 41 : 31) + flicker * 8;
+    const flame = ctx.createLinearGradient(rootX, 0, rootX - stretch, 0);
+    flame.addColorStop(0, "#fff5a8");
+    flame.addColorStop(0.33, "#ff9e45");
+    flame.addColorStop(0.72, "#ef503aba");
+    flame.addColorStop(1, "#e1514400");
+    ctx.beginPath();
+    ctx.moveTo(rootX + 10, rootY - 7);
+    ctx.bezierCurveTo(rootX - 1, rootY - 14, rootX - stretch * 0.63, rootY + 5, rootX - stretch, rootY - 9 + flicker * 10);
+    ctx.quadraticCurveTo(rootX - stretch * 0.55, rootY + 15, rootX + 9, rootY + 6);
+    ctx.fillStyle = flame;
+    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const age = (tickCount + i * 13 + Math.abs(rootX)) % 39 / 39;
+      disc(rootX - age * (stretch + 17), rootY - age * 13 + Math.sin(i + age * 7) * 5,
+        2.8 - age * 1.65, i === 1 ? "#ff7f45" : "#fff0aa", 1 - age);
+    }
+  }
   ctx.strokeStyle = "#753c55";
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -6500,35 +6534,46 @@ function sunFlightCreature(e, view) {
     drawSunGnat(e, x, y);
     return;
   }
-  const [edge, face, light] = [["#673c54", "#dc8b72", "#ffe0a0"],
-    ["#5d4767", "#c98298", "#ffe4cd"], ["#38536b", "#75a9ad", "#fff1b6"]][e.phase];
-  const wing = Math.sin(tickCount * 0.077 + e.homeX * 0.007);
+  const edge = "#39304d", face = "#100e1b", light = "#a8f7ec";
+  const wing = Math.sin(tickCount * 0.049 + e.homeX * 0.007);
   const blink = (tickCount + Math.floor(e.homeX)) % 165 > 154;
   ctx.save();
   ctx.translate(x + e.w / 2, y);
   ctx.scale(e.facing, 1);
   ctx.lineJoin = "round";
+  const angle = tickCount * 0.025 + e.homeX * 0.015;
+  const shimmer = ctx.createLinearGradient(-135, 9 + 8 * Math.sin(angle), 108, 60 + 18 * Math.cos(angle));
+  const hues = [322, 38, 68, 161, 203, 261, 324];
+  hues.forEach((hue, i) => {
+    shimmer.addColorStop(i / (hues.length - 1),
+      `hsla(${hue}, 88%, 64%, ${0.36 + 0.45 * (0.5 + 0.5 * Math.sin(angle + i * 0.95))})`);
+  });
+  const undershine = ctx.createLinearGradient(0, 39, 0, 75);
+  undershine.addColorStop(0, "#274660");
+  undershine.addColorStop(1, "#151324");
   // Long blanket-like fins hang below the bright landing ridge.
   paintMineFacet([[-68, 26], [-99, 36], [-135, 33 + wing * 9], [-121, 48 + wing * 7],
     [-78, 51], [-33, 36]], face, edge, 3);
   paintMineFacet([[-78, 27], [-61, 11], [-41, 2], [26, 1], [68, 7], [93, 17],
     [107, 27], [96, 42], [61, 48], [-9, 47], [-60, 40]], face, edge, 4);
   paintMineFacet([[-57, 12], [-38, 4], [25, 2], [66, 8], [83, 17],
-    [39, 14], [-19, 17]], light);
+    [39, 14], [-19, 17]], shimmer);
+  paintMineFacet([[-65, 26], [-21, 21], [13, 29], [65, 26], [89, 19],
+    [69, 33], [11, 35], [-20, 28], [-54, 33]], shimmer);
   paintMineFacet([[-58, 35], [-19, 38], [27, 31], [78, 34],
-    [59, 52 + wing * 13], [29, 62 + wing * 14], [-14, 58 + wing * 11], [-44, 45]], face, edge, 3);
+    [59, 52 + wing * 13], [29, 62 + wing * 14], [-14, 58 + wing * 11], [-44, 45]], undershine, edge, 3);
   paintMineFacet([[-40, 41], [-13, 49], [29, 53 + wing * 10], [63, 42], [49, 49 + wing * 9],
-    [28, 58 + wing * 13], [-16, 54 + wing * 10]], light);
+    [28, 58 + wing * 13], [-16, 54 + wing * 10]], shimmer);
   for (const fin of [-10, 15, 39]) disc(fin, 25, 2.7, light, 1);
   for (const [x, y] of [[-53, 26], [-45, 30], [-38, 25], [-28, 31], [4, 28], [27, 24]]) {
     disc(x, y, (x % 3 === 0 ? 1.9 : 1.2), light, 0.75);
   }
   if (blink) {
-    ctx.strokeStyle = edge;
+    ctx.strokeStyle = light;
     ctx.lineWidth = 2.1;
     ctx.beginPath(); ctx.moveTo(71, 24); ctx.quadraticCurveTo(77, 19, 83, 23); ctx.stroke();
   } else {
-    disc(77, 23, 7.5, edge, 1);
+    disc(77, 23, 7.5, "#304c63", 1);
     disc(78.5, 21, 3.3, "#fff3d0", 1);
   }
   const breath = (tickCount + Math.round(e.homeX * 0.4)) % 182;
@@ -6540,7 +6585,7 @@ function sunFlightCreature(e, view) {
         2.5 + vent, light, 0.67 * (1 - age / 46));
     }
   }
-  ctx.strokeStyle = edge;
+  ctx.strokeStyle = "#68819a";
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(81, 34); ctx.quadraticCurveTo(90, 40, 98, 33); ctx.stroke();
@@ -6657,34 +6702,44 @@ function drawSunFlightland(view) {
 
 function drawSunFlightHazards(view) {
   for (const [x, period, offset, width, height] of level.sunFlares) {
-    const center = x - view.x, phase = sunFlareState(period, offset);
-    if (center + width < -24 || center - width > view.w + 24) continue;
-    const live = phase >= 44;
+    const center = x - view.x;
+    const flare = sunFlareState(period, offset, height);
+    if (!flare.alpha || center + width < -30 || center - width > view.w + 30) continue;
     ctx.save();
+    ctx.globalAlpha *= flare.alpha;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.beginPath();
-    for (let point = 0; point <= 40; point++) {
-      const dx = -width + point * width / 20;
-      const y = solarArcHeight(dx, width, height) - view.y;
+    for (let point = 0; point <= 80; point++) {
+      const dx = -width + point * width / 40;
+      const y = solarArcHeight(dx, width, flare) - view.y;
       if (!point) ctx.moveTo(center + dx, y);
       else ctx.lineTo(center + dx, y);
     }
-    if (live) {
-      for (const [line, color] of [[24, "#e44f7444"], [15, "#ed866dc0"], [8, "#ffd98d"], [3, "#fffbed"]]) {
+    if (flare.live || flare.phase >= SUN_FLARE_LIFTOFF) {
+      const core = flare.live ? "#fffae6" : "#ffdeb1";
+      for (const [line, color] of [[34, "#e64e7855"], [20, "#fb764bcd"], [10, "#ffc773"], [3, core]]) {
         ctx.strokeStyle = color;
         ctx.lineWidth = line;
         ctx.stroke();
       }
-    } else if (phase < 78) {
-      ctx.setLineDash([6, 10]);
-      ctx.lineDashOffset = -phase;
-      ctx.lineWidth = 1.6 + phase / 26;
-      ctx.strokeStyle = "rgba(255, 230, 172, " + (0.20 + phase / 76) + ")";
+      ctx.setLineDash([14, 23, 4, 18]);
+      ctx.lineDashOffset = -flare.phase * 3;
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#fff7cdbf";
       ctx.stroke();
+      for (let i = 0; i < 12; i++) {
+        const age = (flare.phase * 0.043 + i * 0.177) % 1;
+        const dx = Math.sin(i * 4.81) * width * 0.9;
+        const y = solarArcHeight(dx, width, flare) - view.y;
+        disc(center + dx + age * Math.sin(i) * 18, y - age * 49, 3.5 - age * 2,
+          i % 2 ? "#fff4b3" : "#ff995e", 1 - age);
+      }
     } else {
-      ctx.strokeStyle = "rgba(255, 160, 125, 0.16)";
-      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 10]);
+      ctx.lineDashOffset = -flare.phase;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#ffca87";
       ctx.stroke();
     }
     ctx.restore();
