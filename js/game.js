@@ -2145,8 +2145,8 @@ const ENEMIES = {
   },
   sunGnat: {
     sprite: "sunray", w: 32, h: 24,
-    setup: function(e) {
-      Object.assign(e, {homeY: e.y, lock: 0, dive: 0, recover: 0});
+    setup: function(e, [, , , swarmX]) {
+      Object.assign(e, {homeY: e.y, swarmX, lock: 0, dive: 0, recover: 0});
     },
     tick: tickSunGnat
   },
@@ -3047,15 +3047,19 @@ function tickSunFerry(e) {
 
 function tickSunGnat(e) {
   const target = player.x + player.w / 2;
-  const nearby = Math.abs(target - e.homeX) <= 380;
+  const nearby = Math.abs(target - e.swarmX) <= 410;
+  const drift = tickCount * 0.027 + e.swarmX;
+  const buzz = tickCount * 0.19 + e.homeX;
+  const orbitX = e.homeX + Math.sin(drift * 0.73) * 45 + Math.sin(buzz) * 17;
+  const orbitY = e.homeY + Math.sin(drift) * 66 + Math.cos(buzz * 1.1) * 14;
+  const covered = sunWingCover();
   e.facing = target < e.x + e.w / 2 ? -1 : 1;
   if (!e.dive && !e.recover) {
-    const wobble = tickCount * 0.032 + e.homeX;
-    e.x = e.homeX + Math.sin(wobble) * 72 + Math.sin(wobble * 4.7) * 24;
-    e.y = e.homeY + Math.cos(wobble * 2.2) * 31 + Math.sin(tickCount * 0.31) * 9;
+    e.x = orbitX;
+    e.y = orbitY;
     const inFlareSea = level.sunFlareSea.some(([left, right]) => target >= left && target < right);
-    const exposed = nearby && !inFlareSea && !sunWingCover() && (sunFerryUnder(player) || player.y > 402) &&
-      Math.abs(target - e.x) < 210;
+    const exposed = nearby && !inFlareSea && !covered && (sunFerryUnder(player) || player.y > 402) &&
+      Math.abs(target - e.x) < 210 && Math.abs(player.y - e.y) < 180;
     e.lock = exposed ? Math.min(28, e.lock + 1) : Math.max(0, e.lock - 3);
     if (e.lock === 28) {
       e.dive = 43;
@@ -3063,25 +3067,25 @@ function tickSunGnat(e) {
       e.aimY = player.y + 14;
     }
   }
-  if (e.dive && level.sunFlareSea.some(([left, right]) => e.x >= left - 20 && e.x < right)) {
+  if (e.dive && (covered || level.sunFlareSea.some(([left, right]) => e.x >= left - 20 && e.x < right))) {
     e.dive = 0;
     e.recover = 55;
     e.lock = 0;
   }
   if (e.dive > 0) {
     e.dive--;
-    if (e.dive > 17 && !sunWingCover()) {
+    if (e.dive > 17) {
       e.aimX = toward(e.aimX, target, 4.2);
       e.aimY = toward(e.aimY, player.y + 15, 3.1);
-    } else if (e.dive > 24 && sunWingCover()) e.aimY = Math.min(e.aimY, shared.sunBelly.y - 45);
+    }
     e.x = toward(e.x, e.aimX - e.w / 2, 8.0) + Math.sin(e.dive * 0.8) * 1.9;
     e.y = toward(e.y, e.aimY, 6.9) + Math.sin(e.dive * 1.1) * 3.0;
-    if (!sunWingCover() || e.y >= shared.sunBelly.y + 42) catchMomo(e);
+    catchMomo(e);
     if (!e.dive) { e.recover = 105; e.lock = 0; }
   } else if (e.recover > 0) {
     e.recover--;
-    e.x = toward(e.x, e.homeX, 3.8);
-    e.y = toward(e.y, e.homeY, 4.1);
+    e.x = toward(e.x, orbitX, 3.8);
+    e.y = toward(e.y, orbitY, 4.1);
   }
 }
 
@@ -6700,6 +6704,57 @@ function drawSunFlightland(view) {
   }
 }
 
+function drawSunTornado(view) {
+  const { x, height } = level.sunTornado;
+  const center = x - view.x;
+  if (center < -150 || center > view.w + 150) return;
+  const base = SUN_PLASMA_BASE - view.y;
+  const time = tickCount * 0.065;
+  const axis = (rise) => center + 56 * rise * rise + Math.sin(rise * 5 - time * 0.5) * 23 * rise;
+  const radius = (rise) => 15 + 98 * rise ** 1.4;
+  ctx.save();
+  halo(center, base, 92, "38, 143, 255", 0.7);
+  const flame = ctx.createLinearGradient(0, base, 0, base - height);
+  flame.addColorStop(0, "#e5ffff");
+  flame.addColorStop(0.22, "#68eaff");
+  flame.addColorStop(0.59, "#008cdd");
+  flame.addColorStop(0.9, "#2379cbad");
+  flame.addColorStop(1, "#66c7ff00");
+  ctx.lineCap = "round";
+  for (let strand = 0; strand < 5; strand++) {
+    ctx.beginPath();
+    for (let step = 0; step <= 84; step++) {
+      const rise = step / 84;
+      const spin = rise * Math.PI * 9 - time + strand * Math.PI * 0.4;
+      const sx = axis(rise) + radius(rise) * Math.cos(spin);
+      const sy = base - rise * height + Math.sin(spin) * 12 * rise;
+      if (step === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.strokeStyle = "#008bf042";
+    ctx.lineWidth = 24;
+    ctx.stroke();
+    ctx.strokeStyle = flame;
+    ctx.lineWidth = 6 + strand * 1.6;
+    ctx.stroke();
+  }
+  for (let i = 0; i < 42; i++) {
+    const rise = ((tickCount * (0.8 + i % 5 * 0.13) + i * 23) % 140) / 140;
+    const spin = time * 1.7 + i * 2.4;
+    const sx = axis(rise) + Math.cos(spin) * (radius(rise) + i % 11);
+    const sy = base - rise * (height + 16) + Math.sin(spin) * 18;
+    const lick = 11 + i % 6 * 4;
+    const lean = Math.sin(spin) * lick * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(sx - 4, sy + 7);
+    ctx.bezierCurveTo(sx - 11, sy - 2, sx + lean, sy - 4, sx + lean, sy - lick);
+    ctx.quadraticCurveTo(sx + lean + 13, sy - 5, sx + 5, sy + 4);
+    ctx.fillStyle = i % 3 ? "#38bfffab" : "#d8ffffda";
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawSunFlightHazards(view) {
   for (const [x, period, offset, width, height] of level.sunFlares) {
     const center = x - view.x;
@@ -6856,6 +6911,7 @@ function draw() {
   if (level.lever) drawLever(view);
   if (level.lasers) drawLasers(view);
   if (level.sunPerches) {
+    if (level.sunTornado) drawSunTornado(view);
     drawSunFlightHazards(view);
     drawSunGreeting(view);
   }
