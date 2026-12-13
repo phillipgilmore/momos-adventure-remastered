@@ -3199,6 +3199,7 @@ function endSunIntro() {
 
 function tickSunIntro() {
   const intro = shared.sunIntro;
+  const hopDuration = 12;
   intro.t += 1;
   intro.age += 1;
   if (intro.age > 420) {
@@ -3216,33 +3217,29 @@ function tickSunIntro() {
       intro.phase = "hop";
       intro.t = 0;
       intro.hops = 0;
-      player.downwardForce = level.player.jump;
-      player.jumpHeight = 0;
+      intro.hopFloor = player.y;
       player.squash = -1;
       spitFootFire();
       if (level.jumpSound) playEffect(level.jumpSound);
     }
   } else if (intro.phase === "hop") {
-    const airborne = !onGround(player);
-    if (airborne) {
-      player.speed = intro.way * 3.2;
-      player.facing = intro.way;
-    } else {
-      player.speed = 0;
-      if (intro.t > 12) {
-        intro.hops += 1;
-        if (intro.hops >= 2) {
-          intro.phase = "point";
-          intro.t = 0;
-        } else {
-          intro.way *= -1;
-          intro.t = 0;
-          player.downwardForce = level.player.jump;
-          player.jumpHeight = 0;
-          player.squash = -1;
-          spitFootFire();
-          if (level.jumpSound) playEffect(level.jumpSound);
-        }
+    const progress = Math.min(1, intro.t / hopDuration);
+    player.y = intro.hopFloor - Math.sin(Math.PI * progress) * 9;
+    player.facing = intro.way;
+    if (intro.t <= hopDuration) player.x += intro.way * 0.8;
+    if (intro.t === hopDuration) {
+      player.y = intro.hopFloor;
+      spitFootFire();
+    }
+    if (intro.t === hopDuration + 5) {
+      intro.hops += 1;
+      intro.t = 0;
+      if (intro.hops === 2) {
+        intro.phase = "point";
+      } else {
+        intro.way *= -1;
+        player.squash = -1;
+        if (level.jumpSound) playEffect(level.jumpSound);
       }
     }
   } else if (intro.phase === "point") {
@@ -5944,7 +5941,7 @@ function tick() {
   }
   tickServiceLifts();
   if (shared.mineCarts) tickMineCarts();
-  if (!riding && !shared.sunBelly) {
+  if (!riding && !shared.sunBelly && shared.sunIntro?.phase !== "hop") {
     // A conveyor carries her along on top of whatever she is doing herself.
     const own = player.speed;
     const carried = beltUnder(player);
