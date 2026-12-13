@@ -2020,138 +2020,7 @@ const ENEMIES = {
       walk(e);
     }
   },
-  // Beach crabs work a stretch of wet sand. They notice Momo when she is close and
-  // charge; if she ducks under an umbrella they lose her and go back to scuttling.
-  beachCrab: {
-    sprite: "crab", w: 70, h: 56,
-    setup: function (e, spot) {
-      e.leftBound = spot[3];
-      e.rightBound = spot[4];
-      e.facing = 1;
-      e.alert = 0;
-    },
-    tick: function (e) {
-      if (!near(e, 2)) return;
-      if (player.hidden) {
-        e.alert = 0;
-        let dir = e.facing || 1;
-        if (e.x < e.leftBound) dir = 1;
-        if (e.x + e.w > e.rightBound) dir = -1;
-        e.facing = dir;
-        e.speed = dir * 0.55;
-        walk(e);
-        return;
-      }
-      const dx = player.x + player.w / 2 - (e.x + e.w / 2);
-      const close = Math.abs(dx) < 130 && Math.abs(player.y - e.y) < 48 && onGround(player);
-      if (close) {
-        e.alert = Math.min(18, (e.alert || 0) + 1);
-        e.facing = dx < 0 ? -1 : 1;
-        e.speed = e.alert > 8 ? e.facing * 2.35 : 0;
-      } else {
-        e.alert = Math.max(0, (e.alert || 0) - 1);
-        let dir = e.facing || 1;
-        if (e.x < e.leftBound) dir = 1;
-        if (e.x + e.w > e.rightBound) dir = -1;
-        e.facing = dir;
-        e.speed = dir * 1.15;
-      }
-      walk(e);
-      catchMomo(e);
-    }
-  },
-  // Gulls hunt the open sunny sand. Shade or a ducked umbrella hide makes them pass over.
-  seagull: {
-    sprite: "seagull", w: 64, h: 40,
-    setup: function (e, spot) {
-      e.baseY = spot[2];
-      e.leftBound = spot[3] || 400;
-      e.rightBound = spot[4] || 4000;
-      e.facing = 1;
-      e.dive = 0;
-      e.phase = spot[1] * 0.01;
-    },
-    tick: function (e) {
-      if (!near(e, 2)) return;
-      let dir = e.facing || 1;
-      if (e.x < e.leftBound) dir = 1;
-      if (e.x + e.w > e.rightBound) dir = -1;
-      e.facing = dir;
-      e.x += dir * 1.7;
-      const exposed = !player.hidden && !underBeachShade() && beachCover() < 0.55;
-      if (e.dive > 0) {
-        e.dive -= 1;
-        e.y += e.dive > 12 ? 3.2 : -2.4;
-      } else {
-        const glide = Math.sin(tickCount * 0.05 + e.phase) * 16;
-        e.y += (e.baseY + glide - e.y) * 0.08;
-        const dx = player.x - e.x;
-        if (!anyScripted() && exposed && e.y < player.y - 30 && Math.abs(dx) < 160 &&
-            Math.abs(dx) > 24 && tickCount % 110 === 0) {
-          e.dive = 26;
-          e.facing = dx < 0 ? -1 : 1;
-        }
-      }
-      if (!anyScripted() && !player.hidden && touching(e, player)) finish("pecked");
-    }
-  },
-  // Urchins keep the dry pool bottoms. High tide covers them; low tide they sting.
-  urchin: {
-    sprite: "urchin", w: 48, h: 44,
-    tick: function (e) {
-      if (anyScripted() || tideLevel() > 0.45 || shared.beachFloating) return;
-      if (touching(e, player)) finish("stung");
-    }
-  },
-  // Rolling sand balls on the castle decks — they rumble along a ledge and tumble off the end.
-  sandRoll: {
-    sprite: "sandRoll", w: 36, h: 36,
-    setup: function (e, spot) {
-      e.leftBound = spot[3];
-      e.rightBound = spot[4];
-      e.facing = 1;
-      e.pad = { side: 8, top: 8, bottom: 0 };
-    },
-    tick: function (e) {
-      if (!near(e, 2)) return;
-      let dir = e.facing || 1;
-      if (e.x < e.leftBound) dir = 1;
-      if (e.x + e.w > e.rightBound) dir = -1;
-      e.facing = dir;
-      e.speed = dir * 2.4;
-      walk(e);
-      if (!player.hidden && touching(e, player)) finish("caught");
-    }
-  },
-  // Buckets dumped from the keep: a sand ball falls, then the bucket reloads.
-  sandDrop: {
-    sprite: "sandRoll", w: 32, h: 32,
-    setup: function (e, spot) {
-      e.homeX = spot[1];
-      e.homeY = spot[2];
-      e.wait = (spot[3] || 0);
-      e.pad = { side: 6, top: 6, bottom: 0 };
-    },
-    tick: function (e) {
-      if (!near(e, 2.4)) return;
-      if (e.wait > 0) {
-        e.wait -= 1;
-        e.x = e.homeX;
-        e.y = e.homeY - 8;
-        e.speed = 0;
-        e.downwardForce = 0;
-        return;
-      }
-      e.speed = 0;
-      e.downwardForce = 7;
-      e.y += e.downwardForce;
-      if (e.y > e.homeY + 260) {
-        e.wait = 70;
-        e.y = e.homeY - 8;
-      }
-      if (!player.hidden && touching(e, player)) finish("caught");
-    }
-  },
+  ...Beach.creatures,
   tiger: {
     sprite: "tiger", w: 190, h: 180,
     setup: function (e, spot) {
@@ -2273,8 +2142,10 @@ function makeEnemy(spot) {
   const e = makeBody(spot[1], spot[2], kind.w, kind.h);
   e.homeX = e.x;
   e.kind = kind;
-  e.right = spriteFrames(SPRITES[kind.sprite].right);
-  e.left = spriteFrames(SPRITES[kind.sprite].left);
+  if (kind.sprite) {
+    e.right = spriteFrames(SPRITES[kind.sprite].right);
+    e.left = spriteFrames(SPRITES[kind.sprite].left);
+  }
   e.frame = 0;
   e.shown = 0;
   e.rate = 5;          // ticks between animation frames
@@ -2903,7 +2774,7 @@ function controlMomo() {
         playEffect(level.jumpSound);
       }
     }
-  } else if (keys.up && !jumpHeld && (onGround(player) || player.rubyRide != null)) {
+  } else if (keys.up && !jumpHeld && (onGround(player) || shared.beachFloating || player.rubyRide != null)) {
     player.rubyRide = null;
     const cart = level.oreSorters && riddenShuttle();
     if (cart && level.oreSorters.some(bar => bar.x > cart.left && bar.x < cart.right &&
@@ -3017,7 +2888,7 @@ function softSolidAt(x, y, passingCart) {
       if (x >= cab.x0 && x < cab.x1 && y >= cab.y && y < cab.y + 3) return true;
     }
   }
-  if (drawbridgeDown()) {
+  if (level.drawbridge && Beach.bridgeDown()) {
     const d = level.drawbridge;
     if (x >= d.x0 && x < d.x1 && y >= d.y && y < d.y + 4) return true;
   }
@@ -3052,7 +2923,7 @@ function carryOnCarpets(b) {
 // Sun crust heat: standing on the boiling surface fills a burn meter; air, beams and carpets cool it.
 function tickHeat() {
   if (!level.heat) return;
-  if (level.heat.mode === "beach") return tickBeachHeat();
+  if (level.heat.mode === "beach") return Beach.heat();
   const h = level.heat;
   shared.heat = shared.heat || 0;
   const feet = player.y + player.h;
@@ -3217,181 +3088,9 @@ function beachPlanted() {
   return !!(intro && (intro.phase === "stuck" || intro.phase === "pull" || intro.phase === "shake"));
 }
 
-function beachCover() {
-  // 0 is full sun, 1 is heavy cloud. Long sunny stretches and big shade banks trade off.
-  // Each step is [ticks, cover]. Cover lerps from the previous step's cover.
-  const phases = [
-    [220, 0], [70, 1], [150, 1], [60, 0],
-    [280, 0], [90, 1], [260, 1], [80, 0.12],
-    [130, 0], [90, 0.9], [80, 0]
-  ];
-  let total = 0;
-  for (let i = 0; i < phases.length; i += 1) total += phases[i][0];
-  let at = tickCount % total;
-  let prev = phases[phases.length - 1][1];
-  for (let i = 0; i < phases.length; i += 1) {
-    const dur = phases[i][0];
-    const next = phases[i][1];
-    if (at < dur) {
-      const t = dur <= 1 ? 1 : at / dur;
-      return prev + (next - prev) * t;
-    }
-    at -= dur;
-    prev = next;
-  }
-  return 0;
-}
-
-function underUmbrella() {
-  if (!level.umbrellas) return false;
-  const cx = player.x + player.w / 2;
-  const head = player.y;
-  for (let i = 0; i < level.umbrellas.length; i += 1) {
-    const u = level.umbrellas[i];
-    if (cx > u[0] && cx < u[0] + u[2] && head > u[1] - 30 && head < u[1] + 150) return true;
-  }
-  return false;
-}
-
-// Palms and keep walls throw shade once the shore umbrellas are behind her.
-function underBeachShade() {
-  if (underUmbrella()) return true;
-  const cx = player.x + player.w / 2;
-  const cy = player.y + player.h * 0.4;
-  const palms = level.palms;
-  if (palms) {
-    for (let i = 0; i < palms.length; i += 1) {
-      const p = palms[i];
-      if (Math.abs(cx - p[0]) < p[2] && cy > p[1] && cy < p[1] + 220) return true;
-    }
-  }
-  const boxes = level.shadeBoxes;
-  if (boxes) {
-    for (let i = 0; i < boxes.length; i += 1) {
-      const b = boxes[i];
-      if (cx > b[0] && cx < b[1] && cy > b[2] && cy < b[3]) return true;
-    }
-  }
-  return false;
-}
-
-// Beach phases by distance: shade shore → sand castle → tide flats.
-function beachPhase() {
-  const gates = level.beachPhases;
-  if (!gates) return "tide";
-  const x = player ? player.x : 0;
-  if (x < gates.castle) return "teach";
-  if (x < gates.tide) return "castle";
-  return "tide";
-}
-
-// On the beach, hiding means ducking under an umbrella — the shade she can see and use.
-function beachShelter() {
-  return underBeachShade();
-}
-
-function tidePoolAt(x, yFeet) {
-  const pools = level.tide && level.tide.pools;
-  if (!pools) return null;
-  for (let i = 0; i < pools.length; i += 1) {
-    const p = pools[i];
-    if (x > p[0] + 8 && x < p[1] - 8 && yFeet > p[3] - 4) return p;
-  }
-  return null;
-}
-
-// Water surface height inside a basin for the current tide (lower number = higher on screen).
-function tideSurfaceY(pool) {
-  const lip = pool[3];
-  const deep = pool[2] - 36;
-  return lip + (deep - lip) * (1 - tideLevel());
-}
-
-function tideLevel() {
-  const t = level.tide;
-  if (!t) return 0;
-  const at = tickCount % t.period;
-  const rise = t.rise || 50;
-  if (at < rise) return at / rise;
-  if (at < t.high) return 1;
-  if (at < t.high + rise) return 1 - (at - t.high) / rise;
-  return 0;
-}
-
-function inTidePool() {
-  // Only a soggy dunk when the tide is low and she drops deep into the basin.
-  if (tideLevel() > 0.55 || shared.beachFloating) return false;
-  const feet = player.y + player.h;
-  const pools = level.tide.pools;
-  for (let i = 0; i < pools.length; i += 1) {
-    const p = pools[i];
-    const lip = p[3] != null ? p[3] : 560;
-    if (player.x + player.w > p[0] + 10 && player.x < p[1] - 10 && feet > lip + 36) return true;
-  }
-  return false;
-}
-
-function tickBeachHeat() {
-  const h = level.heat;
-  shared.heat = shared.heat || 0;
-  if (shared.beachFloating) {
-    shared.heat = Math.max(0, shared.heat - (h.coolShade || 2.2));
-    return;
-  }
-  const cover = beachCover();
-  const shade = cover > 0.72 || underBeachShade();
-  const burning = cover < 0.4 && onGround(player) && !shade;
-  // Phase 1 forces respect for the sun; castle is cooler in stone shade; tide is mild.
-  const phase = beachPhase();
-  const burnScale = phase === "teach" ? 1.15 : phase === "castle" ? 0.55 : 0.7;
-  const burn = (h.burn || 0.5) * burnScale;
-  if (burning) shared.heat = Math.min(h.max, shared.heat + burn);
-  else shared.heat = Math.max(0, shared.heat - (shade ? (h.coolShade || 2.2) : (h.coolAir || 0.6)));
-  if (shared.heat >= h.max) finish(h.lose || "caught");
-}
-
-// When the tide is in, Momo floats in the big basins and can drift over floor spines.
-function tickBeachFloat() {
-  shared.beachFloating = false;
-  if (!level.tide || anyScripted()) return;
-  const tide = tideLevel();
-  if (tide < 0.42) return;
-  const pool = tidePoolAt(player.x + player.w / 2, player.y + player.h);
-  if (!pool) return;
-  const surface = tideSurfaceY(pool);
-  shared.beachFloating = true;
-  const feet = player.y + player.h;
-  // Buoyancy: settle near the water line; hold up drifts higher a little.
-  if (feet > surface + 4) {
-    player.y = surface - player.h + 4;
-    if (player.downwardForce > 0) player.downwardForce = 0;
-  } else if (feet < surface - 18) {
-    player.downwardForce = Math.max(player.downwardForce, 1.2);
-  } else {
-    player.downwardForce = keys.up ? -2.2 : Math.min(player.downwardForce, 0.6);
-  }
-  player.pull = 0;
-}
-
-// First time she reaches the cliff steps: a quiet look at the open sea before the leap.
-function tickBeachDiscovery() {
-  if (!level.cliff || shared.beachSeenSea || anyScripted()) return;
-  if (player.x < level.cliff.edge - 420) return;
-  if (player.y + player.h > level.cliff.top + 90) return;
-  shared.beachSeenSea = true;
-  shared.beachSeaTipUntil = tickCount + 220;
-}
-
 function beginBeachIntro() {
-  shared.beachIntro = { phase: "fall", t: 0, bangUntil: 0 };
+  shared.beachIntro = { phase: "fall", t: 0 };
   shared.heat = 0;
-  shared.beachSeenSea = false;
-  shared.beachSeaTipUntil = 0;
-  shared.beachTideTip = false;
-  shared.beachTideTipUntil = 0;
-  shared.beachCastleTip = false;
-  shared.beachCastleTipUntil = 0;
-  shared.beachFloating = false;
   player.scripted = true;
   player.x = 220;
   player.y = -40;
@@ -3404,7 +3103,6 @@ function beginBeachIntro() {
 function endBeachIntro() {
   const intro = shared.beachIntro;
   intro.phase = "run";
-  intro.bangUntil = tickCount + 180;
   player.scripted = false;
   player.roll = 0;
   player.speed = 0;
@@ -3426,13 +3124,14 @@ function tickBeachIntro() {
       intro.t = 0;
       player.speed = 0;
       player.pull = 0;
+      for (let i=-6;i<=6;i++) addEffect("grit",player.x+20,551,i*.73,-1-Math.abs(i)*.7,6,"#ffca61");
       player.squash = 0.4;
     }
   } else if (intro.phase === "stuck") {
     // Head and torso buried; hindquarters stick out (funny).
     player.speed = 0;
     player.roll = 1;
-    if (intro.t > 48) {
+    if (intro.t > 34) {
       intro.phase = "pull";
       intro.t = 0;
     }
@@ -3443,7 +3142,7 @@ function tickBeachIntro() {
       addEffect("puff", player.x + player.w / 2 + (Math.random() - 0.5) * 16,
         player.y + player.h * 0.35, (Math.random() - 0.5) * 1.2, -0.8, 5, "#f0d7a4");
     }
-    if (intro.t > 38) {
+    if (intro.t > 30) {
       intro.phase = "shake";
       intro.t = 0;
       player.squash = -0.6;
@@ -3457,7 +3156,7 @@ function tickBeachIntro() {
       addEffect("grit", player.x + player.w / 2, player.y + player.h - 6,
         (Math.random() - 0.5) * 1.5, 0.4, 3, "#e0b878");
     }
-    if (intro.t > 50) {
+    if (intro.t > 38) {
       intro.phase = "whew";
       intro.t = 0;
       player.squash = 0;
@@ -3477,308 +3176,15 @@ function poseBeachIntro() {
   player.downwardForce = 0;
   player.speed = 0;
   if (intro.phase === "stuck") {
-    player.y = surf - player.h * 0.28;
+    player.y = surf - player.h * .63;
     player.x += Math.sin(intro.t * 0.35) * 0.4;
   } else if (intro.phase === "pull") {
-    const rise = Math.min(1, intro.t / 38);
-    player.y = surf - player.h * (0.28 + 0.62 * rise);
+    const rise = Math.min(1, intro.t / 30);
+    player.y = surf - player.h * (.63 + .37 * rise);
   } else if (intro.phase === "shake") {
     player.y = surf - player.h;
     player.x += Math.sin(intro.t * 1.6) * 2.1;
   }
-}
-
-function poseBeachRoll() {
-  // Buried gag drives roll inside tickBeachIntro / poseBeachIntro.
-}
-
-function drawBeachHorizon(view) {
-  if (!level.heat || level.heat.mode !== "beach") return;
-  const yTop = 408;
-  const yBot = 512;
-  if (yBot < view.y || yTop > view.y + view.h) return;
-  const tide = level.tide ? tideLevel() : 0;
-  const crashing = tide > 0.55;
-  ctx.save();
-  const t = tickCount * (0.05 + tide * 0.04);
-  for (let band = 0; band < 3; band += 1) {
-    const y = yTop + 10 + band * 14 - view.y - tide * 8;
-    ctx.strokeStyle = "rgba(240, 255, 252, " + (0.45 + tide * 0.25 - band * 0.1) + ")";
-    ctx.lineWidth = 2.2 - band * 0.3 + tide;
-    ctx.beginPath();
-    const x0 = Math.max(0, 40 - view.x);
-    const x1 = Math.min(view.w, 5000 - view.x);
-    for (let x = x0; x <= x1; x += 10) {
-      const wx = x + view.x;
-      const amp = (3.5 - band) * (1 + tide * 1.4);
-      const yy = y + Math.sin(wx * 0.02 + t + band * 1.3) * amp +
-        Math.sin(wx * 0.05 - t * 1.4 + band) * (1.6 + tide * 2);
-      if (x === x0) ctx.moveTo(x, yy);
-      else ctx.lineTo(x, yy);
-    }
-    ctx.stroke();
-  }
-  // Tide tell: big foam crashes when the water is high.
-  if (crashing) {
-    for (let i = 0; i < 10; i += 1) {
-      const wx = ((i * 487 + tickCount * 3.2) % 4800);
-      const x = wx - view.x;
-      if (x < -40 || x > view.w + 40) continue;
-      const surge = 0.5 + 0.5 * Math.sin(tickCount * 0.12 + i);
-      ctx.globalAlpha = 0.2 + 0.45 * surge * tide;
-      ctx.fillStyle = "#f4fffc";
-      ctx.beginPath();
-      ctx.ellipse(x, yTop + 28 - view.y - surge * 18, 28 + surge * 20, 7 + surge * 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
-  for (let i = 0; i < 18; i += 1) {
-    const wx = ((i * 211 + tickCount * 1.6) % 4800);
-    const x = wx - view.x;
-    if (x < -8 || x > view.w + 8) continue;
-    const y = yTop + 16 + (i % 5) * 8 + Math.sin(tickCount * 0.08 + i) * 3 - view.y;
-    ctx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(tickCount * 0.1 + i));
-    ctx.beginPath();
-    ctx.ellipse(x, y, 3 + (i % 3), 1.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-  drawCliffWaves(view);
-}
-
-function drawCliffWaves(view) {
-  // Foam surging up the cliff face at the leap.
-  const cliff = level.cliff;
-  if (!cliff) return;
-  const edge = cliff.edge;
-  const water = cliff.water;
-  if (edge < view.x - 40 || edge > view.x + view.w + 40) return;
-  ctx.save();
-  const t = tickCount * 0.09;
-  for (let i = 0; i < 6; i += 1) {
-    const surge = 0.5 + 0.5 * Math.sin(t + i * 0.9);
-    const x = edge - view.x + 4 + (i % 3) * 10;
-    const y0 = water - 8 - surge * 22 - view.y;
-    const y1 = water + 28 + surge * 10 - view.y;
-    ctx.globalAlpha = 0.25 + 0.35 * surge;
-    ctx.fillStyle = "#e8fffa";
-    ctx.beginPath();
-    ctx.moveTo(x, y1);
-    ctx.quadraticCurveTo(x + 18 + surge * 8, (y0 + y1) / 2, x + 6, y0);
-    ctx.quadraticCurveTo(x - 4, (y0 + y1) / 2, x, y1);
-    ctx.fill();
-    ctx.globalAlpha = 0.45 + 0.4 * surge;
-    ctx.strokeStyle = "#f7fffc";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(edge - view.x, water - view.y + Math.sin(t * 1.3 + i) * 3);
-    ctx.quadraticCurveTo(edge - view.x + 30 + i * 8, water - view.y - 6 - surge * 10,
-      edge - view.x + 55 + i * 10, water - view.y + 4);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function drawbridgeDown() {
-  const d = level.drawbridge;
-  if (!d) return false;
-  const cycle = d.open + d.shut;
-  const at = tickCount % cycle;
-  return at < d.open;
-}
-
-function drawDrawbridge(view) {
-  const d = level.drawbridge;
-  if (!d) return;
-  const x0 = d.x0 - view.x;
-  const x1 = d.x1 - view.x;
-  const y = d.y - view.y;
-  ctx.save();
-  ctx.strokeStyle = "#6a3a20";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(x0, y - 36);
-  ctx.lineTo(x0, y + (drawbridgeDown() ? 4 : 70));
-  ctx.moveTo(x1, y - 36);
-  ctx.lineTo(x1, y + (drawbridgeDown() ? 4 : 70));
-  ctx.stroke();
-  if (drawbridgeDown()) {
-    ctx.fillStyle = "#d4a05a";
-    ctx.fillRect(x0, y, x1 - x0, 10);
-    ctx.fillStyle = "#f0d090";
-    ctx.fillRect(x0, y, x1 - x0, 3);
-    ctx.fillStyle = "#a87038";
-    for (let x = x0 + 16; x < x1; x += 22) ctx.fillRect(x, y, 3, 10);
-  } else {
-    ctx.globalAlpha = 0.45;
-    ctx.fillStyle = "#d4a05a";
-    ctx.fillRect(x0 + 8, y + 8, 12, 64);
-    ctx.fillRect(x1 - 20, y + 8, 12, 64);
-  }
-  ctx.restore();
-}
-
-function drawUmbrellaShade(view) {
-  if (!level.umbrellas || !level.heat || level.heat.mode !== "beach") return;
-  const sun = 1 - beachCover();
-  if (sun < 0.22) return;
-  const floor = 560;
-  ctx.save();
-  level.umbrellas.forEach(function (u) {
-    const cx = u[0] + u[2] * 0.5 - view.x;
-    const cy = floor + 10 - view.y;
-    const rx = u[2] * 0.48;
-    ctx.globalAlpha = 0.18 + 0.34 * sun;
-    ctx.fillStyle = "#4a2c12";
-    ctx.beginPath();
-    ctx.ellipse(cx + 6, cy, rx, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 0.1 + 0.16 * sun;
-    ctx.fillStyle = "#2a1808";
-    ctx.beginPath();
-    ctx.ellipse(cx + 6, cy, rx * 0.62, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.restore();
-}
-
-function drawBeachSky() {
-  if (!level.heat || level.heat.mode !== "beach") return;
-  const cover = beachCover();
-  const sun = 1 - cover;
-  const sx = 132;
-  const sy = 58;
-  ctx.save();
-  // Sunbeams when the sky is open.
-  if (sun > 0.12) {
-    for (let i = 0; i < 11; i += 1) {
-      const ang = -1.15 + i * 0.2 + Math.sin(tickCount * 0.035 + i * 0.7) * 0.05;
-      const len = 220 + Math.sin(tickCount * 0.04 + i) * 28;
-      const half = 0.035 + (i % 3) * 0.01;
-      ctx.globalAlpha = (0.08 + 0.16 * sun) * (0.7 + 0.3 * Math.sin(tickCount * 0.06 + i));
-      ctx.fillStyle = "#ffe7a0";
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + Math.cos(ang - half) * len, sy + Math.sin(ang - half) * len + 40);
-      ctx.lineTo(sx + Math.cos(ang + half) * len, sy + Math.sin(ang + half) * len + 40);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-  // Sun disc.
-  ctx.globalAlpha = 0.35 + 0.55 * sun;
-  const glow = ctx.createRadialGradient(sx, sy, 6, sx, sy, 48);
-  glow.addColorStop(0, "#fff8d0");
-  glow.addColorStop(0.45, "#ffe089");
-  glow.addColorStop(1, "rgba(255, 200, 80, 0)");
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(sx, sy, 48, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 0.75 + 0.25 * sun;
-  ctx.fillStyle = "#fff1a8";
-  ctx.beginPath();
-  ctx.arc(sx, sy, 20 + 3 * sun, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#ffe45c";
-  ctx.beginPath();
-  ctx.arc(sx, sy, 13, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Cloud banks: large, uneven swaths that thicken with cover.
-  const banks = [
-    { y: 36, h: 26, w: 160, gap: 520, speed: 0.55, phase: 0 },
-    { y: 58, h: 34, w: 220, gap: 640, speed: 0.32, phase: 180 },
-    { y: 44, h: 20, w: 120, gap: 380, speed: 0.7, phase: 90 },
-    { y: 72, h: 28, w: 190, gap: 700, speed: 0.22, phase: 300 }
-  ];
-  banks.forEach(function (b, bi) {
-    const alpha = 0.2 + 0.7 * cover;
-    if (alpha < 0.08) return;
-    ctx.fillStyle = bi % 2 ? "#eef3f8" : "#f7fafc";
-    const drift = tickCount * b.speed + b.phase;
-    for (let k = -1; k < 4; k += 1) {
-      const x = ((k * b.gap + drift) % (VIEW_W + b.gap * 1.2)) - b.w;
-      ctx.globalAlpha = alpha * (0.75 + 0.25 * ((k + bi) % 3) / 2);
-      ctx.beginPath();
-      ctx.ellipse(x, b.y, b.w * 0.55, b.h, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + b.w * 0.35, b.y + 4, b.w * 0.4, b.h * 0.75, 0, 0, Math.PI * 2);
-      ctx.ellipse(x - b.w * 0.28, b.y + 6, b.w * 0.32, b.h * 0.65, 0, 0, Math.PI * 2);
-      if (bi === 1) ctx.ellipse(x + b.w * 0.1, b.y - 8, b.w * 0.28, b.h * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-  ctx.restore();
-}
-
-function drawTide(view) {
-  if (!level.tide) return;
-  const tide = tideLevel();
-  ctx.save();
-  level.tide.pools.forEach(function (p, pi) {
-    const lip = p[3];
-    const basin = p[2];
-    const surface = basin - (basin - lip + 8) * tide;
-    const x0 = p[0] - view.x;
-    const x1 = p[1] - view.x;
-    const y0 = surface - view.y;
-    const y1 = basin + 30 - view.y;
-    const grad = ctx.createLinearGradient(0, y0, 0, y1);
-    grad.addColorStop(0, "rgba(120, 210, 230, " + (0.2 + 0.45 * tide) + ")");
-    grad.addColorStop(0.55, "rgba(36, 140, 180, " + (0.35 + 0.4 * tide) + ")");
-    grad.addColorStop(1, "rgba(18, 70, 110, " + (0.45 + 0.35 * tide) + ")");
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    for (let x = x0; x <= x1; x += 8) {
-      const wx = x + view.x;
-      ctx.lineTo(x, y0 + Math.sin(wx * 0.05 + tickCount * 0.08 + pi) * (1.8 + 2 * tide));
-    }
-    ctx.lineTo(x1, y1);
-    ctx.lineTo(x0, y1);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "rgba(235, 255, 250, " + (0.45 + 0.4 * tide) + ")";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    for (let x = x0; x <= x1; x += 6) {
-      const wx = x + view.x;
-      const yy = y0 + Math.sin(wx * 0.05 + tickCount * 0.08 + pi) * (1.8 + 2 * tide);
-      if (x === x0) ctx.moveTo(x, yy);
-      else ctx.lineTo(x, yy);
-    }
-    ctx.stroke();
-  });
-  ctx.restore();
-}
-
-function drawBeachHint() {
-  const intro = shared.beachIntro;
-  if (!intro) return;
-  let tip = "";
-  if (intro.phase === "fall" || intro.phase === "stuck") tip = "Headfirst into the sand!";
-  else if (intro.phase === "pull" || intro.phase === "shake") tip = "Shake it off!";
-  else if (intro.phase === "whew") tip = "Whew… but this is Earth.";
-  else if (intro.bangUntil > tickCount) {
-    tip = "Use the umbrellas — the sun bites. Hold down under one to hide.";
-  } else if (shared.beachSeaTipUntil && tickCount < shared.beachSeaTipUntil) {
-    tip = "The sea opens here. Grabwell's boats never come this close — leap when you're ready.";
-  } else if (!shared.beachCastleTip && beachPhase() === "castle") {
-    shared.beachCastleTip = true;
-    shared.beachCastleTipUntil = tickCount + 170;
-  } else if (!shared.beachTideTip && beachPhase() === "tide") {
-    shared.beachTideTip = true;
-    shared.beachTideTipUntil = tickCount + 180;
-  }
-  if (!tip && shared.beachCastleTipUntil && tickCount < shared.beachCastleTipUntil) {
-    tip = "Wait for the drawbridge. Shade lives in the keep and under the palms.";
-  }
-  if (!tip && shared.beachTideTipUntil && tickCount < shared.beachTideTipUntil) {
-    tip = "When waves crash high, you float. When the tide drops, mind the spines.";
-  }
-  if (!tip) return;
-  drawTip(tip, "#1a3a44", "#e8fbff");
 }
 
 // ---------------------------------------------------------------- jungle: out of the kelp, up before the tigers look
@@ -6011,6 +5417,7 @@ function saveSpot() {
 function tick() {
   if (!player || endState) return;
   tickCount += 1;
+  if (level.beachIntro && Beach.reunion()) return;
   if (shared.rubyStory) {
     tickRubyStory();
     return;
@@ -6035,7 +5442,6 @@ function tick() {
     // A storm cloud shocks her as soon as any part of her touches it.
     if (high && level.lightning && touchesKind(player, PIT)) return finish("highPit");
     if (overPit(player)) return finish(high ? "highPit" : "pit");
-    if (level.tide && tideLevel() > 0.72 && inTidePool()) return finish("pit");
     if (level.fields) {
       feelFields();
       if (player.lifted) turnOver(player);
@@ -6066,9 +5472,7 @@ function tick() {
     carryOnLifts(player);
   }
   if (upsideDown) turnOver(player);
-  // Hold down while standing still to hide. On the beach she must duck under an umbrella —
-  // shade she can see — the same spirit as hiding in a mine cart's ore.
-  const canHide = level.heat && level.heat.mode === "beach" ? beachShelter() : true;
+  const canHide = !level.beachIntro || Beach.sheltered();
   player.hidden = !scripting && !riding && canHide && keys.down && !keys.left && !keys.right &&
     player.downwardForce === 0 && Math.abs(player.speed) < 0.5;
   // Her hooves make a noise when she trots, which wakes sleepers. Gliding along with the keys let go does not.
@@ -6087,11 +5491,10 @@ function tick() {
   if (level.lasers) tickLasers();
   if (level.lever) tickLever();
   if (level.checkpoints) saveSpot();
-  if (level.heat && level.heat.mode === "beach") tickBeachFloat();
-  if (level.cliff) tickBeachDiscovery();
+  if (level.beachIntro && !scripting) Beach.step();
   if (endState) return;
   animateMomo();
-  poseBeachRoll();
+  if (beachPlanted() && shared.beachIntro.phase === "stuck") player.roll = 1;
   if (level.jungleIntro) tickJungleWatch();
   tickEffects();
   for (let i = 0; i < enemies.length && !endState; i += 1) {
@@ -6101,7 +5504,7 @@ function tick() {
       guard.x = Math.max(guard.x, level.galleryChase.gate);
     }
     if (level.lifts && !enemies[i].thrusting) carryOnLifts(enemies[i]);
-    animate(enemies[i]);
+    if (!guard.kind.paint) animate(guard);
   }
   // Carpets move in the enemy tick; ride them after, then update surface heat.
   if (!riding && !scripting) carryOnCarpets(player);
@@ -6531,6 +5934,7 @@ function draw() {
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
   const bounds = level.sections ? collision : artImage;
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
+  if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (level.rubyPortals) {
@@ -6547,6 +5951,7 @@ function draw() {
     drawDeepRubyArt(view);
     drawGalleryAlarm(view);
   }
+  else if (level.beachIntro) Beach.landscape(view);
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.rubyPortals) {
     drawRelicBaseFacets(view);
@@ -6554,9 +5959,6 @@ function draw() {
     drawRubyPortals(view);
   }
   drawScenery(view, false);
-  drawBeachHorizon(view);
-  drawUmbrellaShade(view);
-  drawDrawbridge(view);
   if (level.magmaPoolX) drawMagmaPool(view);
   if (level.dinoRide) drawLongNeck(view);
   if (level.rocket) drawRocket(view);
@@ -6583,14 +5985,14 @@ function draw() {
     if (enemy.sinking) ctx.globalAlpha = Math.max(0.12, 1 - (enemy.melt || 0) / 95);
     else if (enemy.punched) ctx.globalAlpha = Math.max(0, 1 - enemy.punched / ROCK_SINK);
     if (enemy.kind.drawBehind) enemy.kind.drawBehind(enemy, view);
-    drawBody(enemy, view);
+    if (enemy.kind.paint) enemy.kind.paint(enemy, view);
+    else drawBody(enemy, view);
     ctx.globalAlpha = 1;
     if (enemy.kind.draw) enemy.kind.draw(enemy, view);
   });
   drawBolts(view);
   drawBirds(view);
   drawEffects(view);
-  if (level.tide) drawTide(view);
   if (level.kelp) drawKelp(view);
   if (shaftDepth > 0) {
     const shade = ctx.createRadialGradient(player.x + player.w / 2 - view.x, player.y - view.y,
@@ -6604,6 +6006,7 @@ function draw() {
   const shuttle = level.mineScanners ? riddenShuttle() : null;
   const oreCover = shuttle && coveredByOre(shuttle);
   drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
+  if (level.beachIntro) Beach.foreground(view);
   if (oreCover) drawOreCover(view, shuttle);
   const startled = age - RUBY_STORY.walk;
   if (arrival && startled > 0 && startled < RUBY_STORY.surprise) {
@@ -6626,11 +6029,10 @@ function draw() {
     drawIntroBang(view);
     ctx.restore();
   }
-  drawLabel(level.name);
+  if (level.beachIntro) Beach.cues();
+  else drawLabel(level.name);
   drawHeat();
   drawSunHint();
-  drawBeachSky();
-  drawBeachHint();
   drawJungleHint();
 }
 
@@ -6681,7 +6083,8 @@ async function startLevel(id, retry) {
       loadImage("art/sprites/momo_" + level.player.outfit + ".png"),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
-      level.rubies ? preloadRubyArt() : null]);
+      level.rubies ? preloadRubyArt() : null,
+      level.beachIntro ? Beach.load() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6725,7 +6128,11 @@ async function startLevel(id, retry) {
   if (level.tubeLight) prepareLavaRunPlayer();
   if (level.sunIntro) beginSunIntro();
   // Keep a beach checkpoint: the buried intro only plays from the true start.
-  if (level.beachIntro && !(retry && savedSpot && savedSpot.level === id)) beginBeachIntro();
+  if (level.beachIntro) {
+    Beach.begin(loaded[6], retry);
+    if (!retry) beginBeachIntro();
+    else if (!savedSpot) { player.x = 242; player.y = 520; }
+  }
   if (level.jungleIntro) beginJungleIntro(!!retry);
   startLoop();
 }

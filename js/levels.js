@@ -567,55 +567,40 @@ const LEVELS = {
   },
   beach: {
     name: "Beach",
-    art: "art/beach.png?11",
-    collision: "maps/beach_block.png?7",
+    art: "art/beach.png?12",
+    collision: "maps/beach_block.png?8",
     music: "sound/beachlvl_music.mp3",
     dust: "#fbe9b4",
     beachIntro: true,
-    // Three phases: shade shore → sand castle climb → tide flats + cliff leap.
-    beachPhases: { castle: 1320, tide: 3480 },
-    heat: { mode: "beach", max: 150, burn: 1.05, coolAir: 0.2, coolShade: 3.0, lose: "toasted" },
-    cliff: { edge: 5160, top: 398, water: 520 },
+    beachPhases: { castle: 1370, tide: 3810 },
+    heat: { mode: "beach", max: 162, burn: 1.05, coolAir: 0.32, coolShade: 3, lose: "toasted" },
+    cliff: { edge: 5900, top: 400, water: 514 },
     tide: {
-      period: 480,
-      high: 220,
-      rise: 55,
-      // Large basins: [x0, x1, basinFloor, lipY]
-      pools: [[3580, 4020, 620, 560], [4120, 4580, 628, 560]]
+      period: 414, high: 233, rise: 55,
+      pools: [[4050, 4510, 648, 560], [4780, 5340, 648, 560]]
     },
-    umbrellas: [[520, 430, 150], [880, 430, 150], [1180, 430, 140], [1960, 390, 140]],
-    // Palms [x, canopyY, halfWidth] — shade after the umbrella run.
-    palms: [[1860, 250, 70], [2580, 80, 80], [3180, 200, 70], [3380, 280, 60]],
-    // Keep arches and courtyard walls.
-    shadeBoxes: [[2140, 2360, 200, 390], [2480, 2680, 120, 250], [2760, 2940, 140, 250]],
-    drawbridge: { x0: 1568, x1: 1792, y: 498, open: 140, shut: 90 },
-    checkpoints: [[1320, 1340, 478], [3480, 3500, 518]],
-    alive: [
-      ["shimmer", { on: "open", box: [40, 418, 1300, 500], per: 3.2, size: [3, 7], colors: ["#ffffff", "#d8ffff"] }],
-      ["glitter", { on: "solid", box: [0, 540, 5200, 675], per: 0.9, size: [2, 4], colors: ["#fff6d8", "#ffffff"] }],
-      ["pollen", { count: 22, colors: ["#fff6e0", "#ffffff"], box: [0, 200, 5200, 560], alpha: 0.5 }]
+    // [center, ground, canopy width, sprite]. The lit edges of each shadow are the hide limits.
+    shelters: [
+      [224, 560, 222, "palm"], [536, 552, 206, "red"], [1000, 548, 196, "aqua"],
+      [1526, 516, 172, "palm"], [2066, 516, 176, "aqua"], [2350, 428, 168, "red"],
+      [3516, 424, 170, "aqua"], [3930, 560, 190, "palm"], [4640, 560, 195, "red"]
     ],
-    player: { x: 220, y: 200, outfit: "shades", jump: -10 },
-    enemies: [].concat(
-      // Phase 1 — shade shore: gull patrol, then a crab between umbrellas
-      [["seagull", 700, 260, 480, 1280]],
-      [["beachCrab", 1000, 504, 860, 1240]],
-      // Phase 2 — sand castle: nest gulls, ledge crabs, rolling sand balls
-      [["seagull", 2500, 120, 2200, 3000], ["seagull", 2700, 140, 2400, 3100]],
-      [["beachCrab", 1680, 505, 1588, 1768], ["beachCrab", 2000, 430, 1920, 2460],
-        ["beachCrab", 2400, 280, 2200, 2680]],
-      [["sandRoll", 2140, 360, 2100, 2340], ["sandRoll", 2560, 230, 2340, 2900],
-        ["sandRoll", 3040, 340, 2920, 3160]],
-      [["sandDrop", 2520, 188, 20], ["sandDrop", 2620, 188, 55], ["sandDrop", 2820, 208, 40]],
-      // Phase 3 — tide floors (urchins); gull watches the flats
-      [["urchin", 3680, 600], ["urchin", 3780, 600], ["urchin", 3880, 600],
-        ["urchin", 4240, 608], ["urchin", 4360, 608], ["urchin", 4480, 608]],
-      [["seagull", 4200, 280, 3600, 4700]],
-      [["beachCrab", 4560, 504, 4480, 4660]]
-    ),
-    caught: MODALS.pinched,
-    pecked: MODALS.pecked,
-    stung: MODALS.stung,
+    drawbridge: { x0: 1620, x1: 1916, y: 516, down: 162, raised: 90, swing: 26 },
+    checkpoints: [[300, 242, 520], [1400, 1450, 476], [2790, 2802, 238], [3820, 3900, 520], [4520, 4590, 520]],
+    player: { x: 220, y: 200, outfit: "shades", jump: -9, jumpLimit: 2.25 },
+    enemies: [
+      ["seagull", 770, 260, 380, 1250], ["beachCrab", 811, 517, 704, 1110],
+      ["beachCrab", 1680, 603, 1625, 1910],
+      ["sandDrop", 2630, 350, 20], ["sandRoll", 2980, 236, 2900, 3174],
+      ["sandDrop", 3290, 346, 88], ["seagull", 3620, 133, 3190, 3810],
+      ["urchin", 4100, 606], ["urchin", 4230, 606], ["urchin", 4380, 606],
+      ["urchin", 4820, 606], ["urchin", 4952, 606], ["urchin", 5090, 606], ["urchin", 5230, 606],
+      ["seagull", 5020, 272, 4760, 5350], ["beachCrab", 5385, 517, 5340, 5468]
+    ],
+    caught: { ...MODALS.pinched, action: "Try again" },
+    pecked: { ...MODALS.pecked, action: "Try again" },
+    stung: { ...MODALS.stung, action: "Wait for high tide" },
+    sanded: { bar: "yellow", title: "Bowled over!", face: "art/faces/momo_face_dizzy.png", action: "Dodge the sandballs" },
     toasted: MODALS.toasted,
     pit: MODALS.soggy,
     next: "sea",
