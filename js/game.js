@@ -2144,11 +2144,18 @@ const ENEMIES = {
     tick: tickSunFerry
   },
   sunGnat: {
-    sprite: "sunray", w: 42, h: 30,
+    sprite: "sunray", w: 32, h: 24,
     setup: function(e) {
       Object.assign(e, {homeY: e.y, lock: 0, dive: 0, recover: 0});
     },
     tick: tickSunGnat
+  },
+  sunMigrant: {
+    sprite: "sunray", w: 144, h: 44,
+    setup: function(e, [, , y, right, bath, period, offset]) {
+      Object.assign(e, {homeY: y, farX: right, bath, period, offset, rate: 6, always: true});
+    },
+    tick: tickSunMigrant
   },
   // Rideable magic carpets — hop on top, cool off the crust.
   sunCarpet: sunWave(Math.cos, { ride: true, sprite: "suncarpet", w: 230, h: 70, speed: -3.0, amp: 100, mid: 290, period: 210,
@@ -2978,13 +2985,37 @@ function sunFerryUnder(body) {
 }
 
 function sunWingCover() {
-  const mount = sunFerryUnder(player);
-  return Boolean(mount && mount.phase > 0 && keys.down && !keys.left && !keys.right);
+  return Boolean(shared.sunBelly);
+}
+
+function updateSunBelly() {
+  const want = keys.down && !keys.up && !keys.left && !keys.right;
+  const mount = shared.sunBelly || sunFerryUnder(player);
+  if (!mount || mount.phase === 0) return;
+  if (want) {
+    shared.sunBelly = mount;
+    player.speed = 0;
+    player.downwardForce = 0;
+  } else if (shared.sunBelly) {
+    player.y = mount.y - player.h;
+    shared.sunBelly = null;
+  }
+}
+
+function tickSunMigrant(e) {
+  const at = (tickCount + e.offset) / e.period * Math.PI * 2;
+  const course = (1 - Math.cos(at)) / 2;
+  e.x = e.homeX + (e.farX - e.homeX) * course;
+  const approachingBath = e.bath ? clamp(1 - Math.abs(e.x + e.w / 2 - e.bath) / 315, 0, 1) : 0;
+  e.y = e.homeY + Math.sin(at * 2) * 21 + 202 * Math.sin(approachingBath * Math.PI / 2) ** 2;
+  e.facing = Math.sin(at) < 0 ? -1 : 1;
+  // The flock is harmless at altitude. A bathing ray can intersect the travel lane.
+  if (e.y > 171 && (!sunWingCover() || e.y + e.h > shared.sunBelly.y + 38)) catchMomo(e);
 }
 
 function tickSunFerry(e) {
   if (sunScripted()) return;
-  const rider = sunFerryUnder(player) === e;
+  const rider = shared.sunBelly === e || (!shared.sunBelly && sunFerryUnder(player) === e);
   const before = e.x;
   if (e.x === e.homeX && !rider && !e.outbound) {
     e.y = e.homeY;
@@ -3010,23 +3041,22 @@ function tickSunFerry(e) {
     shared.sunShadeCoach = tickCount;
   }
   player.x += e.x - before;
-  player.y = e.y - player.h;
+  player.y = shared.sunBelly === e ? e.y + 42 : e.y - player.h;
   player.downwardForce = 0;
   shared.ridingCarpet = true;
 }
 
 function tickSunGnat(e) {
   const target = player.x + player.w / 2;
-  if (Math.abs(target - e.homeX) > 380) {
-    e.lock = 0;
-    return;
-  }
+  const nearby = Math.abs(target - e.homeX) <= 380;
   e.facing = target < e.x + e.w / 2 ? -1 : 1;
   if (!e.dive && !e.recover) {
     const wobble = tickCount * 0.032 + e.homeX;
     e.x = e.homeX + Math.sin(wobble) * 72 + Math.sin(wobble * 4.7) * 24;
     e.y = e.homeY + Math.cos(wobble * 2.2) * 31 + Math.sin(tickCount * 0.31) * 9;
-    const exposed = sunFerryUnder(player) && !sunWingCover();
+    const inFlareSea = level.sunFlareSea.some(([left, right]) => target >= left && target < right);
+    const exposed = nearby && !inFlareSea && !sunWingCover() && (sunFerryUnder(player) || player.y > 402) &&
+      Math.abs(target - e.x) < 210;
     e.lock = exposed ? Math.min(28, e.lock + 1) : Math.max(0, e.lock - 3);
     if (e.lock === 28) {
       e.dive = 43;
@@ -3034,12 +3064,20 @@ function tickSunGnat(e) {
       e.aimY = player.y + 14;
     }
   }
+  if (e.dive && level.sunFlareSea.some(([left, right]) => e.x >= left - 20 && e.x < right)) {
+    e.dive = 0;
+    e.recover = 55;
+    e.lock = 0;
+  }
   if (e.dive > 0) {
     e.dive--;
-    if (e.dive > 24 && sunWingCover()) e.aimY = Math.min(e.aimY, player.y - 74);
+    if (e.dive > 17 && !sunWingCover()) {
+      e.aimX = toward(e.aimX, target, 4.2);
+      e.aimY = toward(e.aimY, player.y + 15, 3.1);
+    } else if (e.dive > 24 && sunWingCover()) e.aimY = Math.min(e.aimY, shared.sunBelly.y - 45);
     e.x = toward(e.x, e.aimX - e.w / 2, 8.0) + Math.sin(e.dive * 0.8) * 1.9;
     e.y = toward(e.y, e.aimY, 6.9) + Math.sin(e.dive * 1.1) * 3.0;
-    if (!sunWingCover()) catchMomo(e);
+    if (!sunWingCover() || e.y >= shared.sunBelly.y + 42) catchMomo(e);
     if (!e.dive) { e.recover = 105; e.lock = 0; }
   } else if (e.recover > 0) {
     e.recover--;
@@ -3084,7 +3122,7 @@ function tickSunFlight() {
 }
 
 function carryOnCarpets(b) {
-  shared.ridingCarpet = Boolean(level.sunPerches && sunFerryUnder(b));
+  shared.ridingCarpet = Boolean(level.sunPerches && (shared.sunBelly || sunFerryUnder(b)));
   if (!enemies || b.downwardForce < 0) return;
   for (let i = 0; i < enemies.length; i += 1) {
     const e = enemies[i];
@@ -3108,7 +3146,10 @@ function tickHeat() {
   shared.heat = shared.heat || 0;
   const feet = player.y + player.h;
   const onCrust = onGround(player) && !shared.ridingCarpet && feet > (h.crust || 500);
-  if (onCrust) {
+  if (level.sunPerches && shared.sunBelly) {
+    shared.heat = Math.min(h.max, shared.heat + h.bellyBurn);
+    if (shared.heat > h.max * 0.52 && tickCount % 8 === 0) spitFootFire();
+  } else if (onCrust) {
     shared.heat = Math.min(h.max, shared.heat + (h.burn || 1));
     if (shared.heat > h.max * 0.35 && tickCount % 4 === 0) spitFootFire();
   } else {
@@ -5890,6 +5931,7 @@ function tick() {
       feelFields();
       if (player.lifted) turnOver(player);
     }
+    if (level.sunPerches) updateSunBelly();
     controlMomo();
   } else if (sunScripted()) {
     tickSunIntro();
@@ -5902,7 +5944,7 @@ function tick() {
   }
   tickServiceLifts();
   if (shared.mineCarts) tickMineCarts();
-  if (!riding) {
+  if (!riding && !shared.sunBelly) {
     // A conveyor carries her along on top of whatever she is doing herself.
     const own = player.speed;
     const carried = beltUnder(player);
@@ -6396,6 +6438,7 @@ function sunFlightCreature(e, view) {
   const [edge, face, light] = [["#673c54", "#dc8b72", "#ffe0a0"],
     ["#5d4767", "#c98298", "#ffe4cd"], ["#38536b", "#75a9ad", "#fff1b6"]][e.phase];
   const wing = Math.sin(tickCount * 0.077 + e.homeX * 0.007);
+  const blink = (tickCount + Math.floor(e.homeX)) % 165 > 154;
   ctx.save();
   ctx.translate(x + e.w / 2, y);
   ctx.scale(e.facing, 1);
@@ -6412,12 +6455,55 @@ function sunFlightCreature(e, view) {
   paintMineFacet([[-40, 41], [-13, 49], [29, 53 + wing * 10], [63, 42], [49, 49 + wing * 9],
     [28, 58 + wing * 13], [-16, 54 + wing * 10]], light);
   for (const fin of [-10, 15, 39]) disc(fin, 25, 2.7, light, 1);
-  disc(77, 23, 7.5, edge, 1);
-  disc(78.5, 21, 3.3, "#fff3d0", 1);
+  for (const [x, y] of [[-53, 26], [-45, 30], [-38, 25], [-28, 31], [4, 28], [27, 24]]) {
+    disc(x, y, (x % 3 === 0 ? 1.9 : 1.2), light, 0.75);
+  }
+  if (blink) {
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath(); ctx.moveTo(71, 24); ctx.quadraticCurveTo(77, 19, 83, 23); ctx.stroke();
+  } else {
+    disc(77, 23, 7.5, edge, 1);
+    disc(78.5, 21, 3.3, "#fff3d0", 1);
+  }
+  const breath = (tickCount + Math.round(e.homeX * 0.4)) % 182;
+  if (breath < 46) {
+    for (let vent = 0; vent < 3; vent++) {
+      const age = breath - vent * 6;
+      if (age < 0) continue;
+      glint(-20 + vent * 5 - age * 0.47, -5 - age * 0.8,
+        2.5 + vent, light, 0.67 * (1 - age / 46));
+    }
+  }
   ctx.strokeStyle = edge;
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.moveTo(81, 34); ctx.quadraticCurveTo(90, 40, 98, 33); ctx.stroke();
+  ctx.restore();
+}
+
+function drawSolarSurfaceLife(view) {
+  const base = SUN_PLASMA_BASE - view.y;
+  if (base > view.h + 70 || base < -140) return;
+  ctx.save();
+  for (let i = Math.floor(view.x / 97) - 1; i * 97 < view.x + view.w + 45; i++) {
+    const world = i * 97;
+    if (world < 40 || world > 9190) continue;
+    const x = world - view.x;
+    const whiteHot = level.sunHeatFields.some(([left, right]) => world > left && world < right);
+    const sway = Math.sin(tickCount * 0.045 + i * 2.17);
+    const height = 15 + (i * 13 % 53) + sway * 9;
+    const y = base - height;
+    const warm = whiteHot ? ["#f7ffff", "#a1e9ff", "#5c98d2"] : ["#fff0b2", "#f7b26f", "#c97167"];
+    paintMineFacet([[x - 9, base + 3], [x - 11 + sway * 6, y + 17], [x + sway * 12, y],
+      [x + 10 + sway * 11, y + 14], [x + 13, base + 3]], warm[2]);
+    paintMineFacet([[x - 5, base], [x - 7 + sway * 6, y + 19], [x + sway * 12, y],
+      [x + 5, base]], warm[1]);
+    if (i % 3 === 1) {
+      const pulse = 0.30 + 0.38 * (0.5 + 0.5 * Math.sin(tickCount * 0.085 + i));
+      glint(x + sway * 12, y + 2, 3.4 + pulse * 4, warm[0], pulse);
+    }
+  }
   ctx.restore();
 }
 
@@ -6429,7 +6515,7 @@ function drawSunFlightland(view) {
     const warmEdge = ctx.createLinearGradient(left - view.x - 32, 0, right - view.x + 32, 0);
     warmEdge.addColorStop(0, "transparent");
     warmEdge.addColorStop(0.08, "#638adbd9");
-    warmEdge.addColorStop(0.52, "#537bd5e8");
+    warmEdge.addColorStop(0.52, "#665bbfc4");
     warmEdge.addColorStop(0.92, "#638adbd9");
     warmEdge.addColorStop(1, "transparent");
     ctx.fillStyle = warmEdge;
@@ -6441,21 +6527,26 @@ function drawSunFlightland(view) {
     for (let i = Math.floor((view.x + a) / 126) - 1; i * 126 - view.x < b; i++) {
       const x = i * 126 - view.x;
       if (x + view.x < left - 18 || x + view.x > right + 18) continue;
-      const skew = (i % 4) * 9;
-      paintMineFacet([[x - 45, ground + 38], [x + 18, ground + 17 + skew],
-        [x + 64, ground + 22 + skew], [x + 128, ground + 14],
-        [x + 70, ground + 35 + skew], [x + 17, ground + 31 + skew]], "#b6eaff36");
-      paintMineFacet([[x - 28, ground + 96], [x + 48, ground + 61 + skew],
-        [x + 117, ground + 72], [x + 62, ground + 85 + skew]], "#514f9c33");
+      const skew = (i % 4) * 7;
+      const pulse = 0.5 + Math.sin(i * 2 + tickCount * 0.09) * 0.32;
+      paintMineFacet([[x - 34, ground + 115], [x + 22, ground + 48 + skew],
+        [x + 15, ground + 69 + skew], [x + 87, ground + 6], [x + 53, ground + 54],
+        [x + 68, ground + 44], [x + 11, ground + 102]], "#30265c");
+      ctx.save();
+      ctx.globalAlpha *= pulse;
+      paintMineFacet([[x - 18, ground + 96], [x + 28, ground + 45 + skew],
+        [x + 23, ground + 64 + skew], [x + 83, ground + 11], [x + 44, ground + 65],
+        [x + 51, ground + 57]], "#aab4fc");
+      ctx.restore();
     }
     for (let i = Math.floor((view.x + a) / 39) - 1; i * 39 - view.x < b; i++) {
       const x = i * 39 - view.x;
       if (x + view.x < left - 5 || x + view.x > right + 5) continue;
-      const flicker = 27 + (Math.sin(i * 1.8 + tickCount * 0.12) + 1) * 18;
+      const flicker = 34 + (Math.sin(i * 1.8 + tickCount * 0.16) + 1) * 23;
       const lean = Math.sin(tickCount * 0.11 + i * 5) * 11;
       const plasma = ctx.createLinearGradient(0, ground - flicker, 0, ground + 18);
-      plasma.addColorStop(0, "#6dceff22");
-      plasma.addColorStop(0.48, "#9feaff");
+      plasma.addColorStop(0, "#a2c6ff38");
+      plasma.addColorStop(0.48, "#bcddff");
       plasma.addColorStop(0.83, "#fffdfa");
       plasma.addColorStop(1, "#91caff");
       paintMineFacet([[x - 21, ground + 5], [x - 15, ground - flicker * 0.48],
@@ -6466,6 +6557,7 @@ function drawSunFlightland(view) {
     }
     ctx.restore();
   }
+  drawSolarSurfaceLife(view);
   for (const [left, right, top] of level.sunPerches) {
     const a = left - view.x, b = right - view.x, y = top - view.y;
     if (b < -30 || a > view.w + 30) continue;
@@ -6481,7 +6573,7 @@ function drawSunFlightland(view) {
 function drawSunFlightHazards(view) {
   for (const [x, period, offset, width, height] of level.sunFlares) {
     const center = x - view.x, phase = sunFlareState(period, offset);
-    if (center + width < -24 || center - width > view.w + 24 || phase >= 78) continue;
+    if (center + width < -24 || center - width > view.w + 24) continue;
     const live = phase >= 44;
     ctx.save();
     ctx.lineJoin = "round";
@@ -6499,23 +6591,28 @@ function drawSunFlightHazards(view) {
         ctx.lineWidth = line;
         ctx.stroke();
       }
-    } else {
+    } else if (phase < 78) {
       ctx.setLineDash([6, 10]);
       ctx.lineDashOffset = -phase;
       ctx.lineWidth = 1.6 + phase / 26;
       ctx.strokeStyle = "rgba(255, 230, 172, " + (0.20 + phase / 76) + ")";
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = "rgba(255, 160, 125, 0.16)";
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
     ctx.restore();
   }
 }
 
-function drawSunWingCover(view) {
-  const e = sunFerryUnder(player);
-  const x = player.x + player.w / 2 - view.x, y = e.y - view.y;
-  paintMineFacet([[x - 27, y + 3], [x - 20, y - 21], [x - 4, y - 32],
-    [x + 23, y - 23], [x + 33, y + 3]], e.phase === 2 ? "#79a4a8" : "#dc9b9b", "#554661", 2.5);
-  paintMineFacet([[x - 20, y - 21], [x - 4, y - 32], [x + 23, y - 23], [x - 3, y - 24]], "#f6dfbd");
+function drawSunBellyMomo(view) {
+  const y = player.y - view.y + player.h * 0.49;
+  ctx.save();
+  ctx.translate(0, y * 2);
+  ctx.scale(1, -1);
+  drawMomo(view);
+  ctx.restore();
 }
 
 function drawSunShadeCue(view) {
@@ -6527,7 +6624,7 @@ function drawSunShadeCue(view) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = "bold 13px system-ui, sans-serif";
-  const label = "↓ Tuck under the fin";
+  const label = "↓ Hold to hang beneath • Release to cool";
   const w = ctx.measureText(label).width + 22;
   ctx.fillStyle = "#492a43";
   ctx.fillRect(x - w / 2, y - 11, w, 22);
@@ -6624,6 +6721,12 @@ function draw() {
   }
   enemies.forEach(function (enemy) {
     if (enemy.gone) return;
+    if (enemy.kind === ENEMIES.sunMigrant) {
+      if (enemy.y < 170) ctx.globalAlpha = 0.51;
+      drawBody(enemy, view);
+      ctx.globalAlpha = 1;
+      return;
+    }
     if (enemy.kind === ENEMIES.sunFerry || enemy.kind === ENEMIES.sunGnat) {
       sunFlightCreature(enemy, view);
       return;
@@ -6652,12 +6755,10 @@ function draw() {
   if (level.galleryMemories) drawGalleryEcho(view);
   const shuttle = level.mineScanners ? riddenShuttle() : null;
   const oreCover = shuttle && coveredByOre(shuttle);
-  drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
+  if (level.sunPerches && sunWingCover()) drawSunBellyMomo(view);
+  else drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
   if (oreCover) drawOreCover(view, shuttle);
-  if (level.sunPerches) {
-    if (sunWingCover()) drawSunWingCover(view);
-    else drawSunShadeCue(view);
-  }
+  if (level.sunPerches) drawSunShadeCue(view);
   const startled = age - RUBY_STORY.walk;
   if (arrival && startled > 0 && startled < RUBY_STORY.surprise) {
     const x = player.x + player.w / 2 - view.x;
