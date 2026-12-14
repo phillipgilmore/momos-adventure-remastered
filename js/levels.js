@@ -36,7 +36,6 @@ const SPRITES = {
   crab: same("art/sprites/crab_r", 2),
   seagull: pair("art/sprites/seagull_", 2),
   urchin: same("art/sprites/urchin", 2),
-  sandRoll: same("art/sprites/sand_roll", 2),
   // Sun creatures: remastered copies of the family sunrays, plus tinted variants.
   // Right-facing frames are numbered 5-8 (same as the originals).
   sunray: { right: frames("art/sprites/sunray_r", 4, 5), left: frames("art/sprites/sunray_l", 4) },
@@ -567,40 +566,48 @@ const LEVELS = {
   },
   beach: {
     name: "Beach",
-    art: "art/beach.png?12",
-    collision: "maps/beach_block.png?8",
+    art: "art/beach.png?13",
+    collision: "maps/beach_block.png?9",
     music: "sound/beachlvl_music.mp3",
     dust: "#fbe9b4",
     beachIntro: true,
-    beachPhases: { castle: 1370, tide: 3810 },
+    beachPhases: { castle: 1370, tide: 4330 },
     heat: { mode: "beach", max: 162, burn: 1.05, coolAir: 0.32, coolShade: 3, lose: "toasted" },
-    cliff: { edge: 5900, top: 400, water: 514 },
+    cliff: { start: 5990, edge: 6420, top: 400, water: 514 },
     tide: {
       period: 414, high: 233, rise: 55,
-      pools: [[4050, 4510, 648, 560], [4780, 5340, 648, 560]]
+      pools: [[4570, 5030, 648, 560], [5300, 5860, 648, 560]]
     },
     // [center, ground, canopy width, sprite]. The lit edges of each shadow are the hide limits.
     shelters: [
-      [224, 560, 222, "palm"], [536, 552, 206, "red"], [1000, 548, 196, "aqua"],
+      [224, 560, 222, "palm"], [536, 560, 206, "red"], [1000, 560, 196, "aqua"],
       [1526, 516, 172, "palm"], [2066, 516, 176, "aqua"], [2350, 428, 168, "red"],
-      [3516, 424, 170, "aqua"], [3930, 560, 190, "palm"], [4640, 560, 195, "red"]
+      [3255, 318, 142, "aqua"], [4036, 424, 170, "aqua"],
+      [4450, 560, 190, "palm"], [5160, 560, 195, "red"]
     ],
     drawbridge: { x0: 1620, x1: 1916, y: 516, down: 162, raised: 90, swing: 26 },
-    checkpoints: [[300, 242, 520], [1400, 1450, 476], [2790, 2802, 238], [3820, 3900, 520], [4520, 4590, 520]],
+    checkpoints: [
+      [300, 242, 520], [1400, 1450, 476], [2790, 2802, 238], [3190, 3235, 278],
+      [4340, 4420, 520], [5040, 5110, 520]
+    ],
     player: { x: 220, y: 200, outfit: "shades", jump: -9, jumpLimit: 2.25 },
     enemies: [
       ["seagull", 770, 260, 380, 1250], ["beachCrab", 811, 517, 704, 1110],
       ["beachCrab", 1680, 603, 1625, 1910],
-      ["sandDrop", 2630, 350, 20], ["sandRoll", 2980, 236, 2900, 3174],
-      ["sandDrop", 3290, 346, 88], ["seagull", 3620, 133, 3190, 3810],
-      ["urchin", 4100, 606], ["urchin", 4230, 606], ["urchin", 4380, 606],
-      ["urchin", 4820, 606], ["urchin", 4952, 606], ["urchin", 5090, 606], ["urchin", 5230, 606],
-      ["seagull", 5020, 272, 4760, 5350], ["beachCrab", 5385, 517, 5340, 5468]
+      ["sandDrop", 2630, 350, 20],
+      // A disguised tower wakes when Momo reaches its rampart. [x, floor, left, right, move]
+      ["towerCrab", 3030, 278, 2790, 3180, "dash"],
+      ["towerCrab", 3580, 278, 3330, 3700, "leap"],
+      ["sandDrop", 3810, 346, 88], ["seagull", 4140, 133, 3710, 4330],
+      ["urchin", 4620, 606], ["urchin", 4750, 606], ["urchin", 4900, 606],
+      ["urchin", 5340, 606], ["urchin", 5472, 606], ["urchin", 5610, 606], ["urchin", 5750, 606],
+      ["seagull", 5540, 272, 5280, 5870], ["beachCrab", 5905, 517, 5860, 5988]
     ],
     caught: { ...MODALS.pinched, action: "Try again" },
     pecked: { ...MODALS.pecked, action: "Try again" },
     stung: { ...MODALS.stung, action: "Wait for high tide" },
-    sanded: { bar: "yellow", title: "Bowled over!", face: "art/faces/momo_face_dizzy.png", action: "Dodge the sandballs" },
+    sanded: { bar: "yellow", title: "Sand shower!", face: "art/faces/momo_face_dizzy.png", action: "Watch the buckets" },
+    pinched: { ...MODALS.pinched, action: "Bounce on top or run under a leap" },
     toasted: MODALS.toasted,
     pit: MODALS.soggy,
     next: "sea",

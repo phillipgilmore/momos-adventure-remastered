@@ -1,9 +1,9 @@
 // Beach. World coordinates are shared by the scenery, hazard tells and collisions.
 const Beach = (() => {
-  const names = ["lagoon", "keep", "shore", "wildlife", "turtles"];
   async function load() {
-    const images = await Promise.all(names.map(n => loadImage("art/beach/" + n + ".webp")));
-    return Object.fromEntries(names.map((n, i) => [n, images[i]]));
+    const files = ["lagoon.webp", "keep.webp", "shore.webp", "wildlife.webp", "turtles.webp", "turret.svg"];
+    const images = await Promise.all(files.map(file => loadImage("art/beach/" + file)));
+    return Object.fromEntries(files.map((file, i) => [file.split(".")[0], images[i]]));
   }
 
   // Crops include tips of flippers, leaves, wings and claws. Draw at a bottom-center anchor.
@@ -58,9 +58,10 @@ const Beach = (() => {
     shared.beachFloating = false;
   }
 
-  function hint(words, frames) {
+  function hint(words, frames, low = false) {
     const b = shared.beach;
     b.hint = words;
+    b.lowHint = low;
     b.until = tickCount+frames;
   }
 
@@ -72,7 +73,7 @@ const Beach = (() => {
   function heat() {
     const h = level.heat;
     const shade = shared.beachFloating || sheltered() || shared.beach.shade > 0.64;
-    const hot = onGround(player) && !shade && player.x < 5470;
+    const hot = onGround(player) && !shade && player.x < level.cliff.start;
     const scale = player.x < level.beachPhases.castle ? 1 : 0.56;
     shared.heat = clamp(shared.heat + (hot ? scale*h.burn : shade ? -h.coolShade : -h.coolAir),0,h.max);
     if (shared.heat >= h.max) finish(h.lose);
@@ -134,15 +135,16 @@ const Beach = (() => {
       b.castle = true;
       hint("Cross when the bridge settles.",136);
     }
-    if (!b.reef && x >= level.beachPhases.tide && x < 4280) {
+    const [firstPool, secondPool] = level.tide.pools;
+    if (!b.reef && x >= level.beachPhases.tide && x < firstPool[0]+230) {
       b.reef = true;
       hint("High tide lifts you over the spines.",180);
     }
-    if (!b.dip && x >= 4470 && x < 5050) {
+    if (!b.dip && x >= firstPool[1]-40 && x < secondPool[0]+270) {
       b.dip = true;
       hint("Hold \u2193 to duck under a diving gull.",170);
     }
-    if (x >= 5700 && onGround(player) && !b.seen) {
+    if (x >= level.cliff.edge-200 && onGround(player) && !b.seen) {
       b.seen = true;
       b.arc = 0;
       player.speed = 0;
@@ -272,7 +274,7 @@ const Beach = (() => {
         e.windup=25;
       }
     }
-    // Follow the higher foot on the shallow dune step.
+    // Keep both feet above the sand.
     e.y = Math.min(surfaceAt(Math.round(e.x+5)), surfaceAt(Math.round(e.x+e.w-5)))-e.h;
     if (!lost() && touching(e,player)) finish("caught");
   }
@@ -285,11 +287,136 @@ const Beach = (() => {
     if (e.windup) tell(x,y-73);
   }
 
-  function ball(e,v) {
-    const x=e.x+e.w/2-v.x, y=e.y+e.h-v.y;
-    oval(x,y,19,4,"#77473088");
-    critter("ball",x,y+1,45,44,false,e.x/21);
+  // Only the little tower is visible until Momo steps onto its rampart.
+  // Leave an unpatrolled landing at the left edge, including on a retry.
+  function setupTower(e, spot) {
+    e.floor = e.y;
+    e.y -= e.h;
+    e.wake = spot[3];
+    e.min = e.wake + 94;
+    e.max = spot[4] - e.w - 24;
+    e.leaps = spot[5] === "leap";
+    e.facing = -1;
+    e.phase = "sleep";
+    e.age = 0;
   }
+
+  function bounce(e) {
+    player.y = e.y - player.h;
+    player.downwardForce = level.player.jump;
+    // Limit the rebound so Momo stays on screen even on a high catch.
+    const rise = Math.min(117, e.y - 76);
+    player.jumpHeight = player.h * player.jumpLimit - rise * player.jumpGain;
+    player.squash = -1;
+    shared.heat = 0;
+    shared.beach.until = tickCount;
+    e.phase = "tucked";
+    e.age = 0;
+    for (let i=-5; i<=5; i++) {
+      addEffect("sparkle", e.x+e.w/2+i*5, e.y, i*.62, -1.3-Math.abs(i%3), 6, TRAIL[Math.abs(i)]);
+    }
+    if (level.jumpSound) playEffect(level.jumpSound);
+  }
+
+  function guardTower(e) {
+    if (!near(e,1.2)) return;
+    if (e.phase === "sleep") {
+      if (center() < e.wake || center() > e.max+e.w) return;
+      hint(e.leaps ? "Run under when it leaps!" : "Bounce on the tower!", 112, true);
+      for (let i=-3; i<=3; i++) addEffect("grit", e.x+e.w/2+i*9, e.floor, i*.64, -2-i%2, 4, "#ffcc6a");
+      e.phase = "warn";
+    }
+    const oldTop = e.y;
+    e.age++;
+    if (e.phase === "tucked") {
+      e.y = Math.min(e.floor-e.h, e.y+e.age*.55);
+      return;
+    }
+    if (e.phase === "warn") {
+      if (e.age >= (e.leaps ? 32 : 40)) {
+        e.phase = "cross";
+        e.age = 0;
+        e.from = e.x;
+      }
+    } else if (e.phase === "cross") {
+      const target = e.facing < 0 ? e.min : e.max;
+      const t = fraction(e.age / (e.leaps ? 68 : 56));
+      e.x = e.from + (target-e.from)*t;
+      if (e.leaps) e.y = e.floor-e.h - 108*4*t*(1-t);
+      if (t === 1) {
+        e.phase = "rest";
+        e.age = 0;
+        e.facing *= -1;
+        for (let i=-2; i<=2; i++) addEffect("puff", e.x+e.w/2, e.floor, i*1.8, -1, 5);
+      }
+    } else if (e.age >= 38) {
+      e.phase = "warn";
+      e.age = 0;
+    }
+
+    // Test the crossing of the moving roof before the claws. A descending
+    // hoof gets a little grace at the rim, even if the crab is springing up.
+    if (Math.abs(center()-e.x-e.w/2) > (e.w+player.w)/2) return;
+    if (player.downwardForce >= 0 && feet() >= e.y && feet()-player.downwardForce <= oldTop+9) {
+      bounce(e);
+    } else if (feet() > e.y+12 && player.y < e.y+e.h-5) {
+      finish("pinched");
+    }
+  }
+
+  function towerCrab(e,v) {
+    const x = e.x+e.w/2-v.x;
+    if (x < -90 || x > v.w+90) return;
+    const floor = e.floor-v.y;
+    // Pop out once, then crouch before each leap. Tuck back in on a bounce.
+    let up = 1;
+    if (e.phase === "sleep") up = 0;
+    else if (e.phase === "tucked") up = 1-ease(e.age/12);
+    else if (e.phase === "warn") {
+      if (e.from == null) up = ease(e.age/14);
+      if (e.leaps) up -= .22*ease((e.age-21)/10);
+    }
+    const warn = e.phase === "warn";
+    const moving = e.phase === "cross";
+    const stride = moving && !e.leaps ? sin(e.age*.67) : 0;
+    const y = e.y+e.h-v.y;
+    const top = y-43-(e.h-43)*up+stride*2;
+    oval(x,floor+1,39-(floor-y)*.16,5,"#60304566");
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x-90,-40,180,floor+42); ctx.clip();
+    ctx.translate(x,top);
+    ctx.rotate(warn ? sin(e.age*.65)*.065 : stride*.05);
+    // Pennants trail the runner. A successful bounce unfurls a gold one.
+    const won = e.phase === "tucked";
+    const pole = won ? 18+ease(e.age/20)*29 : 18;
+    const wave = sin(tickCount*.17)*3;
+    ctx.save();
+    ctx.scale(-e.facing,1);
+    line(19,5,19,-pole,"#67323b",4);
+    line(18,4,18,-pole,"#ffc454",1.5);
+    ctx.translate(19,-pole);
+    ctx.beginPath();
+    ctx.moveTo(0,0); ctx.bezierCurveTo(12,-7,17,5,31,wave);
+    ctx.lineTo(24,7+wave); ctx.lineTo(31,14+wave);
+    ctx.bezierCurveTo(18,18,14,8,0,14); ctx.closePath();
+    ctx.fillStyle = won ? "#ffcd24" : e.leaps ? "#9944df" : "#ef3652";
+    ctx.strokeStyle = "#642947"; ctx.lineWidth = 2;
+    ctx.stroke(); ctx.fill();
+    oval(0,-2,3,3,"#ffde58");
+    glint(11,6,5,"white",1);
+    ctx.restore();
+    ctx.drawImage(shared.beach.art.turret,-33,0,66,46);
+    ctx.restore();
+    if (up > 0) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x-48,top+31,96,y-top-29); ctx.clip();
+      const raised = warn || (moving && e.leaps);
+      critter(raised ? "claws" : "crab",x,y+2+(1-up)*45,82,raised ? 59 : 52,e.facing<0,stride*.08);
+      ctx.restore();
+    }
+    if (warn) tell(x,top-21);
+  }
+
   const creatures = {
     beachCrab: { w:55,h:43, setup:bounds, tick:scuttle, paint:crab },
     seagull: {
@@ -297,13 +424,7 @@ const Beach = (() => {
       setup(e,spot) { bounds(e,spot); e.base=e.y; e.rest=0; },
       tick:fly, paint:gull
     },
-    sandRoll: {
-      w:42,h:42, setup:bounds,
-      tick(e) {
-        patrol(e,2.1);
-        if (touching(e,player)) finish("sanded");
-      }, paint:ball
-    },
+    towerCrab: { w:66, h:84, setup:setupTower, tick:guardTower, paint:towerCrab },
     sandDrop: {
       w:36,h:36,
       setup(e,spot) { e.floor=e.y; e.offset=spot[3]; },
@@ -466,19 +587,19 @@ const Beach = (() => {
     for (const [x,y,kind,w] of [
       [60,588,"star",36],[164,614,"shell",24],[390,585,"shell",28],[420,589,"star",20],
       [728,593,"star",35],[876,624,"shell",32],[1209,600,"shell",24],[1231,592,"star",36],
-      [1504,544,"shell",26],[2224,581,"star",43],[2470,576,"shell",36],[3790,561,"shell",23],
-      [3971,593,"star",37],[4560,604,"shell",31],[4686,596,"star",24],[5412,600,"star",32],[5702,554,"shell",34]
+      [1504,544,"shell",26],[2224,581,"star",43],[2470,576,"shell",36],[4310,561,"shell",23],
+      [4491,593,"star",37],[5080,604,"shell",31],[5206,596,"star",24],[5932,600,"star",32],[6222,554,"shell",34]
     ]) {
       if (x<v.x-40 || x>v.x+v.w+40) continue;
       oval(x,y+1,w*.5,w*.14,"#842c3f54");
       critter(kind,x,y,w,w*.89,false,sin(x)*.54);
     }
-    for(const [x,y,w] of [[-12,560,221],[669,560,64],[1284,558,114],[1944,516,76],[3457,424,53],
-                           [3708,504,93],[4526,560,69],[5560,512,70],[5680,464,68]]) {
+    for(const [x,y,w] of [[-12,560,221],[669,560,64],[1284,548,114],[1944,516,76],[3977,424,53],
+                           [4228,504,93],[5046,560,69],[6080,512,70],[6200,464,68]]) {
       if (x>=v.x-w && x<=v.x+v.w+w) prop("flowers",x,y+5,w,w*.66,x%2===0);
     }
     for (const [l,r,y] of [[1916,2220,516],[2220,2510,428],[2510,2790,350],[2790,3180,278],
-                            [3180,3430,346],[3430,3660,424]]) {
+                            [3180,3330,318],[3330,3700,278],[3700,3950,346],[3950,4180,424]]) {
       if (r<v.x || l>v.x+v.w) continue;
       const m=(l+r)/2;
       critter("shell",m,y+82,43,39);
@@ -499,19 +620,19 @@ const Beach = (() => {
     ctx.translate(-v.x,0);
     const art=shared.beach.art;
     // Far towers move behind the walkable, sharply rimmed battlements.
-    const k=2250+(v.x-2420)*.18;
-    if (v.x+v.w>=k && v.x<=k+1320) {
+    const k=2340+(v.x-2680)*.18;
+    if (v.x+v.w>=k && v.x<=k+1600) {
       ctx.globalAlpha=.9;
-      ctx.drawImage(art.keep,k,11,1320,624);
+      ctx.drawImage(art.keep,k,11,1600,624);
       ctx.globalAlpha=1;
     }
     if (v.x<320) prop("palm",-44,563,409,515);
     for(const s of level.shelters) {
       if (s[0]>v.x-240 && s[0]<v.x+v.w+240) shelter(...s);
     }
-    if (v.x+v.w>5500) {
-      prop("palm",5620,502,291,352,true);
-      prop("flowers",5550,522,124,92);
+    if (v.x+v.w>level.cliff.start) {
+      prop("palm",6140,502,291,352,true);
+      prop("flowers",6070,522,124,92);
     }
     ctx.drawImage(artImage,v.x,0,v.w,v.h,v.x,0,v.w,v.h);
     sandDecor(v);
@@ -539,15 +660,15 @@ const Beach = (() => {
     if (!b.retry && tickCount<355) {
       const hide=tickCount>141 && tickCount<214;
       const t=ease((tickCount-224)/131);
-      const x=604+t*161, y=552-55*t+sin(t*17)*3+42*ease((t-.8)/.2);
+      const x=604+t*161, y=560-55*t+sin(t*17)*3+42*ease((t-.8)/.2);
       ctx.save();
-      ctx.beginPath(); ctx.rect(540,385,300,169-43*ease(t/.86)); ctx.clip();
+      ctx.beginPath(); ctx.rect(540,385,300,177-43*ease(t/.86)); ctx.clip();
       if (t<.22) oval(x,y,21,4,"#60304050");
       turtle(hide ? 1 : t<.22 ? 0 : paddle, x, y+sin(tickCount*.2), hide ? 38 : 50);
       ctx.restore();
       if (tickCount>147 && tickCount<208) glint(x-8,y-21,5,"#fff5ae",.82);
     }
-    if (center()<5020) return;
+    if (center()<edge-880) return;
     const at=b.arc ?? (b.seen ? 152+tickCount-b.depart : 0);
     const go=ease((at-152)/240);
     const jump=fraction((at-16)/39);
@@ -665,6 +786,7 @@ const Beach = (() => {
       ctx.font="bold 19px Georgia";
       const w=ctx.measureText(b.hint).width+54;
       const left=(VIEW_W-w)/2;
+      if (b.lowHint) ctx.translate(0,VIEW_H-100);
       ctx.beginPath(); ctx.roundRect(left,28,w,43,22);
       ctx.fillStyle="#163850e8"; ctx.fill();
       ctx.lineWidth=2; ctx.strokeStyle="#ffebae"; ctx.stroke();

@@ -5,7 +5,7 @@ The sky and the keep are separate scrolling layers. Transparent pixels are air.
 import math
 import random
 from PIL import Image, ImageDraw
-from build_beach import W, H, ROOT, runs
+from build_beach import W, H, ROOT, KEEP_START, KEEP_END, CLIFF, EDGE, runs, shore_top
 
 
 def paint():
@@ -90,27 +90,40 @@ def paint():
             poly('#dc8350',(a,y-4),(x-4,y-r),(x,y-10))
             poly('#9f5045',(a,y-4),(x+2,y+3),(x-12,y+r),(a,y+r))
 
+    def dunes(end):
+        # Unbroken layers of warm, darker sand below the windblown surface.
+        for x in range(end):
+            y = shore_top(x)
+            wave = 6*math.sin(x/61) + 3*math.sin(x/21) + 2*math.sin(x/9)
+            for depth, color in [(110,'#b95438'),(100,'#c8673d'),(94,'#da753e'),
+                                 (88,'#e88a47'),(81,'#dc763d')]:
+                d.line((x,y+55,x,y+depth+round(wave)),color)
+        for _ in range(end):
+            x = rand(0,end-1)
+            y = shore_top(x) + rand(70,125)
+            d.line((x,y,min(x+rand(1,5),end-1),y),pick(['#eb9845','#bb5e38','#ffc266']))
+
     def sand(left,right,top,depth):
         # Warm sand lip, wind-carved scallops and a thin wet edge.
-        for index,col in enumerate(['#cf743c','#ee9142','#ffb751','#ffd679','#ffebaa']):
-            path=[(left,top),(right-1,top)]
-            for x in range(right-1,left-1,-1):
-                wave = 0.09*math.sin(x/34)+.04*math.sin(x/10)+.02*math.sin(x/6)
-                drop = int(depth*[1,.89,.70,.45,.21][index]*(1+wave))
-                path.append((x,top+drop))
-            poly(col,*path)
-        rect(left,top,right-1,top+3,'#fff7c8')
+        rim = [(x, shore_top(x) if left == 0 else top) for x in range(left, right)]
+        for x, y in rim:
+            wave = 0.09*math.sin(x/34)+.04*math.sin(x/10)+.02*math.sin(x/6)
+            for scale, col in [(1,'#cf743c'),(.89,'#ee9142'),(.70,'#ffb751'),(.45,'#ffd679'),(.21,'#ffebaa')]:
+                d.line((x,y,x,y+int(depth*scale*(1+wave))),col)
+            d.line((x,y,x,y+3),'#fff7c8')
         for _ in range(int((right-left)*depth/51)):
-            x = rand(left,right-1)
-            y = top+rand(5,depth)
+            x, surface_y = pick(rim)
+            y = surface_y+rand(5,depth)
             d.line((x,y,min(right-1,x+pick([0,1,2,4])),y),
                    pick(["#ed9d51","#ffdf88","#ffe7a9","#ffbf59","#ffcf78"]),pick([1,1,1,2]))
 
     for l, r, top in runs():
         rect(l,top,r-1,H,'#ad5140')
-        if 1916 <= l < 3660:
+        if l == 0:
+            dunes(r)
+        elif KEEP_START <= l < KEEP_END:
             bastion(l,r,top)
-        elif 5470 <= l < 5900:
+        elif CLIFF <= l < EDGE:
             rect(l,top,r-1,H,'#89464c')
             for y in range(top+40,H,60):
                 poly('#c6704a',(l,y-41),(r-1,y-47),(r-1,y-3),(l+13,y+12),(l,y+6))
@@ -124,11 +137,11 @@ def paint():
         else:
             rocks(l,r,top)
     for l,r,y in runs():
-        depth = 24 if y>=640 else 32 if 1916<=l<3660 else 38 if l>=5470 else 74
+        depth = 24 if y>=640 else 32 if KEEP_START<=l<KEEP_END else 38 if l>=CLIFF else 74
         sand(l,r,y,depth)
     # Sparse warm grains break up the broad facets in the sunlit masonry.
     for left, right, top in runs():
-        if 1916<=left<3660:
+        if KEEP_START<=left<KEEP_END:
             for _ in range((right-left)*(H-top)//93):
                 x = rand(left, right-3)
                 y = rand(top+45, H-1)
