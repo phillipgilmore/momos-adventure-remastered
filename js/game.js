@@ -828,7 +828,7 @@ function sunScripted() {
 }
 
 function anyScripted() {
-  return tubeScripted() || sunScripted() || beachScripted() || jungleScripted();
+  return tubeScripted() || sunScripted() || beachScripted();
 }
 
 function clearPlayerBuried() {
@@ -2024,58 +2024,6 @@ const ENEMIES = {
   },
   ...Beach.creatures,
   ...Sea.creatures,
-  tiger: {
-    sprite: "tiger", w: 190, h: 180,
-    setup: function (e, spot) {
-      e.prowl = Math.random() > 0.5 ? 1 : -1;
-      e.prowlTicks = Math.floor(Math.random() * 100) + 50;
-      e.chaseTicks = 0;
-      e.drinking = spot[3] === "drink";
-      if (e.drinking) e.facing = -1;
-    },
-    tick: function (e) {
-      const calm = e.drinking && shared.jungle && !shared.jungle.alert &&
-        (!shared.jungle.safe || player.y + player.h < 500);
-      if (calm) {
-        e.speed = 0;
-        e.facing = -1;
-        e.bob = (e.bob || 0) + 1;
-        walk(e);
-        return;
-      }
-      if (player.hidden) e.chaseTicks = 0;  // lost her: back to prowling
-      else if (Math.random() < 0.01) e.chaseTicks = 50;
-      if (e.chaseTicks > 0) {
-        chaseMomo(e, 1.5);
-        e.chaseTicks -= 1;
-      } else {
-        e.speed = 0.5 * e.prowl;
-        e.prowlTicks -= 1;
-        if (e.prowlTicks <= 0) {
-          e.prowl *= -1;
-          e.prowlTicks = Math.floor(Math.random() * 100) + 50;
-        }
-      }
-      catchMomo(e);
-      walk(e);
-    },
-    draw: function (e, view) {
-      if (!e.drinking || (shared.jungle && shared.jungle.alert)) return;
-      const x = e.x + 16 - view.x;
-      const y = e.y + e.h - 6 - view.y;
-      ctx.strokeStyle = "rgba(180, 230, 220, 0.7)";
-      ctx.lineWidth = 2;
-      const ripple = (e.bob || 0) % 40;
-      ctx.beginPath();
-      ctx.ellipse(x, y, 10 + ripple * 0.3, 4, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  },
-  bigTiger: {
-    sprite: "bigTiger", w: 480, h: 460,
-    setup: function (e) { e.rate = 50; e.always = true; },  // the big tiger just sleeps
-    tick: catchMomo
-  },
   sunWave: sunWave(Math.cos, { ride: true, sprite: "suncarpet", aura: "rgba(255,220,80,0.35)" }),
   sunWaveLow: sunWave(Math.sin, { ride: true, sprite: "suncarpet", mid: 360, amp: 100, aura: "rgba(255,160,60,0.3)" }),
   sunCircle: sunCircle(false, { cx: 9000, cy: 280, r: 180, sprite: "sunray" }),
@@ -2887,6 +2835,7 @@ function slideMomo() {
 // descending cabin never pins Momo. Mine carts keep a full body for Grabwell pathing (3rd arg set),
 // and only their deck strip counts as a standable floor.
 function softSolidAt(x, y, passingCart) {
+  if (level.sanctuary) return Jungle.floor(x, y);
   if (level.rubies && shared.ruby) {
     for (let i = 0; i < level.rubies.length; i += 1) {
       if (shared.ruby[i].fallenAt) continue;
@@ -3372,120 +3321,6 @@ function poseBeachIntro() {
     player.y = surf - player.h;
     player.x += Math.sin(intro.t * 1.6) * 2.1;
   }
-}
-
-// ---------------------------------------------------------------- jungle: out of the kelp, up before the tigers look
-
-function jungleScripted() {
-  return !!(shared.jungle && shared.jungle.phase !== "run");
-}
-
-function beginJungleIntro(retry) {
-  shared.jungle = { phase: "swim", t: 0, alert: false, safe: false, grace: 0, bangUntil: 0 };
-  player.scripted = true;
-  player.speed = 0;
-  player.downwardForce = 0;
-  player.facing = -1;
-  clearPlayerBuried();
-  if (!retry && cameFrom === "falling") {
-    shared.jungle.phase = "fall";
-    player.x = 960;
-    player.y = 70;
-    player.facing = 1;
-  } else {
-    player.x = 960;
-    player.y = 900;
-  }
-}
-
-function endJungleIntro() {
-  const intro = shared.jungle;
-  intro.phase = "run";
-  intro.t = 0;
-  intro.bangUntil = tickCount + 160;
-  player.scripted = false;
-  player.speed = 0;
-  player.downwardForce = 0;
-}
-
-function tickJungleIntro() {
-  const intro = shared.jungle;
-  intro.t += 1;
-  if (intro.phase === "fall") {
-    player.pull = 7;
-    player.speed = 0;
-    if (player.y > 860) {
-      intro.phase = "swim";
-      intro.t = 0;
-      player.pull = 0;
-      player.x = 960;
-      player.y = 900;
-      player.facing = -1;
-      for (let i = 0; i < 8; i += 1) {
-        addEffect("puff", player.x + 20 + i * 8, player.y, (Math.random() - 0.5) * 1.2, -1.5, 5, "#b8fff0");
-      }
-    }
-  } else if (intro.phase === "swim") {
-    player.speed = -2.2;
-    player.facing = -1;
-    if (intro.t > 220 || (player.x < 760 && player.y + player.h < 820)) endJungleIntro();
-  }
-}
-
-function poseJungleIntro() {
-  const intro = shared.jungle;
-  if (!intro || intro.phase !== "swim") return;
-  // Lift her out of the pool toward the bank. Gravity already pulled this tick.
-  if (player.y + player.h > 800) player.y -= 3.4;
-  player.downwardForce = 0;
-}
-
-function tickJungleWatch() {
-  const intro = shared.jungle;
-  if (!intro || intro.phase !== "run" || intro.safe) return;
-  if (player.y + player.h < 420) {
-    intro.safe = true;
-    intro.bangUntil = tickCount + 90;
-    return;
-  }
-  intro.grace += 1;
-  if (intro.grace > 700) intro.alert = true;
-}
-
-function drawKelp(view) {
-  if (!level.kelp) return;
-  const box = level.kelp;
-  ctx.save();
-  for (let i = 0; i < 9; i += 1) {
-    const x = box[0] + 20 + i * 24 - view.x;
-    const sway = Math.sin(tickCount * 0.04 + i) * 8;
-    const top = box[1] - 140 - (i % 3) * 24 - view.y;
-    const foot = box[3] - view.y;
-    ctx.strokeStyle = i % 2 ? "rgba(40, 160, 100, 0.85)" : "rgba(20, 120, 80, 0.8)";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(x, foot);
-    ctx.quadraticCurveTo(x + sway, (top + foot) / 2, x + sway * 0.4, top);
-    ctx.stroke();
-    ctx.fillStyle = "rgba(170, 230, 150, 0.8)";
-    ctx.beginPath();
-    ctx.arc(x + sway * 0.4, top, 6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawJungleHint() {
-  const intro = shared.jungle;
-  if (!intro) return;
-  let tip = "";
-  if (intro.phase === "fall") tip = "Down through the kelp!";
-  else if (intro.phase === "swim") tip = "Out of the water...";
-  else if (!intro.safe && !intro.alert) tip = intro.grace > 480 ? "They're looking up!" : "Into the trees — they're drinking.";
-  else if (intro.safe && intro.bangUntil > tickCount) tip = "Up in the leaves.";
-  else if (intro.alert && intro.grace < 760) tip = "The tigers noticed you!";
-  if (!tip) return;
-  drawTip(tip, "#102018", "#e7ffe8");
 }
 
 function drawTip(tip, plate, ink) {
@@ -5606,6 +5441,7 @@ function tick() {
   tickCount += 1;
   if (level.beachIntro && Beach.reunion()) return;
   if (level.rescue && Sea.story()) return;
+  if (level.sanctuary) return Jungle.tick();
   if (shared.rubyStory) {
     tickRubyStory();
     return;
@@ -5640,8 +5476,6 @@ function tick() {
     tickSunIntro();
   } else if (beachScripted()) {
     tickBeachIntro();
-  } else if (jungleScripted()) {
-    tickJungleIntro();
   } else {
     tickTubeIntro();
   }
@@ -5656,7 +5490,6 @@ function tick() {
     player.speed += carried;
     walk(player);
     if (beachPlanted()) poseBeachIntro();
-    if (jungleScripted()) poseJungleIntro();
     if (carried) player.speed = own;
     carryOnLifts(player);
   }
@@ -5685,7 +5518,6 @@ function tick() {
   if (endState) return;
   animateMomo();
   if (beachPlanted() && shared.beachIntro.phase === "stuck") player.roll = 1;
-  if (level.jungleIntro) tickJungleWatch();
   tickEffects();
   for (let i = 0; i < enemies.length && !endState; i += 1) {
     const guard = enemies[i];
@@ -6534,6 +6366,7 @@ function drawSunGreeting(view) {
 
 function draw() {
   if (!artImage || !player) return;
+  if (level.sanctuary) return Jungle.draw();
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
   const serviceLift = level.galleryMemories && level.lifts.find(lift => lift.summon);
   let shaftDepth = 0;
@@ -6628,7 +6461,6 @@ function draw() {
   drawBolts(view);
   drawBirds(view);
   drawEffects(view);
-  if (level.kelp) drawKelp(view);
   if (shaftDepth > 0) {
     const shade = ctx.createRadialGradient(player.x + player.w / 2 - view.x, player.y - view.y,
       34, player.x + player.w / 2 - view.x, player.y - view.y, view.w * 0.66);
@@ -6672,7 +6504,6 @@ function draw() {
   else drawLabel(level.name);
   drawHeat();
   drawSunHint();
-  drawJungleHint();
 }
 
 function drawLabel(text) {
@@ -6723,7 +6554,7 @@ async function startLevel(id, retry) {
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
-      level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : null]);
+      level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6772,7 +6603,7 @@ async function startLevel(id, retry) {
     if (!retry) beginBeachIntro();
     else if (!savedSpot) { player.x = 242; player.y = 520; }
   }
-  if (level.jungleIntro) beginJungleIntro(!!retry);
+  if (level.sanctuary) Jungle.begin(loaded[6], retry);
   if (level.rescue) Sea.begin(loaded[6], retry);
   startLoop();
 }

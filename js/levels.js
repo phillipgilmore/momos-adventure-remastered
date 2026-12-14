@@ -45,8 +45,6 @@ const SPRITES = {
   sunspark: { right: frames("art/sprites/sunspark_r", 4, 5), left: frames("art/sprites/sunspark_l", 4) },
   parrot: same("art/sprites/parrot", 2),
   bat: same("art/sprites/bat", 2),
-  tiger: { right: frames("art/sprites/tiger_r", 2), left: frames("art/sprites/tiger_l", 2) },
-  bigTiger: same("art/sprites/big_tiger_r", 3),
   // The villagers of Zebraville, from tools/make_villagers.py: six pictures of a run each way.
   villagerBow: pair("art/sprites/villagers/bow_", 6),
   villagerBlower: pair("art/sprites/villagers/blower_", 6),
@@ -450,24 +448,24 @@ const LEVELS = {
     next: "jungle"
   },
   jungle: {
-    name: "Night Jungle",
-    art: "art/jungle.png?1",
-    collision: "maps/jungle_block.png?1",
+    name: "Hidden Jungle",
+    art: "art/jungle/grove.webp?1",
+    collision: "maps/hidden_jungle.png?1",
     music: "sound/momosadventures_nightjunglemusic - 1_14_23, 7.43 PM.mp3",
-    viewHeight: 1080,      // the whole jungle, from the tree tops down to the tigers on the ground
-    alive: [["stars", { box: [0, 40, 8300, 400], size: [5, 10] }], ["beacon", { spots: [[840, 150, 180]], color: "#fff6c8" }],
-      ["fireflies", { count: 44, size: [2.6, 4.4], box: [0, 120, 8700, 900] }],
-      ["leaves", { count: 7, size: [12, 18] }]],
-    gravity: 2,
-    air: "animate",
-    jumpSound: null,
-    dust: "#d9f2c4",
-    player: { x: 740, y: 680, w: 80, h: 80, jump: -4, jumpGain: 0.25, jumpLimit: 0.5 },
-    jungleIntro: true,
-    kelp: [840, 788, 1060, 1040],
-    enemies: [["tiger", 1180, 612, "drink"], ["tiger", 1500, 612, "drink"]].concat(spots("tiger", [
-      [2200, 600], [2800, 600], [3500, 600], [4200, 600], [5600, 600]])).concat([["bigTiger", 6700, 625]]),
-    pit: null,
+    air: "animate", dust: null, jumpSound: null,
+    player: { x: 192, y: 2000, w: 56, h: 56, speed: 4.5, jump: -7, jumpLimit: 1.81 },
+    sanctuary: {
+      water: 1190, bank: 1320, cliff: 4130,
+      // Centre, depth, sway and phase of each pass through the kelp.
+      currents: [[625, 1775, 123, 0], [395, 1480, 117, 2]],
+      lotus: 1090, greeting: 1790, watch: [2470, 3330],
+      // Left, surface, width. Flowering branches above the forest are one-way.
+      boughs: [[3890,1050,235], [4160,910,212], [4410,770,205], [4660,630,210],
+        [4910,490,410], [5640,455,260], [6210,495,400], [6950,420,255]],
+      memories: [4, 6], hiddenBough: 7,
+      shrine: 7545, dais: 510, altar: 7850, doorway: 8880
+    },
+    win: { ...MODALS.win, title: "Welcome home, Momo", action: "Step into Leaf Day" },
     next: "home",
     blueNext: "home"
   },
@@ -596,7 +594,7 @@ const LEVELS = {
     bitten: { ...MODALS.soggy, title: "A close shave!", action: "Dive into the kelp or dodge the charge" },
     netted: { ...MODALS.netted, action: "Swim below the net" },
     spotted: { ...MODALS.spotted, action: "Hold ↓ in kelp to hide" },
-    win: { ...MODALS.win, title: "Together again!", action: "Surface in the Night Jungle" },
+    win: { ...MODALS.win, title: "Together again!", action: "Surface in the Hidden Jungle" },
     next: "jungle",
     blueNext: "jungle"
   },
