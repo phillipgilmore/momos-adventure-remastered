@@ -3,7 +3,7 @@
 Mr. Catcher, the tigers, the shark, and the parrots and bats of the Falling
 level are redrawn as clean vector cartoons (SVGs kept in art/sprites/src, so
 they can be opened and edited in a vector editor). The birds of the Cloud
-level are new. Momo has her own builder, tools/make_momo.py.
+level are new. Momo has her own builder, tools/build_momo.cjs.
 
 Usage: python tools/make_sprites.py
 """
@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "art", "sprites")
 SRC = os.path.join(OUT, "src")
-EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+EDGE = os.environ.get("CHROMIUM_PATH", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 
 # ---------------------------------------------------------------- Mr. Catcher
 

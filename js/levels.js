@@ -67,23 +67,23 @@ const SPRITES = {
 
 // End of level screens.
 const MODALS = {
-  win: { bar: "black", title: "Way to go Momo!", face: "art/faces/momo_face_grin.png", action: "Click Me to Keep Going" },
-  homecoming: { bar: "black", title: "Welcome Home, Momo!", face: "art/faces/momo_face_grin.png", action: "Click Me — Leaf Day Awaits" },
-  captured: { bar: "yellow", title: "You Are Captured!", face: "art/faces/momo_face_cry.png", action: "Click Me and Run Fast" },
-  capturedFirst: { bar: "yellow", title: "You Are Captured!", face: "art/faces/momo_face_cry.png", action: "Click Me to Try Again" },
-  toasted: { bar: "red", title: "Ouch! Toasted Zebra", face: "art/faces/momo_face_toasty.png", action: "Click Me and Stay Cool" },
-  chilly: { bar: "ice", title: "Brrr! Chilly Momo", face: "art/faces/momo_face_chilly.png", action: "Click Me and Stay Warm" },
-  bumped: { bar: "purple", title: "Oops! You bumped into someone", face: "art/faces/momo_face_cry.png", action: "Click Me and Avoid the Crowd" },
-  shocked: { bar: "storm", title: "Zap! Shocked Momo", face: "art/faces/momo_face_shocked.png", action: "Click Me and Dodge the Storm" },
-  fell: { bar: "purple", title: "Whoops! Momo Fell Out of the Sky", face: "art/faces/momo_face_cry.png", action: "Click Me and Keep Flapping" },
-  dizzy: { bar: "purple", title: "Whoa! Dizzy Momo", face: "art/faces/momo_face_dizzy.png", action: "Click Me and Dodge the Swirls" },
-  stung: { bar: "red", title: "Ouch! Stung Momo", face: "art/faces/momo_face_stung.png", action: "Click Me and Swim Clear" },
-  netted: { bar: "yellow", title: "Oh No! Caught in a Net", face: "art/faces/momo_face_netted.png", action: "Click Me and Swim Deeper" },
-  soggy: { bar: "sea", title: "Splash! Soggy Momo", face: "art/faces/momo_face_soggy.png", action: "Click Me and Dry Off" },
-  pecked: { bar: "yellow", title: "Squawk! Pecked by a Gull", face: "art/faces/momo_face_cry.png", action: "Click Me and Duck the Gulls" },
-  pinched: { bar: "yellow", title: "Ow! Pinched by a Crab", face: "art/faces/momo_face_cry.png", action: "Click Me and Hop Past the Crabs" },
-  spotted: { bar: "yellow", title: "Spotted! The Light Found You", face: "art/faces/momo_face_cry.png", action: "Click Me and Freeze in the Light" },
-  zapped: { bar: "storm", title: "Zap! Shocked Momo", face: "art/faces/momo_face_shocked.png", action: "Click Me and Mind the Lasers" }
+  win: { bar: "black", title: "Way to go Momo!", face: "art/faces/momo_face_grin.png?v=2", action: "Click Me to Keep Going" },
+  homecoming: { bar: "black", title: "Welcome Home, Momo!", face: "art/faces/momo_face_grin.png?v=2", action: "Click Me — Leaf Day Awaits" },
+  captured: { bar: "yellow", title: "You Are Captured!", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Run Fast" },
+  capturedFirst: { bar: "yellow", title: "You Are Captured!", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me to Try Again" },
+  toasted: { bar: "red", title: "Ouch! Toasted Zebra", face: "art/faces/momo_face_toasty.png?v=2", action: "Click Me and Stay Cool" },
+  chilly: { bar: "ice", title: "Brrr! Chilly Momo", face: "art/faces/momo_face_chilly.png?v=2", action: "Click Me and Stay Warm" },
+  bumped: { bar: "purple", title: "Oops! You bumped into someone", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Avoid the Crowd" },
+  shocked: { bar: "storm", title: "Zap! Shocked Momo", face: "art/faces/momo_face_shocked.png?v=2", action: "Click Me and Dodge the Storm" },
+  fell: { bar: "purple", title: "Whoops! Momo Fell Out of the Sky", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Keep Flapping" },
+  dizzy: { bar: "purple", title: "Whoa! Dizzy Momo", face: "art/faces/momo_face_dizzy.png?v=2", action: "Click Me and Dodge the Swirls" },
+  stung: { bar: "red", title: "Ouch! Stung Momo", face: "art/faces/momo_face_stung.png?v=2", action: "Click Me and Swim Clear" },
+  netted: { bar: "yellow", title: "Oh No! Caught in a Net", face: "art/faces/momo_face_netted.png?v=2", action: "Click Me and Swim Deeper" },
+  soggy: { bar: "sea", title: "Splash! Soggy Momo", face: "art/faces/momo_face_soggy.png?v=2", action: "Click Me and Dry Off" },
+  pecked: { bar: "yellow", title: "Squawk! Pecked by a Gull", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Duck the Gulls" },
+  pinched: { bar: "yellow", title: "Ow! Pinched by a Crab", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Hop Past the Crabs" },
+  spotted: { bar: "yellow", title: "Spotted! The Light Found You", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Freeze in the Light" },
+  zapped: { bar: "storm", title: "Zap! Shocked Momo", face: "art/faces/momo_face_shocked.png?v=2", action: "Click Me and Mind the Lasers" }
 };
 
 // What every level starts from. A level only lists what is different.
@@ -127,7 +127,7 @@ const LEVELS = {
     standOffset: 10,
     dust: "#f4f1c9",
     alive: ["pollen", ["beacon", { spots: [[685, 74, 150]] }], ["shimmer", { per: 4 }]],
-    player: { x: 48, y: 80, speed: 7, jumpGain: 1, jumpLimit: 6, outfit: "meadow" },
+    player: { x: 48, y: 80, speed: 7, jumpGain: 1, jumpLimit: 6 },
     enemies: [["rookie", 700, 100, 695, 780]],
     caught: MODALS.capturedFirst,
     pit: null,
@@ -640,7 +640,7 @@ const LEVELS = {
     caught: { ...MODALS.pinched, action: "Try again" },
     pecked: { ...MODALS.pecked, action: "Try again" },
     stung: { ...MODALS.stung, action: "Wait for high tide" },
-    sanded: { bar: "yellow", title: "Sand shower!", face: "art/faces/momo_face_dizzy.png", action: "Watch the buckets" },
+    sanded: { bar: "yellow", title: "Sand shower!", face: "art/faces/momo_face_dizzy.png?v=2", action: "Watch the buckets" },
     pinched: { ...MODALS.pinched, action: "Bounce on top or run under a leap" },
     toasted: MODALS.toasted,
     pit: MODALS.soggy,

@@ -27,15 +27,15 @@ SIZE = 600
 # and reaches from 37 above its middle to 30 below. A face shows this much: left, top, width, height.
 VIEW = (-68, -76, 136, 136)
 
-INK = "#33334A"      # Momo's outline, and the outline of the things around her
-STRIPE = "#454560"
+INK = "#29162E"      # Match the linework in build_momo.cjs.
+STRIPE = "#362246"
 SW = 3.2             # how heavy her outline is. In the levels it is 4.2, but there she is drawn much smaller:
                      # this keeps the line on the card about as heavy as the lines in the level behind it.
 
 SKULL = "M-40 -4 C-40 -27 -22 -37 0 -37 C22 -37 40 -27 40 -4 C40 15 27 30 0 30 C-27 30 -40 15 -40 -4 Z"
-EAR = "M-9 2 C-13 -14 -6 -28 0 -33 C7 -27 12 -13 9 2 Z"
-EAR_INSIDE = "M-4.5 0 C-7 -11 -3 -20 0 -24 C4 -19 6.5 -10 4.5 0 Z"
-TUFT = "M-10 -30 L-13 -46 L-4 -40 L0 -54 L5 -40 L13 -47 L10 -30 Z"
+EAR = "M-9 3 C-16 -6 -12 -25 -4 -34 Q11 -28 12 -10 Q11 0 7 4 Z"
+EAR_INSIDE = "M-6 0 Q-12 -13 -4 -27 Q6 -20 6 -2Z"
+TUFT = "M-13 -30 Q-16 -40 -26 -42 Q-13 -45 -8 -40 Q-10 -48 -16 -53 Q-4 -53 3 -42 L4 -51 Q14 -45 14 -31Z"
 ON_END = "M-13 -30 L-23 -53 L-10 -43 L-7 -63 L0 -45 L7 -63 L10 -43 L23 -53 L13 -30 Z"   # her mane, standing on end
 STRIPES = ("M-4 -40 Q-4 -30 0 -20 Q4 -30 4 -40 Z M-17 -38 Q-13.1 -30.5 -10.5 -23 Q-6.1 -30.5 -10 -38 Z "
            "M10 -38 Q6.1 -30.5 10.5 -23 Q13.1 -30.5 17 -38 Z "
@@ -44,11 +44,11 @@ SMILE = "M-10 20 Q2 29 13 18"
 FROWN = "M-8 26 Q1 19.5 10 26"
 
 # Her colours: as she is, covered in soot, and seen through ice.
-PLAIN = dict(coat="#FFFFFF", shade="#DDE1F2", stripe=STRIPE, ink=INK, ear="#F28DBA", blush=0.75, eye="#1B1B28",
-             shine="#FFFFFF", snout=("#FFCCE2", "#FFA3CB"), nostril="#E0679F", lips="#B8338F")
-SOOTY = dict(coat="#A4A4B6", shade="#83839A", stripe="#3C3C50", ink=INK, ear="#7C4C68", blush=0, eye="#1B1B28",
+PLAIN = dict(coat="url(#coat)", shade="#D5BCD7", stripe=STRIPE, ink=INK, ear="#FF869E", eye="#261120",
+             shine="#FFFFFF", snout=("#FFCBBA", "#F27C9B"), nostril="#AD3658", lips="#551D3B")
+SOOTY = dict(coat="#A4A4B6", shade="#83839A", stripe="#3C3C50", ink=INK, ear="#7C4C68", eye="#1B1B28",
              shine="#A8A8BA", snout=("#8E2636", "#5A1220"), nostril="#2A0A12", lips="#FFFFFF")
-FROZEN = dict(coat="#F4F9FF", shade="#D3E3F6", stripe="#8E97BA", ink="#66709A", ear="#B9C8EE", blush=0, eye="#5B6078",
+FROZEN = dict(coat="#F4F9FF", shade="#D3E3F6", stripe="#8E97BA", ink="#66709A", ear="#B9C8EE", eye="#5B6078",
               shine="#FFFFFF", snout=("#CDEFFF", "#8FD3F7"), nostril="#6FA5DC", lips="#5F86D0")
 
 
@@ -119,14 +119,13 @@ def ears(look, tilt=30):
 
 
 def tuft(look, d=TUFT):
-    return shape(d, look["stripe"], ink=look["ink"]) + '<path d="M-1 -32 L0 -46 L3 -32 Z" fill="%s"/>' % look["coat"]
+    accent = "M-12 -50 Q-3 -47 0 -35 L-4 -35 Q-6 -44 -12 -50Z" if d == TUFT else "M-3 -32 L-5 -51 L0 -32Z"
+    return shape(d, look["stripe"], ink=look["ink"]) + '<path d="%s" fill="#855A89"/>' % accent
 
 
 def skull(look):
-    blush = "".join('<ellipse cx="%d" cy="9" rx="6" ry="4" fill="#F28DBA" opacity="%g"/>' % (x, look["blush"])
-                    for x in (-32, 32)) if look["blush"] else ""
-    return ('<path d="%s" fill="%s"/><g clip-path="url(#skull)">%s<path d="%s" fill="%s"/>'
-            '<ellipse cx="0" cy="34" rx="36" ry="12" fill="%s"/></g>' % (SKULL, look["coat"], blush, STRIPES, look["stripe"], look["shade"]) +
+    return ('<path d="%s" fill="%s"/><g clip-path="url(#skull)"><path d="%s" fill="%s"/>'
+            '<ellipse cx="0" cy="34" rx="36" ry="12" fill="%s"/></g>' % (SKULL, look["coat"], STRIPES, look["stripe"], look["shade"]) +
             shape(SKULL, "none", ink=look["ink"]))
 
 
@@ -142,7 +141,13 @@ def eyes(look, kind="open"):
             else:
                 out += stroke(through(spiral(x, -9, 7.6, 2.3, side)), look["ink"], 1.9)
             continue
-        out += '<ellipse cx="%d" cy="-9" rx="7.2" ry="10.4" fill="%s"/>' % (x, look["eye"])
+        iris = "url(#amber)" if look is PLAIN else look["eye"]
+        out += ('<g transform="translate(%d -8) scale(%d 1)">' % (x, side) +
+                shape("M-10 1 C-10 -15 9 -15 10 0 Q10 12 1 11 Q-9 11 -10 1Z", "#FFFEFC", 1.8, look["ink"]) +
+                '<ellipse cx="1" cy="0" rx="7.6" ry="10" fill="%s"/>' % iris +
+                '<ellipse cx="1" cy="-2" rx="5.8" ry="7.4" fill="%s"/>' % look["eye"] +
+                stroke("M-10 2 C-11 -12 6 -15 9 -4", look["ink"], 2.9) +
+                '<path d="M-8 -6 Q-14 -5 -16 -10 Q-16 -3 -9 -1Z" fill="%s"/></g>' % look["ink"])
         if kind == "wet":
             out += ('<circle cx="%g" cy="-13" r="3.4" fill="%s"/><circle cx="%g" cy="-4.4" r="2.2" fill="%s" opacity="0.9"/>'
                     % (x - 2, look["shine"], x + 2.2, look["shine"]))
@@ -170,6 +175,10 @@ def sad_momo(**more):
 
 def save(name, body, look=PLAIN, defs="", off_the_top=False):
     """Writes the face. Nothing may touch the edge of the picture, unless it is meant to run `off_the_top`."""
+    defs += ('<linearGradient id="coat" x2="0" y2="1"><stop stop-color="#FFF6DC"/>'
+             '<stop offset=".5" stop-color="#FFFEFC"/><stop offset="1" stop-color="#E0C9DE"/></linearGradient>'
+             '<linearGradient id="amber" x2="0" y2="1"><stop stop-color="#1D0E1A"/>'
+             '<stop offset=".6" stop-color="#A54410"/><stop offset="1" stop-color="#FFD957"/></linearGradient>')
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="%d %d %d %d" width="%d" height="%d">\n<defs>\n'
            '<radialGradient id="snout" cx="0.4" cy="0.3" r="0.8"><stop offset="0" stop-color="%s"/>'
            '<stop offset="1" stop-color="%s"/></radialGradient>\n<clipPath id="skull"><path d="%s"/></clipPath>\n%s\n</defs>\n%s\n</svg>\n'

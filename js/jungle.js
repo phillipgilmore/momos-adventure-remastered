@@ -20,7 +20,7 @@ const Jungle = (() => {
       kelp:"jungle/kelp.webp", dawn:"jungle/dawn.webp", plants:"jungle/plants.webp",
       tiger:"jungle/tiger.webp", giant:"jungle/guardian.webp", door:"jungle/arch.webp",
       village:"home.png", ancestor:"ruby_mine/ancestor-seated.png", mum:"sprites/mum/mum.16.png",
-      turtles:"beach/turtles.webp", weed:"sea/reef.webp", scuba:"sprites/momo_scuba.png"
+      turtles:"beach/turtles.webp", weed:"sea/reef.webp", scuba:momoSheetPath("scuba")
     };
     for (let i=1;i<=8;i++) paths["rookie"+i]="sprites/rookie_r."+i+".png";
     const entries=await Promise.all(Object.entries(paths).map(async ([key,path])=>[key,await loadImage("art/"+path)]));

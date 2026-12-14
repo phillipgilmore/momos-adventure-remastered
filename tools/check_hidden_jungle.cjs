@@ -22,11 +22,17 @@ async function check() {
           if (!ok) throw Error(label+" at tick "+tickCount+", x="+Math.round(x())+", phase="+s.phase);
         };
         expect(s.phase===(entry==="sea" ? "swim" : "fall"),"Wrong arrival");
+        expect(momoSheet===(entry==="sea" ? s.art.scuba : s.plain),"Wrong arrival outfit");
+        let bowed=false;
         function step(press="") {
           for (const key of Object.keys(keys)) keys[key]=press.includes(key);
           tick();
           if (tickCount%60===0) draw();
-          if (s.phase==="walk") expect(!feetInSolid(player),"Buried player");
+          if (s.phase==="walk") {
+            expect(!feetInSolid(player),"Buried player");
+            expect(momoSheet===s.plain,"Still wearing the diving mask");
+            if (player.hidden && player.action==="hide" && player.col===0) bowed=true;
+          }
         }
         // Test the consequences on the longer route, then recover and finish.
         let rebuffed=false, missed=false, returned=false, wave=false;
@@ -68,7 +74,7 @@ async function check() {
           }
           step(press);
         }
-        expect(s.leaves===3 && s.guardPassed && s.waveMet,"Skipped the spirits");
+        expect(bowed && s.leaves===3 && s.guardPassed && s.waveMet,"Skipped the bow or spirits");
         expect(s.memories===2 && s.path && s.revealed,"Missing vision or recognition");
         expect(endState==="win" && level.next==="home","The village is unreachable");
         if (entry==="falling") expect(rebuffed && wave && missed && returned,"Recovery untested");

@@ -2217,7 +2217,7 @@ function drawEffects(view) {
 
 // ---------------------------------------------------------------- Momo
 
-// Momo's pictures come from tools/make_momo.py: one sheet per outfit, one row per action.
+// Momo's pictures come from tools/build_momo.cjs: one sheet per outfit, one row per action.
 // She is drawn a little bigger than her collision box, standing on the middle of its bottom edge.
 const MOMO = {
   frame: 224,    // each picture on the sheet is 224 x 224
@@ -2227,6 +2227,11 @@ const MOMO = {
 };
 const TRAIL = ["#ff7eb6", "#ffb14a", "#ffe45c", "#8ff0a4", "#7ecbff", "#c9a2ff"];  // sparkle colours in a tailwind
 let momoSheet = null;
+
+// The Jungle also loads her diving gear for the swim in from the sea.
+function momoSheetPath(outfit) {
+  return "sprites/momo_" + outfit + ".png?v=2";
+}
 
 function makeMomo(p) {
   const m = makeBody(p.x, p.y, p.w, p.h);
@@ -2435,7 +2440,9 @@ function animateMomo() {
   m.actionTicks += 1;
   if (m.action === "stand") m.col = t % 220 >= 212 ? 3 : [0, 1, 2, 1][Math.floor(t / 14) % 4];  // breathe, and blink now and then
   else if (m.action === "run") m.col = Math.floor(t / (level.player.speed > 3 ? 4 : 6)) % 6;
-  else if (m.action === "hide") m.col = 0;  // holding perfectly still
+  // Pillow mode. Land flat, bounce once, then go very still. The next cell
+  // beside each pose holds the stripes and tightly closed eyes.
+  else if (m.action === "hide") m.col = t < 4 ? 2 : t < 9 ? 4 : 0;
   else m.col = Math.floor(t / 5) % 4;
 
   const unit = m.h / 40;  // effects grow with her
@@ -2526,12 +2533,12 @@ function drawMomo(view) {
   ctx.translate(0, m.h / 2);
   ctx.scale((m.roll > 0.5 ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
   const row = MOMO.rows[m.action] * MOMO.frame;
-  // Hiding, she fades until she is mostly see-through. Her stripes, the next picture along, stay at full strength.
-  if (m.hidden) ctx.globalAlpha = 1 - 0.6 * Math.min(1, m.actionTicks / 10);
+  // Show the flop before fading. Cover still takes effect on the first tick.
+  if (m.hidden) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
   drawMomoFrame(m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {
     ctx.globalAlpha = 1;
-    drawMomoFrame(MOMO.frame, row, size, scale);
+    drawMomoFrame((m.col + 1) * MOMO.frame, row, size, scale);
   }
   ctx.restore();
 }
@@ -6473,7 +6480,8 @@ function draw() {
   const shuttle = level.mineScanners ? riddenShuttle() : null;
   const oreCover = shuttle && coveredByOre(shuttle);
   if (level.sunPerches && sunWingCover()) drawSunBellyMomo(view);
-  else drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
+  // Her pillow pose is already low. Let the hard hat peek out of the ore.
+  else drawMomo(oreCover ? { ...view, y: view.y - (player.hidden ? 7 : 18) } : view);
   if (level.beachIntro) Beach.foreground(view);
   if (level.rescue) Sea.foreground(view);
   if (oreCover) drawOreCover(view, shuttle);
@@ -6550,7 +6558,7 @@ async function startLevel(id, retry) {
   let loaded;
   try {
     loaded = await Promise.all([loadImage(level.art), loadImage(level.collision),
-      loadImage("art/sprites/momo_" + level.player.outfit + ".png"),
+      loadImage("art/" + momoSheetPath(level.player.outfit)),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,

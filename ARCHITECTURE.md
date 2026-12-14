@@ -11,6 +11,13 @@ Principles for anyone changing this game. The original lives in the sibling fold
 - Floating rubies and elevator floors are not pixels in the map. They are listed in the build script and copied into `levels.js`. The game treats them as soft solids.
 - Local preview is a static server on port 8765. Leave it running.
 
+### Momo's artwork
+
+- Run `node tools/build_momo.cjs` with Inkscape on the path to rebuild the seven playable outfits and their editable SVGs. Pass an outfit name such as `winter` to rebuild just one. Bump the version in `momoSheetPath` after replacing the sheets.
+- In the last row each pillow pose is followed by the markings that stay visible while she fades. The three pairs show her at rest, on impact and on the rebound. The pose changes only the drawing. Keep her hooves at the same anchor and leave cover detection to the game.
+- `tools/make_faces.py` builds the nine result portraits. The portrait renderer accepts `CHROMIUM_PATH` or uses Edge on Windows.
+- Run `node tools/check_momo.cjs` and `node tools/check_hidden_jungle.cjs` with Playwright against the preview. The second test follows both entrances through the change of clothes and the spirit trials.
+
 ## Style
 
 Keep the family-drawn feel: chunky painted worlds, readable silhouettes, sprites that are pictures of creatures rather than effects standing in for them.

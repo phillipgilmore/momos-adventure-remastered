@@ -754,11 +754,14 @@ const Beach = (() => {
       }
     }
     if (player.hidden && !shared.beachFloating) {
-      // Sand folds up in front of the stripes when Momo burrows.
-      const depth=ease(player.actionTicks/9);
+      // Pile the sand over her back, leaving her squeezed-shut eyes and
+      // crooked sunglasses just above the sand whichever way she faces.
+      const depth=ease((player.actionTicks-4)/12);
       for (let j=-2;j<=2;j++) {
-        oval(center()+j*10,feet()-2,11,8*depth,"#ea9940");
-        oval(center()+j*10,feet()-5,11,(9-Math.abs(j)*1.6)*depth,"#ffdd87");
+        const x=center()+player.facing*j*10;
+        const height=(j<0 ? 9 : 6-j*1.5)*depth;
+        oval(x,feet()-1,10,height*.75,"#ea9940");
+        oval(x,feet()-height*.5,10,height*.8,"#ffdd87");
       }
     }
     ctx.restore();
