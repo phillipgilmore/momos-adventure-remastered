@@ -127,7 +127,7 @@ const LEVELS = {
     standOffset: 10,
     dust: "#f4f1c9",
     alive: ["pollen", ["beacon", { spots: [[685, 74, 150]] }], ["shimmer", { per: 4 }]],
-    player: { x: 48, y: 80, speed: 7, jumpGain: 1, jumpLimit: 6 },
+    player: { x: 48, y: 80, speed: 7, jumpGain: 1, jumpLimit: 6, outfit: "meadow" },
     enemies: [["rookie", 700, 100, 695, 780]],
     caught: MODALS.capturedFirst,
     pit: null,
