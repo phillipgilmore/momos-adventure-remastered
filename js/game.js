@@ -2021,6 +2021,7 @@ const ENEMIES = {
     }
   },
   ...Beach.creatures,
+  ...Sea.creatures,
   tiger: {
     sprite: "tiger", w: 190, h: 180,
     setup: function (e, spot) {
@@ -2747,6 +2748,7 @@ function finish(state) {
 
 function controlMomo() {
   if (anyScripted()) return;
+  if (level.rescue) return Sea.swim();
   const p = level.player;
   if (level.slide) {
     slideMomo();
@@ -5418,6 +5420,7 @@ function tick() {
   if (!player || endState) return;
   tickCount += 1;
   if (level.beachIntro && Beach.reunion()) return;
+  if (level.rescue && Sea.story()) return;
   if (shared.rubyStory) {
     tickRubyStory();
     return;
@@ -5491,6 +5494,7 @@ function tick() {
   if (level.lasers) tickLasers();
   if (level.lever) tickLever();
   if (level.checkpoints) saveSpot();
+  if (level.rescue) Sea.step();
   if (level.beachIntro && !scripting) Beach.step();
   if (endState) return;
   animateMomo();
@@ -5952,6 +5956,7 @@ function draw() {
     drawGalleryAlarm(view);
   }
   else if (level.beachIntro) Beach.landscape(view);
+  else if (level.rescue) Sea.landscape(view);
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.rubyPortals) {
     drawRelicBaseFacets(view);
@@ -6007,6 +6012,7 @@ function draw() {
   const oreCover = shuttle && coveredByOre(shuttle);
   drawMomo(oreCover ? { ...view, y: view.y - 18 } : view);
   if (level.beachIntro) Beach.foreground(view);
+  if (level.rescue) Sea.foreground(view);
   if (oreCover) drawOreCover(view, shuttle);
   const startled = age - RUBY_STORY.walk;
   if (arrival && startled > 0 && startled < RUBY_STORY.surprise) {
@@ -6030,6 +6036,7 @@ function draw() {
     ctx.restore();
   }
   if (level.beachIntro) Beach.cues();
+  else if (level.rescue) Sea.cues();
   else drawLabel(level.name);
   drawHeat();
   drawSunHint();
@@ -6084,7 +6091,7 @@ async function startLevel(id, retry) {
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
-      level.beachIntro ? Beach.load() : null]);
+      level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6134,6 +6141,7 @@ async function startLevel(id, retry) {
     else if (!savedSpot) { player.x = 242; player.y = 520; }
   }
   if (level.jungleIntro) beginJungleIntro(!!retry);
+  if (level.rescue) Sea.begin(loaded[6], retry);
   startLoop();
 }
 

@@ -541,26 +541,39 @@ const LEVELS = {
   },
   sea: {
     name: "Under the Sea",
-    art: "sea_color_map_675_9750.png",
-    collision: "sea_block_map_675_9750.png",
+    art: "art/sea/bed.png?1",
+    collision: "maps/sea_block.png?1",
     music: "sound/sealevelmusic.mp3",
-    gravity: 2,
+    gravity: 1,
     air: "animate",
     jumpSound: "sound/swim_fx.m4a",
-    swimSoundChance: 0.19,
     dust: null,
     water: true,
-    // The anemones glow and their stings flash.
-    alive: ["plankton", "bubbles", "anemone",
-      ["glints", { on: "pit", box: [0, 300, 9750, 675], per: 2, size: [4, 8], colors: ["#fff6b0", "#ffffff"] }]],
-    player: { x: 100, y: 200, outfit: "scuba", speed: 2, jump: -4, jumpLimit: 0.5, swim: true },
-    enemies: [["crab", 300, 400], ["shark", 600, 100], ["crab", 1300, 400], ["shark", 2000, 80],
-      ["crab", 2400, 300], ["shark", 4000, 50], ["crab", 4000, 300], ["crab", 5200, 300], ["crab", 5400, 300],
-      ["shark", 6000, 230], ["crab", 6400, 300], ["crab", 7200, 300], ["shark", 7700, 100],
-      ["crab", 8100, 300], ["shark", 8800, 100], ["shark", 9300, 300]],
-    pit: MODALS.stung,       // the anemones on the sea floor
-    highLine: 200,
-    highPit: MODALS.netted,  // the fishing nets hanging from the boats
+    alive: ["plankton", "bubbles"],
+    player: { x: 120, y: 175, outfit: "scuba", speed: 3.5, jump: -3.5, swim: true },
+    rescue: {
+      capture: 1920, surface: 9230,
+      // The hatchling can reach the release through a pipe from the kelp.
+      winches: [{ x: 4060, ringY: 326, kelp: 3790 }, { x: 7040, ringY: 264, travel: 68, kelp: 6770 }],
+      kelp: [690, 1480, 2690, 3180, 4770, 5450, 6200, 7970, 8780],
+      stings: [[1110,145], [1680,120], [2880,134], [3410,106], [4590,112], [5150,131],
+        [5760,125], [6460,130], [7720,142], [8350,152], [9030,128]],
+      nets: [[2740,196], [4630,172], [6040,244], [8480,184]]
+    },
+    checkpoints: [[2140,2210,320], [3500,3540,366], [4350,4380,312], [5380,5400,401],
+      [6510,6530,358], [7330,7370,282], [8610,8640,270]],
+    enemies: [
+      ["reefShark", 1210, 276, 745, 1590], ["reefCrab", 1550, 490, 1530, 1630],
+      ["reefShark", 3050, 303, 2740, 3350], ["reefCrab", 4490, 490, 4380, 4540],
+      ["reefShark", 5350, 373, 4890, 5660], ["reefShark", 6280, 318, 5920, 6420],
+      ["reefShark", 8060, 302, 7640, 8260], ["reefShark", 8900, 271, 8510, 9130]
+    ],
+    pit: MODALS.stung,
+    caught: { ...MODALS.pinched, action: "Swim above the claws" },
+    bitten: { ...MODALS.soggy, title: "A close shave!", action: "Dive into the kelp or dodge the charge" },
+    netted: { ...MODALS.netted, action: "Swim below the net" },
+    spotted: { ...MODALS.spotted, action: "Hold ↓ in kelp to hide" },
+    win: { ...MODALS.win, title: "Together again!", action: "Surface in the Night Jungle" },
     next: "jungle",
     blueNext: "jungle"
   },
