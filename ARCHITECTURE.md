@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Beach and Sea scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -41,9 +41,12 @@ Momo is going home. Zebra Corp is the obstacle, not the mystery.
 - The site ends in ruby stairs cut before the mine. Down is the Earth gate, and it opens on the beach. Up is the Sun gate, which Corp tried to secure (a gap, cycling beams, a warden). The Sun gate leads to the Sun level. There is no locked door and no missing key.
 - From the beach the way on is under the sea, and under the sea surfaces in the night jungle. The beach is sun, tide, and animals: no catchers. Clouds and umbrellas are the shade. Gulls, crabs, and urchins are the trouble.
 - The jungle opens in a kelp pool. Tigers are drinking. The climb into the canopy is the first thing to do. Coming from the falling level, she drops into that pool. Coming from the sea, she swims out of it.
+- In Under the Sea, Momo hides in kelp while the hatchling slips into each winch. Swimming through the brass rings releases Mom. Hold Down and swim right in their wake to slip past the last patrol. The checkpoints remember opened latches and freed ropes. A fresh visit resets the family.
 - Heat on the Sun is the stage's rule. The crust burns, air and high ground cool her, and riding a sun carpet cools her fastest. Sparks and the guardians at the tear are the things that toast on touch.
 
 ## Stage notes already in the game
+
+Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 
 - Moon: the annex roof is open to the stars. The space above that building is sky, not an indoor black box. The vent hatch has to read as a way through.
 - Ice: longer on purpose. Hops, a frozen waterfall climb, and a rocket hidden in a side cave.

@@ -564,64 +564,86 @@ const LEVELS = {
   },
   sea: {
     name: "Under the Sea",
-    art: "sea_color_map_675_9750.png",
-    collision: "sea_block_map_675_9750.png",
+    art: "art/sea/bed.png?1",
+    collision: "maps/sea_block.png?1",
     music: "sound/sealevelmusic.mp3",
-    gravity: 2,
+    gravity: 1,
     air: "animate",
     jumpSound: "sound/swim_fx.m4a",
-    swimSoundChance: 0.19,
     dust: null,
     water: true,
-    // The anemones glow and their stings flash.
-    alive: ["plankton", "bubbles", "anemone",
-      ["glints", { on: "pit", box: [0, 300, 9750, 675], per: 2, size: [4, 8], colors: ["#fff6b0", "#ffffff"] }]],
-    player: { x: 100, y: 200, outfit: "scuba", speed: 2, jump: -4, jumpLimit: 0.5, swim: true },
-    enemies: [["crab", 300, 400], ["shark", 600, 100], ["crab", 1300, 400], ["shark", 2000, 80],
-      ["crab", 2400, 300], ["shark", 4000, 50], ["crab", 4000, 300], ["crab", 5200, 300], ["crab", 5400, 300],
-      ["shark", 6000, 230], ["crab", 6400, 300], ["crab", 7200, 300], ["shark", 7700, 100],
-      ["crab", 8100, 300], ["shark", 8800, 100], ["shark", 9300, 300]],
-    pit: MODALS.stung,       // the anemones on the sea floor
-    highLine: 200,
-    highPit: MODALS.netted,  // the fishing nets hanging from the boats
+    alive: ["plankton", "bubbles"],
+    player: { x: 120, y: 175, outfit: "scuba", speed: 3.5, jump: -3.5, swim: true },
+    rescue: {
+      capture: 1920, surface: 9230,
+      // The hatchling can reach the release through a pipe from the kelp.
+      winches: [{ x: 4060, ringY: 326, kelp: 3790 }, { x: 7040, ringY: 264, travel: 68, kelp: 6770 }],
+      kelp: [690, 1480, 2690, 3180, 4770, 5450, 6200, 7970, 8780],
+      stings: [[1110,145], [1680,120], [2880,134], [3410,106], [4590,112], [5150,131],
+        [5760,125], [6460,130], [7720,142], [8350,152], [9030,128]],
+      nets: [[2740,196], [4630,172], [6040,244], [8480,184]]
+    },
+    checkpoints: [[2140,2210,320], [3500,3540,366], [4350,4380,312], [5380,5400,401],
+      [6510,6530,358], [7330,7370,282], [8610,8640,270]],
+    enemies: [
+      ["reefShark", 1210, 276, 745, 1590], ["reefCrab", 1550, 490, 1530, 1630],
+      ["reefShark", 3050, 303, 2740, 3350], ["reefCrab", 4490, 490, 4380, 4540],
+      ["reefShark", 5350, 373, 4890, 5660], ["reefShark", 6280, 318, 5920, 6420],
+      ["reefShark", 8060, 302, 7640, 8260], ["reefShark", 8900, 271, 8510, 9130]
+    ],
+    pit: MODALS.stung,
+    caught: { ...MODALS.pinched, action: "Swim above the claws" },
+    bitten: { ...MODALS.soggy, title: "A close shave!", action: "Dive into the kelp or dodge the charge" },
+    netted: { ...MODALS.netted, action: "Swim below the net" },
+    spotted: { ...MODALS.spotted, action: "Hold ↓ in kelp to hide" },
+    win: { ...MODALS.win, title: "Together again!", action: "Surface in the Night Jungle" },
     next: "jungle",
     blueNext: "jungle"
   },
   beach: {
     name: "Beach",
-    art: "art/beach.png?8",
-    collision: "maps/beach_block.png?5",
+    art: "art/beach.png?13",
+    collision: "maps/beach_block.png?9",
     music: "sound/beachlvl_music.mp3",
     dust: "#fbe9b4",
     beachIntro: true,
-    // Sun on the open sand, shade under a cloud bank or an umbrella.
-    // Burn is high enough that a sunny phase will toast you without shade.
-    heat: { mode: "beach", max: 160, burn: 0.85, coolAir: 0.25, coolShade: 2.6, lose: "toasted" },
-    // Leap cliff at the end: climb the steps, jump into the water.
-    cliff: { edge: 4280, top: 398, water: 520 },
+    beachPhases: { castle: 1370, tide: 4330 },
+    heat: { mode: "beach", max: 162, burn: 1.05, coolAir: 0.32, coolShade: 3, lose: "toasted" },
+    cliff: { start: 5990, edge: 6420, top: 400, water: 514 },
     tide: {
-      period: 560,
-      high: 250,
-      rise: 48,
-      pools: [[1580, 1840, 642, 560], [2430, 2710, 648, 560], [3270, 3550, 636, 560]]
+      period: 414, high: 233, rise: 55,
+      pools: [[4570, 5030, 648, 560], [5300, 5860, 648, 560]]
     },
-    umbrellas: [[1040, 430, 150], [2140, 430, 150], [2940, 430, 160], [3680, 430, 140]],
-    alive: [
-      ["shimmer", { on: "open", box: [40, 418, 3920, 500], per: 3.2, size: [3, 7], colors: ["#ffffff", "#d8ffff"] }],
-      ["glitter", { on: "solid", box: [0, 540, 4400, 675], per: 0.9, size: [2, 4], colors: ["#fff6d8", "#ffffff"] }],
-      ["pollen", { count: 18, colors: ["#fff6e0", "#ffffff"], box: [0, 360, 4400, 560], alpha: 0.55 }]
+    // [center, ground, canopy width, sprite]. The lit edges of each shadow are the hide limits.
+    shelters: [
+      [224, 560, 222, "palm"], [536, 560, 206, "red"], [1000, 560, 196, "aqua"],
+      [1526, 516, 172, "palm"], [2066, 516, 176, "aqua"], [2350, 428, 168, "red"],
+      [3255, 318, 142, "aqua"], [4036, 424, 170, "aqua"],
+      [4450, 560, 190, "palm"], [5160, 560, 195, "red"]
     ],
-    player: { x: 220, y: 200, outfit: "shades", jump: -10 },
-    enemies: [].concat(
-      [["seagull", 900, 280, 700, 2100], ["seagull", 2300, 250, 1800, 3300], ["seagull", 3500, 300, 2800, 4100]],
-      [["beachCrab", 1100, 504, 960, 1540], ["beachCrab", 2100, 504, 1900, 2400],
-        ["beachCrab", 3000, 504, 2760, 3240], ["beachCrab", 3600, 504, 3480, 3800]],
-      [["urchin", 1640, 598], ["urchin", 1765, 598], ["urchin", 2505, 604], ["urchin", 2625, 604],
-        ["urchin", 3340, 592], ["urchin", 3465, 592]]
-    ),
-    caught: MODALS.pinched,
-    pecked: MODALS.pecked,
-    stung: MODALS.stung,
+    drawbridge: { x0: 1620, x1: 1916, y: 516, down: 162, raised: 90, swing: 26 },
+    checkpoints: [
+      [300, 242, 520], [1400, 1450, 476], [2790, 2802, 238], [3190, 3235, 278],
+      [4340, 4420, 520], [5040, 5110, 520]
+    ],
+    player: { x: 220, y: 200, outfit: "shades", jump: -9, jumpLimit: 2.25 },
+    enemies: [
+      ["seagull", 770, 260, 380, 1250], ["beachCrab", 811, 517, 704, 1110],
+      ["beachCrab", 1680, 603, 1625, 1910],
+      ["sandDrop", 2630, 350, 20],
+      // A disguised tower wakes when Momo reaches its rampart. [x, floor, left, right, move]
+      ["towerCrab", 3030, 278, 2790, 3180, "dash"],
+      ["towerCrab", 3580, 278, 3330, 3700, "leap"],
+      ["sandDrop", 3810, 346, 88], ["seagull", 4140, 133, 3710, 4330],
+      ["urchin", 4620, 606], ["urchin", 4750, 606], ["urchin", 4900, 606],
+      ["urchin", 5340, 606], ["urchin", 5472, 606], ["urchin", 5610, 606], ["urchin", 5750, 606],
+      ["seagull", 5540, 272, 5280, 5870], ["beachCrab", 5905, 517, 5860, 5988]
+    ],
+    caught: { ...MODALS.pinched, action: "Try again" },
+    pecked: { ...MODALS.pecked, action: "Try again" },
+    stung: { ...MODALS.stung, action: "Wait for high tide" },
+    sanded: { bar: "yellow", title: "Sand shower!", face: "art/faces/momo_face_dizzy.png", action: "Watch the buckets" },
+    pinched: { ...MODALS.pinched, action: "Bounce on top or run under a leap" },
     toasted: MODALS.toasted,
     pit: MODALS.soggy,
     next: "sea",
