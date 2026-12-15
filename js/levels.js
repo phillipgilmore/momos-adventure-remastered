@@ -135,24 +135,27 @@ const LEVELS = {
   },
   volcano: {
     name: "Volcano",
-    // The ?4 and ?2 make browsers fetch these again after the art and the map were redone.
-    art: "art/level2.png?4",
-    collision: "maps/volcano_block.png?2",
+    art: "art/volcano/valley.webp",
+    collision: "maps/volcano_block.png?3",
     music: "sound/volcanolvl_music.mp3",
-    // The crater spits and smokes, the lava pits roil, and pterosaurs cross the sky, far off and near.
-    alive: ["pollen", ["magma", { wide: [80, 400] }], ["spout", { from: 150, wide: [40, 70] }],
-      ["smoke", { from: 150, wide: [40, 70], colors: ["#d9d4e6", "#f4f2f8"], alpha: 0.6, rise: 240, lean: 50 }],
-      ["beacon", { spots: [[3083, 70, 150]] }],
-      // The far ones pass behind the trunks of the grove and of the last tree, which the collision map leaves out.
-      ["pterosaurs", { far: "#8a80dc", count: 3, lap: 2300, high: [70, 220], size: [0.32, 0.5], speed: [0.5, 0.9],
-        alpha: 0.9, behind: [[3690, 4150], [4710, 4800]] }], "pterosaurs"],
-    player: { x: 40, y: 100 },
-    // Rookie patrols keep to their own stretches of ground; the last is before the long-neck.
+    alive: ["pollen", ["pterosaurs", { far: "#655686", count: 5, lap: 2090, high: [69, 193],
+      size: [0.30, 0.57], speed: [0.5, 0.85], alpha: 0.74 }]],
+    player: { x: 62, y: 336 },
     enemies: [
-      ["rookie", 700, 100, 630, 745], ["rookie", 200, 400, 140, 265],
-      ["rookie", 2000, 100, 1930, 2010], ["rookie", 3700, 98, 3690, 3775],
-      ["rookie", 4000, 98, 3925, 4030], ["rookie", 4600, 100, 4570, 4650]
+      ["rookie", 846, 462, 804, 905], ["rookie", 1120, 462, 1090, 1195],
+      ["rookie", 1994, 409, 1950, 2018], ["rookie", 4212, 457, 4150, 4285],
+      ["rookie", 4500, 413, 4470, 4540]
     ],
+    checkpoints: [[1420, 1490, 423], [2080, 2110, 338], [2820, 2825, 402], [3890, 3932, 224]],
+    caldera: {
+      // One-way floors. Gold-lined clouds and flowering crowns share their drawn top with the landing test.
+      clouds: [[2344, 2494, 268], [2610, 2768, 300], [3460, 3604, 258]],
+      crowns: [[3888, 4108, 264], [4210, 4430, 312], [4570, 4790, 266]],
+      // Vent centre, height above lava, ticks per eruption, phase offset.
+      vents: [[1744, 302, 194, 0], [2402, 194, 166, 58], [2707, 174, 166, 141],
+        [3290, 279, 196, 14], [3550, 210, 186, 86], [3802, 228, 200, 159]],
+      herd: [378, 654], nest: [2986, 3158], roost: 3990
+    },
     // The way out is the long-neck at the end, with its head in the last tree: see rideDino and drawLongNeck
     // in game.js. Its shape and its pictures come from tools/build_volcano_dino.py, and these numbers go with it.
     dinoRide: {

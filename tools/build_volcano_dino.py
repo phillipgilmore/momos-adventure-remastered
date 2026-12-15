@@ -6,8 +6,8 @@ slides down its neck and along its back, and its tail flings her off the side of
 The dinosaur has one shape, set out below. Both of these come from it, so what Momo stands on is always
 what is in the picture:
 
-    maps/volcano_block.png       the level's collision map: the family's, with level ground and the dinosaur
-                                 where their last hill was, and the ceiling along the top of the sky taken away
+    maps/volcano_block.png       the valley, lava channels and the long-neck. The game paints the
+                                 banks straight from this map. Clouds and crowns are one-way floors.
     art/sprites/long_neck.png    the dinosaur's pictures, side by side: one for each angle its tail swings to
 
 The game draws the dinosaur itself (drawLongNeck in js/game.js), so that it can move. Its eye and the leaves
@@ -193,7 +193,28 @@ def ground_map():
 
 
 def build_map():
-    out = ground_map()
+    # Each run starts and ends at a vertical bank. Every other segment in
+    # the run is walkable. The old ground_map is still used by paint_levels.
+    out = np.full((675, 5400, 4), 255, dtype=np.uint8)
+    runs = [
+        [(0, 472), (170, 472), (355, 536), (1350, 536), (1530, 475), (1660, 475)],
+        [(1820, 485), (2070, 485)],
+        [(2070, 378), (2160, 378), (2230, 352), (2320, 352)],
+        [(2460, 428), (2620, 428)],
+        [(2790, 442), (2860, 442), (2960, 508), (3210, 508)],
+        [(3360, 455), (3480, 455)],
+        [(3620, 374), (3740, 374)],
+        [(3870, 486), (4030, 486), (4110, 530), (4450, 530), (4610, GROUND), (5400, GROUND)]
+    ]
+    for bank in runs:
+        for (x0, y0), (x1, y1) in zip(bank, bank[1:]):
+            for x in range(x0, x1):
+                top = round(y0 + (y1 - y0) * (x - x0) / (x1 - x0))
+                out[top:, x] = SOLID
+    for left, right, height in [(1660, 1820, 548), (2320, 2790, 525), (3210, 3870, 565)]:
+        gap = out[height:, left:right]
+        gap[gap[:, :, 0] == 255] = (255, 0, 0, 255)
+    # Only the tail can send her to Ice World. No walk-through green exit.
     out[solid_mask(out.shape[1], out.shape[0])] = SOLID
     os.makedirs(os.path.dirname(MAP), exist_ok=True)
     Image.fromarray(out).save(MAP)

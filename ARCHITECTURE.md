@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -52,6 +52,10 @@ Momo is going home. Zebra Corp is the obstacle, not the mystery.
 - Heat on the Sun is the stage's rule. The crust burns, air and high ground cool her, and riding a sun carpet cools her fastest. Sparks and the guardians at the tear are the things that toast on touch.
 
 ## Stage notes already in the game
+
+Volcano uses `js/volcano.js` and `LEVELS.volcano.caldera`. The game paints each bank from the collision map over the panorama in `art/volcano/`. Run `python3 tools/build_volcano_dino.py` to rebuild the ground, lava and long-neck. The gold cloud rims and leafy crowns use the same one-way floors for drawing and landing. Each vent has one clock for its warning, flight, contact and splash.
+
+Hold Down beside the three-horn calf or in the ground nest to get a ride. Both stretches also work on foot. Run `node tools/check_volcano.cjs` with Playwright against the preview to test both crossings, the lava checkpoint and the tail launch into Ice World.
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 

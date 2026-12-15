@@ -1715,6 +1715,7 @@ function drawGrabwellCall(text, e, view) {
 
 function tickRookie(e) {
   if (e.gone || !near(e, 2)) return;
+  if (level.caldera && Volcano.scatter(e)) return;
   if (tickGrabwellTraverse(e)) return;
   if (e.ledgeRest > 0) {
     e.ledgeRest -= 1;
@@ -2534,7 +2535,7 @@ function drawMomo(view) {
   ctx.scale((m.roll > 0.5 ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
   const row = MOMO.rows[m.action] * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
-  if (m.hidden) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
+  if (m.hidden && !(level.caldera && Volcano.carrying())) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
   drawMomoFrame(m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {
     ctx.globalAlpha = 1;
@@ -2843,6 +2844,7 @@ function slideMomo() {
 // and only their deck strip counts as a standable floor.
 function softSolidAt(x, y, passingCart) {
   if (level.sanctuary) return Jungle.floor(x, y);
+  if (level.caldera) return Volcano.floor(x, y);
   if (level.rubies && shared.ruby) {
     for (let i = 0; i < level.rubies.length; i += 1) {
       if (shared.ruby[i].fallenAt) continue;
@@ -5462,8 +5464,11 @@ function tick() {
   player.loud = 0;
   const scripting = anyScripted();
   const riding = onDinoRide();
+  const passenger = level.caldera && Volcano.carrying();
   if (!scripting) player.scripted = false;
-  if (riding) {
+  if (passenger) {
+    Volcano.ride();
+  } else if (riding) {
     rideDino();
   } else if (!scripting) {
     if (touchesKind(player, EXIT)) return finish("win");
@@ -5488,7 +5493,7 @@ function tick() {
   }
   tickServiceLifts();
   if (shared.mineCarts) tickMineCarts();
-  if (!riding && !shared.sunBelly && shared.sunIntro?.phase !== "hop") {
+  if (!passenger && !riding && !shared.sunBelly && shared.sunIntro?.phase !== "hop") {
     // A conveyor carries her along on top of whatever she is doing herself.
     const own = player.speed;
     const carried = beltUnder(player);
@@ -5502,8 +5507,12 @@ function tick() {
   }
   if (upsideDown) turnOver(player);
   const canHide = !level.beachIntro || Beach.sheltered();
-  player.hidden = !scripting && !riding && canHide && keys.down && !keys.left && !keys.right &&
-    player.downwardForce === 0 && Math.abs(player.speed) < 0.5;
+  player.hidden = passenger || (!scripting && !riding && canHide && keys.down && !keys.left && !keys.right &&
+    player.downwardForce === 0 && Math.abs(player.speed) < 0.5);
+  if (level.caldera && !passenger && !riding) {
+    Volcano.step();
+    if (endState) return;
+  }
   // Her hooves make a noise when she trots, which wakes sleepers. Gliding along with the keys let go does not.
   if (!riding && !scripting && (keys.left || keys.right) && onGround(player)) player.loud = Math.max(player.loud, 1);
   if (level.birds) tickBirds();
@@ -6392,7 +6401,7 @@ function draw() {
   const ease = scene ? Math.sin(Math.PI * age / duration) ** 2 : 0;
   if (arrival) zoom *= 1 - 0.18 * ease;
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
-  const bounds = level.sections ? collision : artImage;
+  const bounds = level.sections || level.caldera ? collision : artImage;
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
   if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
@@ -6413,6 +6422,7 @@ function draw() {
   }
   else if (level.beachIntro) Beach.landscape(view);
   else if (level.rescue) Sea.landscape(view);
+  else if (level.caldera) Volcano.landscape(view);
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.sunPerches) drawSunFlightland(view);
   if (level.rubyPortals) {
@@ -6467,6 +6477,7 @@ function draw() {
   });
   drawBolts(view);
   drawBirds(view);
+  if (level.caldera) Volcano.wildlife(view);
   drawEffects(view);
   if (shaftDepth > 0) {
     const shade = ctx.createRadialGradient(player.x + player.w / 2 - view.x, player.y - view.y,
@@ -6484,6 +6495,7 @@ function draw() {
   else drawMomo(oreCover ? { ...view, y: view.y - (player.hidden ? 7 : 18) } : view);
   if (level.beachIntro) Beach.foreground(view);
   if (level.rescue) Sea.foreground(view);
+  if (level.caldera) Volcano.foreground(view);
   if (oreCover) drawOreCover(view, shuttle);
   if (level.sunPerches) drawSunShadeCue(view);
   const startled = age - RUBY_STORY.walk;
@@ -6509,6 +6521,7 @@ function draw() {
   }
   if (level.beachIntro) Beach.cues();
   else if (level.rescue) Sea.cues();
+  else if (level.caldera) Volcano.cues();
   else drawLabel(level.name);
   drawHeat();
   drawSunHint();
@@ -6562,7 +6575,8 @@ async function startLevel(id, retry) {
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
-      level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() : null]);
+      level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
+        level.caldera ? Volcano.load() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6613,6 +6627,7 @@ async function startLevel(id, retry) {
   }
   if (level.sanctuary) Jungle.begin(loaded[6], retry);
   if (level.rescue) Sea.begin(loaded[6], retry);
+  if (level.caldera) Volcano.begin(loaded[6]);
   startLoop();
 }
 
