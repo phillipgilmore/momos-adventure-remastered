@@ -1,5 +1,5 @@
 // Replay Ice World against a served remaster with Playwright. Only the clock
-// is manual. Both routes start at the snowy cliff and use ordinary inputs.
+// is manual. Both routes and a checkpoint run use ordinary inputs.
 const {chromium} = require("playwright");
 
 async function check() {
@@ -12,9 +12,10 @@ async function check() {
     await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/remaster/");
 
-    for (const destination of ["lavaCave", "moon"]) {
-      const result = await page.evaluate(async destination => {
-        const upper = destination === "moon";
+    for (const route of ["lavaCave", "moon", "retry"]) {
+      const destination = route === "lavaCave" ? route : "moon";
+      const result = await page.evaluate(async route => {
+        const upper = route !== "lavaCave";
         await startLevel("ice");
         const x = () => player.x + player.w / 2;
         const feet = () => player.y + player.h;
@@ -24,16 +25,28 @@ async function check() {
             ", feet=" + Math.round(feet()) + ", result=" + endState);
         }
         expect(levelId === "ice" && running, "Could not start Ice World");
-        const sleepers = enemies.filter(e => e.asleep);
-        expect(sleepers.length === 3, "Missing glacier patrol");
+        const sleeping = () => enemies.filter(e => e.asleep).length;
+        expect(sleeping() === 3 && !savedSpot, "Bad starting state");
         const landings = new Set();
-        let sawWindow = false, lifted = false;
+        let sawWindow = false, lifted = false, parting = false, warned = false;
         function step(input) {
           for (const key of Object.keys(keys)) keys[key] = input.includes(key);
           tick();
           if (tickCount % 60 === 0) draw();
-          if (player.boarded !== null) {
-            if (tickCount - player.boarded === LAUNCH.face) {
+          if (player.boarded === null) {
+            expect(IceWorld.aperture() === 0, "Opened roof on approach");
+            expect(feet() + IceWorld.headroom() >= 60, "Jumped out of view");
+            if (x() > 4200 && x() < 5800 && feet() === level.icicles.floor &&
+                level.icicles.rows.some(row => icicleNow(row).warning > 0 && Math.abs(row[0]-x()) < 180)) {
+              warned = true;
+            }
+          } else {
+            const age = tickCount - player.boarded;
+            const open = IceWorld.aperture();
+            if (age <= LAUNCH.light) expect(open === 0, "Showed Moon before ignition");
+            if (age >= LAUNCH.lift) expect(open === 1, "Rocket hit the doors");
+            if (open > 0 && open < 1) parting = true;
+            if (age === LAUNCH.face) {
               draw();
               sawWindow = true;
             }
@@ -62,11 +75,29 @@ async function check() {
             expect(player.downwardForce < 0, "Jump failed");
           }
         }
+        async function retry(at, height) {
+          modalEl.click();
+          for (let i = 0; i < 200 && !running; i++) await new Promise(resolve => setTimeout(resolve, 25));
+          expect(running && tickCount === 0 && x() === at && feet() === height, "Wrong retry");
+          expect(grounded() && player.speed === 0 && sleeping() === 3, "Unsafe retry");
+          expect(shared.glacier.glideAt === null, "Stale glide hint");
+          draw();
+        }
         jump(1580, 2640, 3120); // First gap, Catcher in the bowl, second gap.
+        if (route === "retry") {
+          until(() => endState === "pit", "right");
+          expect(warned && x() > 4650 && x() < 4800, "Missed second icicle group");
+          await retry(3360, 470);
+          jump(3470, 3730, 4020);
+          until(() => endState === "caught", "right");
+          expect(sleeping() === 0, "Noise did not wake the patrol");
+          await retry(3360, 470);
+        }
         if (upper) {
           jump(3470, 3730, 4020);
           go(4380);
           expect(feet() < 200, "Missed the upper ramp");
+          expect(shared.glacier.glideAt !== null, "Missing glide hint");
           hold("", 271);
           expect(x() > 5850 && feet() < 600, "Lost momentum on the glide");
         } else {
@@ -74,11 +105,19 @@ async function check() {
           hold("", 94); // Wait on snow before entering the falling icicles.
           go(5810);
           expect(feet() === level.icicles.floor, "Missed the tunnel");
+          expect(warned && shared.glacier.glideAt === null, "Wrong cues on lower route");
         }
-        expect(sleepers.every(e => e.asleep), "Woke a sleeper");
+        expect(sleeping() === 3, "Woke a sleeper");
         jump(6160, 6372, 6560);
 
         if (upper) {
+          if (route === "retry") {
+            jump(7300, 8140, 8760, 9415);
+            until(() => endState === "pit", "right");
+            expect(x() > 9440, "Did not reach the falls");
+            await retry(6700, 250);
+            landings.clear();
+          }
           go(7300);
           expect(player.speed > 9, "Too slow for the ski jump");
           jump(7300, 8140, 8760, 9415);
@@ -88,7 +127,7 @@ async function check() {
           until(() => player.boarded !== null, "right");
           until(() => endState === "win", "");
           expect(landings.size === 4, "Skipped a waterfall ledge");
-          expect(sawWindow && lifted, "Skipped the launch sequence");
+          expect(sawWindow && parting && lifted, "Skipped the launch sequence");
         } else {
           go(6960);
           hold("down", 54);
@@ -96,8 +135,9 @@ async function check() {
           until(() => endState === "blue", "left");
           expect(x() > 7030 && x() < 7130 && player.boarded === null, "Missed the grotto");
         }
+        if (route === "retry") return "Recovered from icicles, capture and a fall at the waterfall";
         return (upper ? "Glide and waterfall" : "Icicles and grotto") + " in " + tickCount + " ticks";
-      }, destination);
+      }, route);
       await page.evaluate(() => modalEl.click());
       await page.waitForFunction(id => levelId === id && cameFrom === "ice" && running,
         destination, {polling: 50, timeout: 15000});

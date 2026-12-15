@@ -4705,11 +4705,12 @@ function icicleNow(spec) {
   const fall = Math.ceil(Math.sqrt(2 * drop / ICICLE.pull));    // ticks it takes to fall that far
   const grow = spec[1] - ICICLE.shiver - fall - ICICLE.gone;
   const at = (tickCount + spec[2]) % spec[1];
-  const it = { x: spec[0], y: set.top, length: set.length, falling: false, smashed: false, landed: false };
+  const it = { x: spec[0], y: set.top, length: set.length, warning: 0, falling: false, smashed: false, landed: false };
   if (at < grow) {
     it.length *= 0.2 + 0.8 * at / grow;
   } else if (at < grow + ICICLE.shiver) {
-    it.x += Math.sin(at * 1.7) * (1 + 2 * (at - grow) / ICICLE.shiver);
+    it.warning = (at - grow) / ICICLE.shiver;
+    it.x += Math.sin(at * 1.7) * (1 + 2 * it.warning);
   } else if (at < grow + ICICLE.shiver + fall) {
     const t = at - grow - ICICLE.shiver;
     it.falling = true;
@@ -4758,6 +4759,7 @@ function drawIcicles(view) {
     const x = it.x - view.x;
     const y = it.y - view.y;
     const half = set.wide / 2 * (0.45 + 0.55 * it.length / set.length);
+    if (level.glacier) IceWorld.splinters(it, x, y);
     ctx.beginPath();
     ctx.moveTo(x - half, y);
     ctx.lineTo(x + half, y);
@@ -5529,6 +5531,7 @@ function tick() {
   if (level.lasers) tickLasers();
   if (level.lever) tickLever();
   if (level.checkpoints) saveSpot();
+  if (level.glacier) IceWorld.step();
   if (level.rescue) Sea.step();
   if (level.beachIntro && !scripting) Beach.step();
   if (endState) return;
@@ -6401,10 +6404,11 @@ function draw() {
   const ease = scene ? Math.sin(Math.PI * age / duration) ** 2 : 0;
   if (arrival) zoom *= 1 - 0.18 * ease;
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
-  const bounds = level.sections || level.caldera ? collision : artImage;
+  const bounds = level.sections || level.caldera || level.glacier ? collision : artImage;
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
   if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
+  if (level.glacier) view.y = -IceWorld.headroom();
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (level.rubyPortals) {
     drawRubyParallax(view, zoom);
@@ -6423,6 +6427,7 @@ function draw() {
   else if (level.beachIntro) Beach.landscape(view);
   else if (level.rescue) Sea.landscape(view);
   else if (level.caldera) Volcano.landscape(view);
+  else if (level.glacier) IceWorld.landscape(view);
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.sunPerches) drawSunFlightland(view);
   if (level.rubyPortals) {
@@ -6522,6 +6527,7 @@ function draw() {
   if (level.beachIntro) Beach.cues();
   else if (level.rescue) Sea.cues();
   else if (level.caldera) Volcano.cues();
+  else if (level.glacier) IceWorld.cues();
   else drawLabel(level.name);
   drawHeat();
   drawSunHint();
@@ -6576,7 +6582,7 @@ async function startLevel(id, retry) {
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
-        level.caldera ? Volcano.load() : null]);
+        level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6628,6 +6634,7 @@ async function startLevel(id, retry) {
   if (level.sanctuary) Jungle.begin(loaded[6], retry);
   if (level.rescue) Sea.begin(loaded[6], retry);
   if (level.caldera) Volcano.begin(loaded[6]);
+  if (level.glacier) IceWorld.begin(loaded[6]);
   startLoop();
 }
 

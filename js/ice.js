@@ -1,0 +1,578 @@
+// Ice World. The morning pass gives way to the aurora as Momo travels east.
+// Ice, snow and the ledges come straight from the same pixels as her hooves.
+const IceWorld = (() => {
+  const {sin, cos, PI} = Math;
+  const ink = "#162c68", brass = "#ffd77b";
+  const state = () => shared.glacier;
+  const middle = () => player.x + player.w / 2;
+  const ease = v => { const t=clamp(v,0,1); return t*t*(3-2*t); };
+  let g;
+
+  function load(retry) {
+    // A retry keeps the static landscape, but resets all cues and actors.
+    const old=state();
+    if (retry && old) return [old.falls,old.bay,old.spruce,old.land];
+    const {falls,bay,spruce}=level.glacier;
+    return Promise.all([loadImage(falls),loadImage(bay),loadImage(spruce)]);
+  }
+
+  function begin([falls,bay,spruce,land]) {
+    const s=shared.glacier={falls,bay,spruce,glideAt:null,flag:savedSpot?.spot[0],flagAt:null};
+    s.land=land || paintTerrain();
+  }
+
+  function step() {
+    const s=state(),x=middle();
+    if (s.glideAt===null && x>=3830 && x<4420 && player.y<285) s.glideAt=tickCount;
+    if (savedSpot && savedSpot.spot[0]!==s.flag) {
+      s.flag=savedSpot.spot[0];
+      s.flagAt=tickCount;
+    }
+  }
+
+  // Frame the two high jumps before take-off. Follow the route, so the
+  // horizon doesn't bounce with every hop or drift up inside the tunnel.
+  function headroom() {
+    const x=middle(),feet=player.y+player.h;
+    const crest=ease((x-3500)/510)*ease((4800-x)/475)*ease((520-feet)/150);
+    const falls=ease((x-9710)/480)*ease((10660-x)/330);
+    return Math.round(Math.max(68*crest,48*falls,65-feet));
+  }
+
+  function box(x,y,w,h,r,fill,edge,width=2) {
+    g.beginPath();g.roundRect(x,y,w,h,r);
+    paint(fill,edge,width);
+  }
+  function oval(x,y,w,h,fill,edge,width=2) {
+    g.beginPath();g.ellipse(x,y,w,h,0,0,2*PI);
+    paint(fill,edge,width);
+  }
+  function paint(fill,edge,width,p) {
+    if (fill) {g.fillStyle=fill; p ? g.fill(p) : g.fill();}
+    if (edge) {g.strokeStyle=edge;g.lineWidth=width; p ? g.stroke(p) : g.stroke();}
+  }
+  function path(d,fill,edge,width=2) {
+    paint(fill,edge,width,typeof d==="string"?new Path2D(d):d);
+  }
+  function line(d,color,w) { path(d,null,color,w); }
+  function shade(y0,y1,...stops) {
+    const c=g.createLinearGradient(0,y0,0,y1);
+    stops.forEach((color,i)=>c.addColorStop(i/(stops.length-1),color));
+    return c;
+  }
+  function local(x,y,fn,scale=1) {
+    g.save();g.translate(x,y);g.scale(scale,scale);fn();g.restore();
+  }
+  function word(text,x,y,size,fill,edge) {
+    g.font="bold "+size+"px DejaVu Sans, sans-serif";
+    g.textBaseline="middle";g.textAlign="center";
+    if (edge) {g.lineWidth=3;g.strokeStyle=edge;g.strokeText(text,x,y);}
+    g.fillStyle=fill;g.fillText(text,x,y);
+  }
+  function shine(x,y,r,color,strength) {
+    g.save();halo(x,y,r,color,strength);g.restore();
+  }
+  function prop(id,x,y,w,flip=false) {
+    const crops=[[102,42,480,625],[682,53,480,614],[38,738,544,461],[636,822,579,338]];
+    const src=crops[id], h=w*src[3]/src[2];
+    local(x,y,()=>{
+      if (flip) g.scale(-1,1);
+      g.drawImage(state().spruce,...src,-w/2,-h,w,h);
+    });
+  }
+
+  // Follow connected top surfaces column by column, including overhangs
+  // and platforms above other platforms. Only the launch roof moves.
+  function shelves() {
+    const {width,height,cells}=collision;
+    const all=[];
+    let prev=[];
+    // Skip the two solid map borders. Ice uses a single untransformed map.
+    for (let x=24;x<width-24;x++) {
+      const cur=[];
+      for (let y=0;y<height;) {
+        const kind=cells[y*width+x];
+        if (kind!==SOLID && kind!==ICE) {y++;continue;}
+        const top=y;
+        while (++y<height) {
+          const next=cells[y*width+x];
+          if (next!==SOLID && next!==ICE) break;
+        }
+        if (x>=10560 && top<160) continue;
+        let bank=prev.find(b=>Math.abs(b.tops.at(-1)-top)<=1);
+        if (!bank) {
+          bank={x,tops:[],bottoms:[],icy:[]};
+          all.push(bank);
+        }
+        bank.tops.push(top);bank.bottoms.push(y);bank.icy.push(kind===ICE);
+        cur.push(bank);
+      }
+      prev=cur;
+    }
+    return all;
+  }
+
+  function frost(x,y,h,w) {
+    local(x,y,()=>{
+      g.scale(w/12,h/32);
+      path("M-6 -2L6 -2 4 9 -1 32 -5 15Z","#c0f3ff","#2453a3",1.6);
+      path("M-5 0H1L-1 28Z","#ffffff");
+      path("M1 0H6L0 22Z","#74adea");
+    });
+  }
+
+  // Take one continuous, slightly different cut from the bay painting
+  // for each bank. Repeating or reflecting facets makes visible seams.
+  function crystalFill(x,y,w,h) {
+    const picture=state().bay;
+    const height=Math.max(165,h),width=Math.max(w,height*5);
+    g.drawImage(picture,0,757,picture.width,234,x-(width-w)*chance(x),y,width,height);
+  }
+
+  function ledge(x,y,w,ice) {
+    local(x,y,()=>{
+      const shadow=shade(0,34,"#20469a","#101c72");
+      box(-2,1,w+4,34,8,"#12175362");
+      box(-1,0,w+2,31,6,shadow,ink,2.5);
+      if (x<4800 || x>5900) {
+        for (let i=18;i<w-9;i+=25+Math.floor(chance(x+i)*26)) {
+          frost(i,28,10+chance(i+x+6)*19,9+chance(i+38)*7);
+        }
+      }
+      g.save();g.beginPath();g.roundRect(3,2,w-6,24,5);g.clip();
+      crystalFill(0,0,w,30);
+      box(0,0,w,28,0,shade(3,27,"#6efff7","#6df2ff96","#94b4ff22"));
+      for (let i=3;i<w;i+=16) local(i,9,()=>{
+        path("M0 0H19L10 17Z",chance(x+i)>.5?"#a9faff88":"#326dd558");
+      });
+      g.restore();
+      if (ice) {
+        box(0,-2,w,13,6,"#59eadf","#153e87",3);
+        box(2,0,w-4,8,4,"#fbffff");
+      } else snow(0,0,w);
+    });
+  }
+
+  function snow(x,y,w) {
+    box(x,y-3,w,10,5,"#bde8ff");
+    for(let i=6;i<w-3;i+=9) {
+      const h=4+chance(x+i)*6;
+      oval(x+i,y+3,9,h,"#92bbef");
+      oval(x+i,y,9,h,"#ffffff");
+    }
+  }
+
+  function bank(b) {
+    const {x,tops,bottoms,icy}=b, w=tops.length;
+    const y0=Math.min(...tops),end=Math.max(...bottoms);
+    if (end-y0<=38 && tops[0]===tops[w-1]) {
+      ledge(x,y0,w,icy[0]);return;
+    }
+    const cut=new Path2D();
+    for (let i=0;i<w;i++) cut.lineTo(x+i,tops[i]);
+    cut.lineTo(x+w,tops[w-1]);
+    for (let i=w-1;i>=0;i--) {
+      cut.lineTo(x+i+1,bottoms[i]);cut.lineTo(x+i,bottoms[i]);
+    }
+    cut.closePath();
+    g.save();g.clip(cut);
+    crystalFill(x,y0,w,end-y0);
+    box(x,y0,w,end-y0,0,shade(y0,end,"#5ee4ff25","#2155bb43","#162369ad"));
+    // Shade the vertical cuts. Draw each section of the rim with its
+    // actual surface material, even when it changes halfway down a hill.
+    for (let j=0;j<2;j++) {
+      const a=j?x+w:x, d=j?-1:1;
+      const wash=g.createLinearGradient(a,0,a+35*d,0);
+      wash.addColorStop(0,j?"#13348fab":"#a3fcffb5");
+      wash.addColorStop(1,"#5782e500");
+      box(a,y0,35*d,end-y0,0,wash);
+    }
+    path(cut,null,"#193574",7);
+    for (let start=0;start<w;) {
+      let stop=start+1;
+      while (stop<w && icy[stop]===icy[start]) stop++;
+      const rim=new Path2D(), glass=icy[start];
+      for (let i=start;i<stop;i++) rim.lineTo(x+i,tops[i]);
+      rim.lineTo(x+stop,tops[stop-1]);
+      g.lineCap="butt";
+      line(rim,"#14338389",55);
+      line(rim,glass?"#58aef7":"#8eafea",46);
+      if (glass) {
+        line(rim,"#50e3e8",28);
+        line(rim,"#e9fffc",15);
+        for (let i=start+4;i<stop-8;i+=13) {
+          local(x+i,tops[i]+8,()=>path("M0 0H6L-4 13H-11Z","#ffffff8c"));
+        }
+      } else {
+        for (let i=start;i<stop;i+=12) {
+          oval(x+i,tops[i]+4,14,7+chance(x+i)*9,"#e0f1ff");
+        }
+        line(rim,"white",21);
+      }
+      g.lineCap="round";
+      start=stop;
+    }
+    g.restore();
+    for (let i=6;i<w-5;i+=8) {
+      if (!icy[i]) oval(x+i,tops[i]+1,8,3+chance(i+x)*5,"#fff");
+    }
+    if (x>=4180 && x<5840 && end===420) {
+      box(x,411,w,9,4,"#193576");
+      for(let i=6;i<w;i+=9) oval(x+i,410,7,3+chance(i+x)*5,"#79c8fa");
+    }
+  }
+
+  function sign(x,y,label,sub,width) {
+    local(x,y,()=>{
+      const w=width/2;
+      box(-7,-71,14,73,3,"#995342","#4b2843",3);
+      box(-4,-52,4,48,2,"#efaa57");
+      box(-w,-109,width,61,8,"#502941",ink,3);
+      box(3-w,-106,width-6,53,6,shade(-104,-53,"#ffec9d","#f7ae55","#dc7840"),"#ffcb67",2);
+      line("M"+(7-w)+" -77 h"+(width-14),"#9d513766",1.8);
+      for (const side of [-1,1]) oval((w-10)*side,-80,2.5,2.5,"#663a40");
+      word(label,0,-90,17,"#552747");
+      word(sub,0,-65,14,"#502347");
+      snow(-w+2,-109,width-4);
+    });
+  }
+
+  function tunnel() {
+    // The lamps light safe pockets between the four groups of falling teeth.
+    g.save();
+    g.beginPath();g.rect(4180,420,1660,180);g.clip();
+    for (const x of [4180,5010]) {
+      g.drawImage(state().bay,100,286,1320,402,x,420,830,180);
+    }
+    box(4180,420,1660,180,0,shade(420,600,"#0a174de0","#11227771","#343292b8"));
+    for (const x of [4980,5460]) local(x,420,()=>{
+      path("M-40 0H40L124 180H-124Z",shade(0,180,"#c3f5ffce","#6fe7ff20"));
+      path("M-24 0H-5L-28 171H-84Z","#d3fdff30");
+    });
+    g.restore();
+    for (const x of [4220,4562,4952,5364,5812]) {
+      local(x,443,()=>{
+        line("M0 -27V1",ink,4);
+        lantern(0,4,.83);
+      });
+    }
+    local(7030,520,()=>{
+      box(0,0,310,70,0,"#231345");
+      box(0,0,310,70,0,shade(0,70,"#1f124b","#772f52","#e06b39"));
+      box(20,68,60,88,0,shade(68,150,"#ffe55d","#ff781f","#b91e37"));
+      for (const x of [9,114,232]) {
+        box(x,0,12,70,3,"#8a473d","#3e2246",3);
+        box(x,46,12,18,2,"#ce7444");
+        path("M"+x+" 22 l35 -25 h12 l-47 38Z","#bc6945","#442335",2);
+        for (const y of [20,52]) oval(x+6,y,2,2,brass,"#572439",1);
+      }
+      box(0,0,310,9,0,"#60243c");
+    });
+  }
+
+  function lantern(x,y,scale=1) {
+    local(x,y,()=>{
+      box(-9,-13,18,26,6,"#ffb340","#42243c",3);
+      box(-5,-10,9,20,4,"#fff8b5");
+      for (const y of [-11,8]) box(-12,y,24,4,2,"#a3563c","#42243c",2);
+      path("M-10 -12Q-9 -24 0 -24T10 -12Z","#ba6f44","#42243c",2);
+      line("M-5 -15 Q-3 -20 0 -20",brass,2);
+    },scale);
+  }
+
+  function paintTerrain() {
+    const c=document.createElement("canvas");
+    c.width=collision.width;c.height=collision.height;
+    g=c.getContext("2d");
+    g.lineJoin=g.lineCap="round";g.imageSmoothingQuality="high";
+    // Painted drifts only grow on the banks. Keep the jumping lanes open.
+    for (const [id,x,y,w] of [
+      [1,14,237,183],[3,129,227,85],[3,325,239,58],[2,1235,349,83],[3,1284,347,77],
+      [1,1361,370,135],[2,1915,454,75],[1,2343,455,153],[0,2432,457,186],
+      [3,2496,460,91],[3,3345,478,81],[2,3483,490,75],[1,3673,612,133],
+      [3,3905,606,74],[2,4090,614,125],[2,5978,615,102],[3,6177,607,92],
+      [1,6271,500,124],[0,6464,400,119],[2,6653,267,55],[2,7981,538,97],
+      [3,8174,530,68],[2,8533,496,79],[2,8782,496,70],[3,9134,549,73]
+    ]) prop(id,x,y,w,x%2===0);
+    tunnel();
+    // The water itself ends at the exact surface probed by overPit.
+    for (let x=0;x<c.width;) {
+      if (cellAt(x,646)!==PIT) {x++;continue;}
+      const l=x;
+      while (x<c.width && cellAt(x,646)===PIT) x++;
+      box(l,646,x-l,30,0,shade(646,676,"#559af8","#114ead","#0e2c83"));
+    }
+    shelves().forEach(bank);
+    for (const [id,x,y,w] of [[2,23,770,295],[3,245,732,239],[2,917,762,216],
+      [3,1071,746,212],[2,1526,732,148],[3,2033,717,171],[2,2410,731,209],
+      [2,3425,707,98],[2,6348,765,244],[3,6563,739,222],[2,6861,735,181],
+      [2,8189,745,165],[2,8699,740,161],[2,9363,750,169],[2,10907,755,203],
+      [2,11625,734,172]]) prop(id,x,y,w,x%2===1);
+
+    sign(245,220,"Slippery!","↓ to brake",155);
+    sign(4232,120,"Shhh!","Glide →",107);
+    sign(6706,250,"Ski jump","→ → →",132);
+    sign(8095,520,"To the Moon?","→ → →",168);
+    sign(9257,530,"Frozen falls","Climb up ↗",163);
+    // Small hoofprints become a pair of uninterrupted, polished lines.
+    for (let i=0;i<6;i++) local(4248+i*11,127+5*(i%2),()=>{
+      g.rotate(1.24);
+      line("M-3 3 C-7 -6 7 -6 3 3","#586eb3",2);
+    });
+    for(const d of [7,12]) {
+      const p=new Path2D();
+      for (let i=0;i<=225;i++) p.lineTo(4306+i,123+d+i*110/240);
+      line(p,"#3e70bf",2);g.translate(0,-1);line(p,"#fcffff",1.2);g.translate(0,1);
+    }
+    g=ctx;
+    return c;
+  }
+
+  function panorama(view) {
+    const {falls}=state(),cam=view.x;
+    const dusk=ease((cam-3220)/2400);
+    if (dusk<1) {
+      const climb=ease(cam/2120);
+      const left=-cam*.245, y=-144+climb*118;
+      g.drawImage(artImage,left,y,2490,830);
+      // The distant crater is the last sight of the long-neck's valley.
+      const crater=left+400;
+      if (crater>-100) {
+        const top=y+273;
+        shine(crater,top,83,"255,98,18",.43+.15*sin(tickCount*.075));
+        for(let i=0;i<14;i++) {
+          const u=frac(tickCount/103+chance(68+i));
+          oval(crater+sin(i)*45*u,top-(12+chance(i)*30)*sin(u*PI),1.3,1.8,"#ffdf68");
+        }
+      }
+    }
+    if (dusk>0) {
+      g.save();g.globalAlpha=dusk;
+      const shift=(cam-3220)*1134/7600;
+      g.drawImage(falls,-shift,0,2214,738);
+      g.restore();
+    }
+  }
+
+  function beacon(x,y) {
+    local(x,y,()=>{
+      for (const [color,w] of [[ink,5],["#888bc4",2]]) {
+        line("M-20 0L-9 -70 H9L20 0 M-10 -65L14 -46H-14L10 -65 M-14 -45L17 -23H-17L14 -45 M-17 -22L18 0 M17 -22L-18 0",color,w);
+      }
+      box(-17,-75,34,7,3,"#db9051",ink,2.5);
+      lantern(0,-88,.83);
+      shine(0,-86,47,"255,153,36",.77+.19*cos(tickCount*.08));
+    });
+  }
+
+  function air(view) {
+    const t=tickCount;
+    if (view.x<5910 && view.x+view.w>4150) {
+      for (const x of [4220,4562,4952,5364,5812]) shine(x,447,48,"255,140,23",.7+.18*sin(x+t*.078));
+    }
+    if (view.x<7500 && view.x>5850) {
+      // Only wisps of steam give the grotto away from above. As Momo
+      // drops onto the shelf, the light of the cave spills out to meet her.
+      const warmth=ease((middle()-6850)/180)*ease((player.y+player.h-475)/106);
+      g.save();
+      g.globalAlpha=(1-warmth)*.89;
+      box(7030,520,310,66,0,shade(520,586,"#0e1b4d","#214493"));
+      box(7050,586,60,89,0,shade(586,675,"#324c98","#16215e"));
+      g.restore();
+      shine(7080,596,130,"255,118,39",warmth*(.84+.16*sin(t*.065)));
+      for (let i=0;i<10;i++) {
+        const u=frac(t/61+chance(i+326));
+        oval(7080+sin(u*4+i)*24,601-u*70,1.8*warmth,2.6*warmth,"#ffce49");
+      }
+    }
+    if (view.x>7960) {
+      // Spindrift at the foot of the falls. Keep the gap between the
+      // light mist and the top edges of the stepping stones distinct.
+      g.save();
+      for (let i=0;i<30;i++) {
+        const u=frac(t/189+chance(i));
+        puff(9220+54*i+40*u,644-u*71,23+u*48,"182,237,255",sin(PI*u)*.36);
+      }
+      g.restore();
+    }
+  }
+
+  // The roof stays solid through the approach. The automatic launch owns
+  // Momo once the hatch closes, so no change to the walking map is needed.
+  function aperture() {
+    if (player.boarded===null) return 0;
+    return ease((tickCount-player.boarded-LAUNCH.light)/(LAUNCH.lift-LAUNCH.light-4));
+  }
+
+  function door(side,open) {
+    // In local coordinates the moving inner end is at zero.
+    local(11240+side*231*open,-42,()=>{
+      g.scale(side,1);
+      g.drawImage(state().bay,0,766,1330,203,0,-80,715,160);
+      box(0,79,715,70,5,shade(79,149,"#f5bc60","#b35435","#9a4942"),ink,4);
+      box(2,93,705,39,3,shade(93,132,"#ef9636","#ffca54","#e38535"),"#703640",3);
+      for(let i=45;i<710;i+=48) {
+        oval(i,115,4,4,"#be6334","#8c5132",1.6);
+        oval(i-1,113,2,1.5,"#ffeaa6");
+        if (i>70 && i%5===0) frost(i,148,25,12);
+      }
+      box(0,81,24,67,3,"#372c45","#51243c",2.5);
+      for (const y of [85,111]) path("M1 "+y+" l22 18 v12 l-22 -18Z","#ffd164");
+      for (let i=10;i<720;i+=22) {
+        const a=chance(i+side)*9;
+        oval(i,81,19,9+a,"#99b6f4");
+        oval(i,77,20,7+a,"white");
+      }
+    });
+  }
+
+  function bay() {
+    const s=state(),open=aperture();
+    g.save();
+    // Wrap the cave around the mouth of the passage. The cart track
+    // stops at the cut in the floor, with more distant rock behind it.
+    g.clip(new Path2D("M10560 -200H11900V646H11760V500H10580L10530 435L10548 367L10526 315L10568 225L10560 167Z"));
+    box(10525,-200,1375,846,0,"#102058");
+    // Keep the Moon above the closed doors. It only comes into view
+    // through the widening slot when the two halves part.
+    g.drawImage(s.bay,0,0,1585,213,10901,0,878,121);
+    g.drawImage(s.bay,0,213,1585,489,10901,121,878,379);
+    g.save();
+    g.clip(new Path2D("M10518 104H10932L10902 192L10959 261L10921 382L10965 500H10518Z"));
+    g.drawImage(s.bay,80,215,534,485,10516,104,452,398);
+    g.restore();
+    g.save();
+    g.clip(new Path2D("M11900 0H11722L11685 149L11749 261L11711 336L11765 403L11751 537L11746 649H11900Z"));
+    g.drawImage(s.bay,1204,142,381,554,11678,0,222,649);
+    g.restore();
+    box(10525,75,1375,571,0,shade(75,646,"#09175000","#0b1e6040","#1519519a","#081042"));
+    if (open>0) {
+      local(11240,0,()=>{
+        g.globalAlpha=open;
+        path("M-177 0L-326 498H326L177 0Z",shade(0,499,"#a7ffe924","#86eafb00"));
+        shine(0,58,155,"255,235,165",.12*open);
+      });
+    }
+    g.restore();
+    g.save();g.beginPath();g.rect(10560,-180,1200,368);g.clip();
+    door(-1,open);door(1,open);
+    g.restore();
+    // The snow doors run into the two cut faces of the glacier.
+    for (const side of [-1,1]) local(side<0?10633:11710,0,()=>{
+      g.scale(side,1);
+      const rock=new Path2D("M0 -200 H200 V146 L147 128 L111 167 L65 150 L17 165 L-21 114 L0 77Z");
+      g.save();
+      if (side<0) {g.beginPath();g.rect(-30,-200,103,400);g.clip();}
+      g.clip(rock);
+      g.drawImage(s.bay,20,325,505,313,-24,-26,303,208);
+      path(rock,null,"#92efff",8);
+      g.restore();
+      for (let i=0;i<6;i++) frost(17+i*10,161-i*3,9+chance(8+i)*33,13);
+    });
+    // A single wagon ties this depot back to the ruby cableway.
+    local(11590,248,()=>{
+      for (const x of [-87,87]) {
+        box(x-3,-140,6,102,3,"#9585a5",ink,3);
+        box(x-8,-58,16,20,4,"#dc883a",ink,3);
+      }
+      box(-136,-38,272,76,8,"#55213c","#291e3d",4);
+      box(-128,-31,256,60,5,shade(-31,29,"#993452","#71203d"),brass,2.5);
+      drawGrabwellPlate(-88,0,2);
+      word("GRABWELL",31,1,26,"#ffe696","#441d36");
+      for (const x of [-119,119]) for (const y of [-19,19]) oval(x,y,3.4,3.4,brass,"#4a2936",1);
+      snow(-131,-38,262);
+      for (const x of [-117,87,116]) frost(x,38,x===87?26:15,12);
+    });
+    for (const x of [10703,10952,11438,11745]) {
+      lantern(x,333);
+      shine(x,333,77,"255,140,31",.88+.1*sin(tickCount*.07+x));
+    }
+    local(11585,488,()=>{
+      for(let x=-118;x<=118;x+=40) box(x,-2,20,14,2,"#ae653e",ink,2);
+      box(-134,-9,263,9,3,"#ffce8c",ink,3);
+      local(-60,-78,()=>paintMineCart(0,0,0),1.32);
+      shine(3,-61,45,"255,39,53",.47);
+      glint(-8,-68,7,"#fff4bc",.55+.44*cos(tickCount*.085));
+    });
+    for (const x of [11355,11397]) box(x,166,8,324,2,"#a2a4c8","#1c2855",3);
+    for (let i=0;i<7;i++) local(11359,169+i*46,()=>{
+      const bars="M0 0H42L0 46H42L0 0";
+      line(bars,ink,6);line(bars,"#a6acc7",2);
+    });
+    box(11348,160,58,10,4,"#c47c49",ink,3);
+    oval(11376,151,8,8,"#ffbc37","#662d4c",3);
+    shine(11376,149,32,"255,158,35",.7+.3*sin(tickCount*.14));
+    const arm=1-ease(open*3);
+    if (arm) box(11355-74*arm,299,74*arm,10,3,"#999ec3",ink,3);
+  }
+
+  function boardingPad() {
+    const open=aperture();
+    // The yellow boarding pad sits level with the snow.
+    local(11240,500,()=>{
+      box(-206,-7,608,26,5,"#bac4e8",ink,3);
+      box(-200,0,596,12,2,"#3a354e");
+      for(let i=-198;i<382;i+=30) path("M"+i+" 12l11 -12h16l-11 12Z","#ffb83d");
+      line("M-199 -4H390","#fff5e0",3);
+    });
+    if (open>0) {
+      shine(11240,494,136,"255,146,61",.7*open);
+      for (let i=0;i<26;i++) {
+        const d=frac((tickCount-player.boarded)/31+chance(i));
+        const side=i%2?1:-1;
+        oval(11240+side*(70+140*open+chance(i+2)*60),144+113*d*d,3*(1-d),3*(1-d),"#effbff");
+      }
+    }
+  }
+
+  function landscape(view) {
+    g=ctx;
+    g.save();g.lineJoin=g.lineCap="round";
+    panorama(view);
+    g.translate(-view.x,-view.y);
+    if (view.x+view.w>10290) beacon(10354,220);
+    if (view.x+view.w>10526) bay();
+    g.drawImage(state().land,view.x,0,view.w,view.h,view.x,0,view.w,view.h);
+    if (view.x+view.w>11034) boardingPad();
+    air(view);
+    g.restore();
+  }
+
+  // Warning ice chips use the same shiver as icicleNow. Only the full
+  // icicle can hit Momo. The chips fall away before it reaches the floor.
+  function splinters(it,x,y) {
+    if (!it.warning && !it.falling) return;
+    g=ctx;g.save();
+    if (it.warning) {
+      for (let i=0;i<4;i++) {
+        const t=frac(it.warning*1.5+i/4);
+        local(x+sin(i*5+it.x*.02)*15*t,y+9+80*t*t,()=>{
+          g.rotate(i+t*5);
+          path("M-3 -2L1 -4L4 2L0 4Z","#ecffff","#42bff1",1);
+        },1-t*.48);
+      }
+      g.globalAlpha=it.warning;
+      oval(x,level.icicles.floor-1,13,3,"#ffb04c",ink,1);
+    }
+    shine(x,y+it.length-6,21,"255,147,85",it.falling?.95:it.warning);
+    g.restore();
+  }
+
+  function cues() {
+    const s=state();
+    if (player.boarded!==null) return;
+    const glide=s.glideAt!==null && tickCount-s.glideAt<155 && middle()<4790 && player.y<325;
+    const reached=s.flagAt!==null && tickCount-s.flagAt<72;
+    const message=glide?"Let go to glide":reached?"Checkpoint":tickCount<100 && !s.flag?"Ice World":null;
+    if (!message) return;
+    g=ctx;
+    g.save();
+    const w=glide?190:150;
+    const y=glide?365:42;
+    box(540-w/2,y-20,w,40,18,"#122048ed","#98ffed",2);
+    word(message,540,y,18,"#faffff");
+    g.restore();
+  }
+
+  return {load,begin,step,headroom,landscape,splinters,cues,aperture};
+})();

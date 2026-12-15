@@ -172,15 +172,16 @@ const LEVELS = {
   },
   ice: {
     name: "Ice World",
-    art: "art/ice.png?4",
+    art: "art/ice/pass.webp",
     collision: "maps/ice_block.png?3",     // from tools/build_ice_world.py, which sets out the shape of the level
     music: "sound/Ice world.m4a",
     standOffset: 14,                       // keeps her hooves on the ice as she speeds down a slope
+    // Both retries start on snow, with enough runway to take either route.
+    checkpoints: [[3300, 3340, 430], [6640, 6680, 210]],
+    glacier: { falls: "art/ice/falls.webp", bay: "art/ice/bay.webp", spruce: "art/ice/spruce.webp" },
     alive: ["snow", ["snow", { count: 12, size: [2.6, 4.4], front: true }],
       ["glints", { colors: ["#ffffff", "#dff0ff"] }], ["glints", { on: "ice", per: 2.2, colors: ["#ffffff"] }], "icewater",
-      // The moon she is going to, over the rocket. And the warm glow of the grotto under the ski jump.
-      ["beacon", { spots: [[11240, 110, 230]], color: "#fff4c0" }],
-      ["beacon", { spots: [[7080, 600, 120]], color: "#ff8a3c", every: 130 }],
+      // Warm air escaping from the grotto below the ski jump.
       ["steam", { spots: [[7080, 606]], puffs: 5, rise: 120, size: [10, 30], spread: 20 }]],
     dust: "#ffffff",
     player: { x: 60, y: 100, outfit: "winter", jump: -10 },

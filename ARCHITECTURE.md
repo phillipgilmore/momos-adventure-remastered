@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Ice, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -57,6 +57,10 @@ Volcano uses `js/volcano.js` and `LEVELS.volcano.caldera`. The game paints each 
 
 Hold Down beside the three-horn calf or in the ground nest to get a ride. Both stretches also work on foot. Run `node tools/check_volcano.cjs` with Playwright against the preview to test both crossings, the lava checkpoint and the tail launch into Ice World.
 
+Ice World uses `js/ice.js` and `LEVELS.ice.glacier`. The renderer traces the snow, ice and stacked ledges in `maps/ice_block.png` over the paintings in `art/ice/`. A retry reuses the painted terrain. Run `python3 tools/build_ice_world.py` to change the map. The old `art/ice.png` is unused.
+
+The glacier hint teaches releasing Right to glide silently. The tunnel warnings follow `icicleNow`. The launch doors use the same clock as the rocket and only move once Momo is aboard. Run `node tools/check_ice_world.cjs` against the preview to test both exits and both checkpoints. See the [Ice World review and captures](docs/ice-world/README.md).
+
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 
 Hidden Jungle uses `js/jungle.js` and `LEVELS.jungle.sanctuary`. The three panoramas and sprite sheets live in `art/jungle/`. Run `python3 tools/build_hidden_jungle.py` for the two solid banks and the village exit. The moving openings, one-way branches and hidden bough share their coordinates with the drawing code. Each landing records a safe return point. The old static jungle painting is unused.
@@ -64,7 +68,6 @@ Hidden Jungle uses `js/jungle.js` and `LEVELS.jungle.sanctuary`. The three panor
 With the game served and Playwright available, run `node tools/check_hidden_jungle.cjs http://127.0.0.1:8765/remaster/` to play both routes through to Home. Set `CHROMIUM_PATH` to use a system Chromium. The Falling route deliberately misses a bow, a wave and a jump to check recovery.
 
 - Moon: the annex roof is open to the stars. The space above that building is sky, not an indoor black box. The vent hatch has to read as a way through.
-- Ice: longer on purpose. Hops, a frozen waterfall climb, and a rocket hidden in a side cave.
 - Ruby: working mine, then the restricted lift, then the gallery over the relics, then the chamber of two gates.
 - Sun: hot-foot intro, rideable carpets (gold), ribbons (pink), sails (blue), sparks that burn (red), guardians around the tear.
 
