@@ -26,9 +26,17 @@ async function check() {
         }
         expect(levelId === "ice" && running, "Could not start Ice World");
         const sleeping = () => enemies.filter(e => e.asleep).length;
+        const patrol = () => shared.glacier.crew.filter(e => e.kind === ENEMIES.rookie);
+        const warden = () => shared.wardens[0];
         expect(sleeping() === 3 && !savedSpot, "Bad starting state");
+        expect(shared.wardens.length === 1 && patrol().length === 2, "Missing launch guards");
+        // Look at the same patch of sky twice, excluding snow and camera motion.
+        function sky() {
+          IceWorld.landscape({x: 6500, y: 0, w: VIEW_W, h: VIEW_H});
+          return ctx.getImageData(590, 40, 360, 120).data;
+        }
         const landings = new Set();
-        let sawWindow = false, lifted = false, parting = false, warned = false;
+        let sawWindow = false, lifted = false, parting = false, warned = false, rallied = false;
         function step(input) {
           for (const key of Object.keys(keys)) keys[key] = input.includes(key);
           tick();
@@ -36,6 +44,7 @@ async function check() {
           if (player.boarded === null) {
             expect(IceWorld.aperture() === 0, "Opened roof on approach");
             expect(feet() + IceWorld.headroom() >= 60, "Jumped out of view");
+            if (warden().call && patrol().every(e => grabwellRally(e) === warden())) rallied = true;
             if (x() > 4200 && x() < 5800 && feet() === level.icicles.floor &&
                 level.icicles.rows.some(row => icicleNow(row).warning > 0 && Math.abs(row[0]-x()) < 180)) {
               warned = true;
@@ -45,6 +54,10 @@ async function check() {
             const open = IceWorld.aperture();
             if (age <= LAUNCH.light) expect(open === 0, "Showed Moon before ignition");
             if (age >= LAUNCH.lift) expect(open === 1, "Rocket hit the doors");
+            if (age === LAUNCH.light + 20) {
+              expect(patrol().every(e => e.pose === 3), "Missed the hat fumble");
+              expect(shared.glacier.crew.every(e => Math.abs(e.x + e.w/2 - x()) > 100), "Guard in exhaust");
+            }
             if (open > 0 && open < 1) parting = true;
             if (age === LAUNCH.face) {
               draw();
@@ -89,8 +102,16 @@ async function check() {
           expect(warned && x() > 4650 && x() < 4800, "Missed second icicle group");
           await retry(3360, 470);
           jump(3470, 3730, 4020);
+          go(4340);
+          until(() => enemies.some(e => e.asleep && e.pose === 1), "right");
+          draw();
           until(() => endState === "caught", "right");
           expect(sleeping() === 0, "Noise did not wake the patrol");
+          for (const e of enemies.filter(e => e.kind === ENEMIES.sleeper)) {
+            for (const side of ["left", "right"]) {
+              expect(SPRITES.rookie[side].every((path,i) => e[side][i] === spriteImages[path]), "Wrong chase art");
+            }
+          }
           await retry(3360, 470);
         }
         if (upper) {
@@ -120,11 +141,24 @@ async function check() {
           }
           go(7300);
           expect(player.speed > 9, "Too slow for the ski jump");
+          const before = sky();
           jump(7300, 8140, 8760, 9415);
+          const after = sky();
+          expect(after.some((v,i) => Math.abs(v-before[i]) > 20), "Aurora did not move");
           go(9480);
           hold("left", 20); // Check her speed in midair to land on the first shelf.
           jump(9560, 9780, 9990, 10190, 10700);
+          if (route === "retry") {
+            until(() => endState === "caught", "right");
+            expect(rallied && warden().plodding && touching(warden(), player), "Missed the Warden");
+            await retry(10354, 220);
+            expect(!warden().call && !warden().plodding, "Warden still alerted after retry");
+            rallied = false;
+            jump(10700);
+          }
+          jump(11000);
           until(() => player.boarded !== null, "right");
+          expect(rallied, "Warden did not call both Rookies");
           until(() => endState === "win", "");
           expect(landings.size === 4, "Skipped a waterfall ledge");
           expect(sawWindow && parting && lifted, "Skipped the launch sequence");
@@ -135,7 +169,7 @@ async function check() {
           until(() => endState === "blue", "left");
           expect(x() > 7030 && x() < 7130 && player.boarded === null, "Missed the grotto");
         }
-        if (route === "retry") return "Recovered from icicles, capture and a fall at the waterfall";
+        if (route === "retry") return "Recovered from icicles, sleepers, a fall and the launch patrol";
         return (upper ? "Glide and waterfall" : "Icicles and grotto") + " in " + tickCount + " ticks";
       }, route);
       await page.evaluate(() => modalEl.click());

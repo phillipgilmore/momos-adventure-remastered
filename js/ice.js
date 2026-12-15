@@ -19,6 +19,9 @@ const IceWorld = (() => {
   function begin([falls,bay,spruce,land]) {
     const s=shared.glacier={falls,bay,spruce,glideAt:null,flag:savedSpot?.spot[0],flagAt:null};
     s.land=land || paintTerrain();
+    s.lights=northernLights();
+    s.crew=enemies.filter(e=>e.homeX>10580 && (e.kind===ENEMIES.rookie || e.kind===ENEMIES.caveWarden));
+    for (const guard of s.crew) guard.facing=-1;
   }
 
   function step() {
@@ -328,6 +331,92 @@ const IceWorld = (() => {
     return c;
   }
 
+  // Draw a single soft ray once. Its luminous lower rim trails off into
+  // violet overhead. Overlapping rays form the folds of each curtain.
+  function ray(color) {
+    const c=document.createElement("canvas");
+    c.width=40;c.height=128;
+    const p=c.getContext("2d");
+    const light=p.createLinearGradient(0,0,0,128);
+    light.addColorStop(0,"#5034da00");
+    light.addColorStop(.56,"#7972ff4a");
+    light.addColorStop(.88,color);
+    light.addColorStop(1,color+"00");
+    p.fillStyle=light;p.fillRect(0,0,40,128);
+    const edge=p.createLinearGradient(0,0,40,0);
+    edge.addColorStop(0,"transparent");
+    edge.addColorStop(.5,"white");
+    edge.addColorStop(1,"transparent");
+    p.globalCompositeOperation="destination-in";
+    p.fillStyle=edge;p.fillRect(0,0,40,128);
+    return c;
+  }
+
+  function northernLights() {
+    // Sample the painted sky in panorama coordinates, independent of the
+    // camera. Equally spaced samples keep the tight folds from burning out.
+    const mint=ray("#18fbaf"),lilac=ray("#ec79ff");
+    const bands=[
+      [mint,"M48 205 C293 211 159 107 363 111 S418 63 508 -26"],
+      [lilac,"M152 228 C432 209 175 161 415 151 S432 61 605 -38"],
+      [mint,"M326 155 C668 193 335 70 605 34 C663 26 694 10 749 -35"],
+      [mint,"M466 203 C575 197 518 105 782 85 S847 5 891 -30"],
+      [lilac,"M509 237 C616 131 614 160 763 131 S922 115 981 50 S1040 29 1161 -48"],
+      [mint,"M660 195 C823 97 955 216 1028 114 S1188 63 1250 -34"]
+    ];
+    const arc=document.createElementNS("http://www.w3.org/2000/svg","path");
+    const rays=[];
+    for (const [image,curve] of bands) {
+      arc.setAttribute("d",curve);
+      const length=arc.getTotalLength();
+      for (let d=0;d<length;d+=4) {
+        const {x,y}=arc.getPointAtLength(d);
+        rays.push({image,x,y,d,fade:ease(d/125),seed:chance(rays.length+62)});
+      }
+    }
+    // The light is diffuse. Blend on a small layer, then incline the
+    // whole sky once, instead of shearing hundreds of translucent images.
+    const layer=document.createElement("canvas");
+    layer.width=650;layer.height=145;
+    const p=layer.getContext("2d");
+    p.globalCompositeOperation="lighter";
+    return {rays,layer,p,frame:-1};
+  }
+
+  function paintLights({rays,layer,p},t) {
+    p.clearRect(0,0,layer.width,layer.height);
+    for (const r of rays) {
+      const wave=r.d*.014-t*1.55;
+      const sweep=.5+.5*cos(wave);
+      const ripple=sin(.043*r.d-t*2.2+r.y*.021);
+      const y=r.y+15*sin(wave*.64)+6*ripple;
+      const x=r.x+.44*y+13*cos(wave*.82);
+      const h=84+52*sweep+22*r.seed;
+      p.globalAlpha=r.fade*(.016+.095*sweep*sweep);
+      p.drawImage(r.image,(x-15)/2,(y-.86*h)/2,15,h/2);
+      // A few fine vertical rays brighten in succession along each wave.
+      if (r.seed>.58) {
+        p.globalAlpha*=.9+.75*sin(r.d*.18-3*t);
+        p.drawImage(r.image,(x-2)/2,(y-h)/2,2.5,h*.58);
+      }
+    }
+  }
+
+  function aurora(offset,dusk) {
+    const lights=state().lights;
+    const frame=Math.floor(tickCount/2);
+    if (lights.frame!==frame) {
+      paintLights(lights,frame/30);
+      lights.frame=frame;
+    }
+    g.save();
+    g.globalCompositeOperation="lighter";
+    g.globalAlpha=dusk;
+    g.transform(2,0,-.88,2,offset,0);
+    g.drawImage(lights.layer,0,0);
+    g.restore();
+  }
+
   function panorama(view) {
     const {falls}=state(),cam=view.x;
     const dusk=ease((cam-3220)/2400);
@@ -351,6 +440,7 @@ const IceWorld = (() => {
       const shift=(cam-3220)*1134/7600;
       g.drawImage(falls,-shift,0,2214,738);
       g.restore();
+      aurora(850-shift,dusk);
     }
   }
 
@@ -394,6 +484,42 @@ const IceWorld = (() => {
         puff(9220+54*i+40*u,644-u*71,23+u*48,"182,237,255",sin(PI*u)*.36);
       }
       g.restore();
+    }
+  }
+
+  function camera(view) {
+    view.y=-headroom();
+    // Settle on the centre of the launch slot as the hatch closes.
+    if (player.boarded!==null) {
+      const centre=level.rocket.hatch.x-view.w/2;
+      view.x+=(centre-view.x)*ease((tickCount-player.boarded)/LAUNCH.light);
+    }
+  }
+
+  // Once Momo is aboard, nobody can catch her. The pad patrol scrambles
+  // out of the way, then both Rookies catch their hats in their own nets.
+  function launch() {
+    const age=tickCount-player.boarded;
+    for (const e of state().crew) {
+      if (e.gone) continue;
+      const rookie=e.kind===ENEMIES.rookie;
+      const dx=level.rocket.hatch.x-(e.x+e.w/2);
+      e.facing=dx<0?-1:1;
+      e.call=null;
+      e.searching=rookie && age<LAUNCH.shut;
+      e.speed=0;
+      if (age>=LAUNCH.shut && age<LAUNCH.light+12 && Math.abs(dx)<(rookie?175:270)) {
+        const stride=rookie?3.8:1.65;
+        e.speed=-e.facing*stride*ease((LAUNCH.light+12-age)/12);
+        walkGrabwell(e);
+      }
+      if (rookie) {
+        if (age>=LAUNCH.light && age<LAUNCH.lift) e.pose=3;
+        else if (e.speed) e.pose=4+Math.floor(age/5)%2;
+        else e.pose=6+Math.floor(age/22)%2;
+      } else {
+        e.pose=e.speed?3+Math.floor(age/10)%2:age<LAUNCH.lift?2:0;
+      }
     }
   }
 
@@ -574,5 +700,5 @@ const IceWorld = (() => {
     g.restore();
   }
 
-  return {load,begin,step,headroom,landscape,splinters,cues,aperture};
+  return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch};
 })();

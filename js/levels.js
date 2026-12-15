@@ -26,7 +26,7 @@ const SPRITES = {
   gateWarden: pair("art/sprites/earth_warden_", 5),
   solarWarden: pair("art/sprites/solar_warden_", 5),
   sentry: pair("art/sprites/sentry_", 2),
-  sleeper: same("art/sprites/mrcatcher_asleep", 1),
+  sleeper: same("art/sprites/rookie_nap", 2),
   lavaBall: same("art/sprites/lava_ball", 2),
   magmaChunk: same("art/sprites/magma_chunk", 2),
   fireball: same("art/sprites/fireball", 2),
@@ -176,8 +176,8 @@ const LEVELS = {
     collision: "maps/ice_block.png?3",     // from tools/build_ice_world.py, which sets out the shape of the level
     music: "sound/Ice world.m4a",
     standOffset: 14,                       // keeps her hooves on the ice as she speeds down a slope
-    // Both retries start on snow, with enough runway to take either route.
-    checkpoints: [[3300, 3340, 430], [6640, 6680, 210]],
+    // Two snowy run-ups, then the amber beacon above the launch bay.
+    checkpoints: [[3300, 3340, 430], [6640, 6680, 210], [10334, 10334, 180]],
     glacier: { falls: "art/ice/falls.webp", bay: "art/ice/bay.webp", spruce: "art/ice/spruce.webp" },
     alive: ["snow", ["snow", { count: 12, size: [2.6, 4.4], front: true }],
       ["glints", { colors: ["#ffffff", "#dff0ff"] }], ["glints", { on: "ice", per: 2.2, colors: ["#ffffff"] }], "icewater",
@@ -195,7 +195,7 @@ const LEVELS = {
       air: 0.2,        // how much she can steer in the air
       max: 10          // the fastest she can slide
     },
-    // Mr. Catchers asleep above the glacier. Each hears her within `hears` of him: trotting makes 1 noise a
+    // Rookies asleep above the glacier. Each hears her within `hears` of him: trotting makes 1 noise a
     // tick, a jump or a landing wakes him at once, and gliding with the keys let go makes none. Noise he has
     // heard drains away at half that while it is quiet, and he wakes when it reaches `wakeAt`.
     sleeper: { speed: 3.4, grip: 0.08, hears: 440, wakeAt: 30, hop: 700, jumpGain: 1.5, jumpLimit: 2 },
@@ -219,7 +219,10 @@ const LEVELS = {
     },
     enemies: [
       ["rookie", 2860, 540, 2790, 2930], ["rookie", 8600, 440, 8530, 8670],
-      ["rookie", 9200, 489, 9130, 9270], ["rookie", 10800, 459, 10730, 10870]
+      ["rookie", 9200, 489, 9130, 9270],
+      // The Warden calls the entrance and pad patrols in from both sides.
+      ["caveWarden", 11078, 452, 126],
+      ["rookie", 10770, 460, 10710, 10800], ["rookie", 11266, 460, 11246, 11286]
     ].concat(spots("sleeper", [[4850, 90], [5330, 145], [5740, 200]])),
     pit: MODALS.chilly,
     next: "moon",

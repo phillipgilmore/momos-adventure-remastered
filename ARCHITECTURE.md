@@ -59,7 +59,7 @@ Hold Down beside the three-horn calf or in the ground nest to get a ride. Both s
 
 Ice World uses `js/ice.js` and `LEVELS.ice.glacier`. The renderer traces the snow, ice and stacked ledges in `maps/ice_block.png` over the paintings in `art/ice/`. A retry reuses the painted terrain. Run `python3 tools/build_ice_world.py` to change the map. The old `art/ice.png` is unused.
 
-The glacier hint teaches releasing Right to glide silently. The tunnel warnings follow `icicleNow`. The launch doors use the same clock as the rocket and only move once Momo is aboard. Run `node tools/check_ice_world.cjs` against the preview to test both exits and both checkpoints. See the [Ice World review and captures](docs/ice-world/README.md).
+The glacier Rookies use `rookie_nap.1.png` and `rookie_nap.2.png` while listening, then switch to the regular Rookie frames for the chase. Their hearing and grip come from `LEVELS.ice.sleeper`. The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket use the shared Grabwell patrol logic until boarding. The launch doors and the guards’ reactions follow the rocket clock. Run `node tools/check_ice_world.cjs` against the preview to test the aurora, both exits, all three checkpoints and the patrol. See the [Ice World review and captures](docs/ice-world/README.md).
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 

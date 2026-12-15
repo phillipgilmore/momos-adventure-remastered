@@ -660,18 +660,23 @@ function listen(e) {
   const inEarshot = Math.abs(player.x - e.x) < s.hears && Math.abs(player.y - e.y) < s.hears / 2;
   const heard = inEarshot ? player.loud : 0;
   e.noise = heard ? e.noise + heard : Math.max(0, e.noise - 0.5);
+  // A drowsy Rookie peeks under his hat before he gives chase.
+  e.pose = e.noise > 0 ? 1 : 0;
   if (e.noise < s.wakeAt) return;
   e.asleep = false;
   e.wokeAt = tickCount;
-  e.right = spriteFrames(SPRITES.catcher.right);
-  e.left = spriteFrames(SPRITES.catcher.left);
+  e.right = spriteFrames(SPRITES.rookie.right);
+  e.left = spriteFrames(SPRITES.rookie.left);
+  e.pad = ROOKIE_PAD;
+  e.pose = 2;
 }
 
 // Over a sleeper's head: a string of z's while he sleeps, a question mark that grows as he stirs, and an
 // exclamation mark when he wakes.
 function drawSleeper(e, view) {
   const x = e.x + e.w / 2 - view.x;
-  const y = e.y - view.y;
+  if (x < -60 || x > view.w + 60) return;
+  const y = e.y - e.pad.top - view.y;
   const write = function (text, size, dx, dy, alpha) {
     ctx.globalAlpha = clamp(alpha, 0, 1);
     ctx.font = "bold " + Math.round(size) + "px Georgia";
@@ -689,8 +694,11 @@ function drawSleeper(e, view) {
   } else if (e.noise > 0) {
     write("?", 16 + 18 * e.noise / level.sleeper.wakeAt, 0, -8, 1);
   } else {
+    const breath = (tickCount + e.homeX) % 108 / 108;
+    puff(x - 5 - 18 * breath, y + 24 - 9 * breath, 2 + 8 * breath,
+      "218,249,255", 0.78 * Math.sin(Math.PI * breath));
     for (let i = 0; i < 3; i += 1) {
-      const t = (tickCount / 90 + i / 3) % 1;    // each z drifts up and away, growing, and fades
+      const t = ((tickCount + e.homeX) / 90 + i / 3) % 1;
       write("z", 11 + 13 * t, -8 - 22 * t, -4 - 34 * t, Math.sin(Math.PI * t));
     }
   }
@@ -1273,6 +1281,7 @@ function guard(low, high) {
 const ROOKIE_TELL = 28;
 const ROOKIE_DASH = 18;
 const ROOKIE_RECOVERY = 48;
+const ROOKIE_PAD = { side: 13, top: 14, bottom: 0 };
 
 // Try a nearby landing when a step is too tall to walk or the floor drops away.
 function grabwellFits(e, x, y, passingCart) {
@@ -1823,7 +1832,7 @@ const ENEMIES = {
       e.phase = "patrol";
       e.timer = 0;
       e.walkTicks = 0;
-      e.pad = { side: 13, top: 14, bottom: 0 };
+      e.pad = ROOKIE_PAD;
     },
     tick: tickRookie,
     draw: function (e, view) {
@@ -1865,10 +1874,12 @@ const ENEMIES = {
       runCatcher(e, level.catcher);
     }
   },
-  // Mr. Catcher having a nap. He wakes if he hears Momo, and then he is after her: see `listen`.
+  // The glacier patrol gives chase on slippery ice after waking.
   sleeper: {
     sprite: "sleeper", w: 40, h: 40, bonk: true,
     setup: function (e) {
+      e.pad = { side: 4, top: 8, bottom: 0 };
+      e.pose = 0;
       e.jumpGain = level.sleeper.jumpGain;
       e.jumpLimit = level.sleeper.jumpLimit;
       e.facing = -1;
@@ -1878,7 +1889,12 @@ const ENEMIES = {
     },
     tick: function (e) {
       if (e.gone || !near(e, 2)) return;
-      if (!e.asleep) return runCatcher(e, level.sleeper);
+      if (!e.asleep) {
+        runCatcher(e, level.sleeper);
+        const age = tickCount - e.wokeAt;
+        e.pose = age < 8 ? 2 : e.speed ? 4 + Math.floor(age / 5) % 2 : 0;
+        return;
+      }
       walk(e);           // he only settles onto his perch
       listen(e);
       catchMomo(e);
@@ -5458,7 +5474,8 @@ function tick() {
     return;
   }
   if (onRocket()) {
-    // In the rocket: nothing else moves until it has gone, and then the level is won.
+    // The launch crew reacts, but pursuit and contact stop on boarding.
+    if (level.glacier) IceWorld.launch();
     if (rocketRise() > level.rocket.h + 240) finish("win");
     tickEffects();
     return;
@@ -6408,7 +6425,7 @@ function draw() {
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
   if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
-  if (level.glacier) view.y = -IceWorld.headroom();
+  if (level.glacier) IceWorld.camera(view);
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (level.rubyPortals) {
     drawRubyParallax(view, zoom);
