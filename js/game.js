@@ -869,7 +869,7 @@ function sunScripted() {
 }
 
 function anyScripted() {
-  return tubeScripted() || sunScripted() || beachScripted();
+  return tubeScripted() || sunScripted() || beachScripted() || (!!level?.cavern && Cavern.scripted());
 }
 
 function clearPlayerBuried() {
@@ -1828,7 +1828,8 @@ function tickRookie(e) {
   }
   if (e.phase === "recover") e.pose = 3;
 
-  walkGrabwell(e, !!recruited || canPursue);
+  // The marooned crew stay on their two islands.
+  walkGrabwell(e, !level.cavern && (!!recruited || canPursue));
   if (e.ledge) return;
 
   if (e.phase === "patrol") {
@@ -2794,7 +2795,8 @@ function controlMomo() {
         playEffect(level.jumpSound);
       }
     }
-  } else if (keys.up && !jumpHeld && (onGround(player) || shared.beachFloating || player.rubyRide != null)) {
+  } else if (level.cavern ? Cavern.wantsJump() :
+      keys.up && !jumpHeld && (onGround(player) || shared.beachFloating || player.rubyRide != null)) {
     player.rubyRide = null;
     const cart = level.oreSorters && riddenShuttle();
     if (cart && level.oreSorters.some(bar => bar.x > cart.left && bar.x < cart.right &&
@@ -2882,6 +2884,7 @@ function slideMomo() {
 // descending cabin never pins Momo. Mine carts keep a full body for Grabwell pathing (3rd arg set),
 // and only their deck strip counts as a standable floor.
 function softSolidAt(x, y, passingCart) {
+  if (level.cavern) return Cavern.floor(x,y);
   if (level.sanctuary) return Jungle.floor(x, y);
   if (level.caldera) return Volcano.floor(x, y);
   if (level.rubies && shared.ruby) {
@@ -5492,6 +5495,7 @@ function tick() {
   if (level.beachIntro && Beach.reunion()) return;
   if (level.rescue && Sea.story()) return;
   if (level.glacier && IceWorld.secretExit()) return;
+  if (level.cavern && Cavern.story()) return;
   if (level.sanctuary) return Jungle.tick();
   if (shared.rubyStory) {
     tickRubyStory();
@@ -5573,6 +5577,7 @@ function tick() {
   if (level.lever) tickLever();
   if (level.checkpoints) saveSpot();
   if (level.glacier) IceWorld.step();
+  if (level.cavern) Cavern.step();
   if (level.rescue) Sea.step();
   if (level.beachIntro && !scripting) Beach.step();
   if (endState) return;
@@ -6432,6 +6437,7 @@ function draw() {
   let shaftDepth = 0;
   let zoom = VIEW_H / level.viewHeight;
   if (level.glacier) zoom *= IceWorld.zoom();
+  if (level.cavern) zoom *= Cavern.zoom();
   if (serviceLift && player.x + player.w / 2 >= serviceLift.x &&
       player.x + player.w / 2 < serviceLift.x + serviceLift.w) {
     const progress = clamp((player.y + player.h - serviceLift.high) / (serviceLift.low - serviceLift.high), 0, 1);
@@ -6446,11 +6452,12 @@ function draw() {
   const ease = scene ? Math.sin(Math.PI * age / duration) ** 2 : 0;
   if (arrival) zoom *= 1 - 0.18 * ease;
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
-  const bounds = level.sections || level.caldera || level.glacier ? collision : artImage;
+  const bounds = level.sections || level.caldera || level.glacier || level.cavern ? collision : artImage;
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
   if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
   if (level.glacier) IceWorld.camera(view);
+  if (level.cavern) Cavern.camera(view);
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (level.rubyPortals) {
     drawRubyParallax(view, zoom);
@@ -6470,6 +6477,7 @@ function draw() {
   else if (level.rescue) Sea.landscape(view);
   else if (level.caldera) Volcano.landscape(view);
   else if (level.glacier) IceWorld.landscape(view);
+  else if (level.cavern) Cavern.landscape(view);
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.sunPerches) drawSunFlightland(view);
   if (level.rubyPortals) {
@@ -6538,11 +6546,13 @@ function draw() {
   const shuttle = level.mineScanners ? riddenShuttle() : null;
   const oreCover = shuttle && coveredByOre(shuttle);
   if (level.sunPerches && sunWingCover()) drawSunBellyMomo(view);
+  else if (level.cavern && Cavern.winter()) Cavern.drawWinter(view);
   // Her pillow pose is already low. Let the hard hat peek out of the ore.
   else drawMomo(oreCover ? { ...view, y: view.y - (player.hidden ? 7 : 18) } : view);
   if (level.beachIntro) Beach.foreground(view);
   if (level.rescue) Sea.foreground(view);
   if (level.caldera) Volcano.foreground(view);
+  if (level.cavern) Cavern.foreground(view);
   if (oreCover) drawOreCover(view, shuttle);
   if (level.sunPerches) drawSunShadeCue(view);
   const startled = age - RUBY_STORY.walk;
@@ -6570,6 +6580,7 @@ function draw() {
   else if (level.rescue) Sea.cues();
   else if (level.caldera) Volcano.cues();
   else if (level.glacier) IceWorld.cues();
+  else if (level.cavern) Cavern.cues();
   else drawLabel(level.name);
   drawHeat();
   drawSunHint();
@@ -6618,13 +6629,13 @@ async function startLevel(id, retry) {
   drawLabel(level.name + " is loading...");
   let loaded;
   try {
-    loaded = await Promise.all([loadImage(level.art), loadImage(level.collision),
+    loaded = await Promise.all([loadImage(level.art), level.cavern ? null : loadImage(level.collision),
       loadImage("art/" + momoSheetPath(level.player.outfit)),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
-        level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : null]);
+        level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6636,7 +6647,7 @@ async function startLevel(id, retry) {
   if (myLoad !== loadId) return;
   if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
-  collision = readCollision(loaded[1]);
+  collision = level.cavern ? Cavern.map() : readCollision(loaded[1]);
   if (level.sections) {
     collision.atlasWidth = collision.width;
     collision.atlasHeight = collision.height;
@@ -6677,6 +6688,7 @@ async function startLevel(id, retry) {
   if (level.rescue) Sea.begin(loaded[6], retry);
   if (level.caldera) Volcano.begin(loaded[6]);
   if (level.glacier) IceWorld.begin(loaded[6]);
+  if (level.cavern) Cavern.begin(loaded[6], retry);
   startLoop();
 }
 

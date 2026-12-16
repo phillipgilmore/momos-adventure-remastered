@@ -512,20 +512,19 @@ const LEVELS = {
   // The side path. The blue exit in Ice World leads here.
   lavaCave: {
     name: "Lava Cave",
-    art: "art/lava_cave.png",
-    collision: "lava_cave_w_dropin_block_map_675_6400.png",
+    art: "art/cave/vaults.webp",
+    cavern: true, // Cavern builds the map from the same ledges it draws.
     music: "sound/undergroundlava_music.mp3",
-    alive: ["embers", "magma", "flames", ["beacon", { spots: [[250, 0, 170]], color: "#dcebff" }],
-      ["beacon", { spots: [[6390, 120, 220]], color: "#ffe9a0" }]],
-    player: { x: 200, y: 10, outfit: "miner" },
+    player: { x: 190, y: -90, outfit: "miner", jumpLimit: 2.2 },
+    dust: "#ffbb71",
+    checkpoints: [[2340, 2400, 389], [4170, 4260, 425], [5670, 5740, 455],
+      [7390, 7450, 404], [9870, 9940, 435], [11190, 11230, 203], [13130, 13200, 417]],
     enemies: [
-      ["caveWarden", 830, 140],
-      ["rookie", 700, 100, 635, 770], ["rookie", 185, 395, 125, 195],
-      ["rookie", 1000, 195, 985, 1060], ["rookie", 1570, 200, 1500, 1590],
-      ["rookie", 2000, 100, 1975, 2070], ["rookie", 2500, 50, 2430, 2570],
-      ["rookie", 3630, 100, 3555, 3650], ["rookie", 3970, 100, 3910, 3985],
-      ["rookie", 5320, 460, 5260, 5380], ["rookie", 6300, 50, 6290, 6340]
+      ["rookie", 810, 452, 720, 910], ["rookie", 1850, 445, 1690, 2010]
     ],
+    clipped: { ...MODALS.bumped, title: "Mind the stalactites!", action: "Hold Down to duck" },
+    scalded: { ...MODALS.toasted, action: "Watch for drips and bubbles" },
+    win: { ...MODALS.win, title: "Run, Momo, run!", action: "Into Lava Run" },
     next: "lavaRun"
   },
   lavaRun: {

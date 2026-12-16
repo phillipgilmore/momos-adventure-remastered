@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -37,7 +37,7 @@ Each level is a sequence of stages with different verbs, not one mechanic stretc
 - Rideable things are safe to stand on (sun carpets, lifts, gem tops until they fall). Hazards are a different creature or a different surface, and they look it. Touching the belly of a carpet can still hurt. Standing on its back cannot.
 - Teach a new body mechanic with a short beat before the player has control. The sun opens with Momo hopping on burning feet, then hands over with a hint to ride the carpets.
 - Catchers are part of the scene. Put them where they change how you cross a stage. Do not sprinkle them on a path the player is not meant to walk.
-- Secrets are real routes, not decorations. Ice's blue gate leads to the lava run. The rocket in the ice hideout leads to the moon.
+- Ice's secret shaft leads to Lava Cave, then Lava Run. The rocket in the ice hideout leads to the moon.
 - The exit should make the next level feel like the answer. Ruby's Earth stair leads to the beach. The Sun stair is the harder climb and leads to the Sun.
 
 ## Story
@@ -62,6 +62,10 @@ Ice World uses `js/ice.js` and `LEVELS.ice.glacier`. The renderer traces the sno
 Glacier Sleepers are Grabwell’s cold-weather specialists. In `tickSleeper`, only an audible `player.loud` updates the target and the time of the last sound. Each Sleeper accelerates towards that spot, skids to a stop and goes back to sleep where he stopped. `LEVELS.ice.sleeper` sets hearing, grip and timing in ticks. Each direction of `art/sprites/sleeper_` has six poses. The first three show sleep, listening and surprise. The last three form the chase cycle.
 
 The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket use the shared Grabwell patrol logic until boarding. The launch doors and the guards’ reactions follow the rocket clock. Run `node tools/check_ice_world.cjs` against the preview to test the Sleepers, aurora, both exits, all three checkpoints and the patrol. See the [Ice World review and captures](docs/ice-world/README.md).
+
+Lava Cave uses `js/cavern.js` and the three painted sheets in `art/cave/`. Edit the ledges in that script. `Cavern.map()` builds basalt and magma collision directly from the coordinates used for drawing. `Cavern.floor()` handles the moving and one-way surfaces. Each waterfall and jet shares one clock between its warning, drawing and contact test. The old cave painting and drop-in map are unused.
+
+Jump onto the salamander and hold Down under the low teeth. Hold Down beside either mushroom cluster for 24 ticks to attract a moth and open a crossing. The upper fork holds a second, smaller moth that increases the lamp’s reach. A retry restores earlier blooms and the extra moth. The last rock is the boulder that drops into Lava Run. Run `node tools/check_lava_cave.cjs` against the local preview to exercise both paths, seven checkpoint retries and the handoff to the chase.
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 
