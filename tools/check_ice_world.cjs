@@ -40,6 +40,7 @@ async function check() {
         function step(input) {
           for (const key of Object.keys(keys)) keys[key] = input.includes(key);
           tick();
+          if (upper) expect(!shared.glacier.slide, "Ski jump triggered the secret exit");
           if (route !== "retry") expect(sleeping() === 3, "Woke a Sleeper on the quiet route");
           if (tickCount % 60 === 0) draw();
           if (player.boarded === null) {
@@ -186,14 +187,32 @@ async function check() {
           until(() => player.boarded !== null, "right");
           expect(rallied, "Warden did not call both Rookies");
           until(() => endState === "win", "");
+          expect(modalTitle.textContent === MODALS.win.title, "Wrong rocket victory");
           expect(landings.size === 4, "Skipped a waterfall ledge");
           expect(sawWindow && parting && lifted, "Skipped the launch sequence");
         } else {
           go(6960);
           hold("down", 54);
           go(7390);
-          until(() => endState === "blue", "left");
-          expect(x() > 7030 && x() < 7130 && player.boarded === null, "Missed the grotto");
+          until(() => grounded() && feet() === 590, "left");
+          expect(!shared.glacier.slide && x() > 7340, "Missed the lower shelf");
+          until(() => shared.glacier.slide, "left");
+          const slide = shared.glacier.slide;
+          expect(slide.angle === 0 && music.paused, "Missing pause before the break");
+          // Try to turn, jump and brake against the slide.
+          hold("rightup", 60);
+          draw();
+          expect(slide.angle > 0 && x() < slide.from && feet() > 590 && player.action === "hide",
+            "Momo missed the collapsing ice");
+          until(() => player.y > VIEW_H + 20, "down");
+          expect(x() > 7050 && x() < 7110 && player.boarded === null, "Missed the shaft");
+          hold("right", 59);
+          draw();
+          expect(modalEl.classList.contains("hidden") && music.paused && stinger.paused,
+            "Interrupted the silent beat after the fall");
+          until(() => endState === "blue", "");
+          expect(tickCount - slide.start === 162 && modalTitle.textContent === level.secretWin.title &&
+            stinger.src.endsWith("/Win1.m4a"), "Missing secret victory");
         }
         if (route === "retry") return "Recovered from icicles, sleepers, a fall and the launch patrol";
         return (upper ? "Glide and waterfall" : "Icicles and grotto") + " in " + tickCount + " ticks";

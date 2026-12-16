@@ -2744,7 +2744,8 @@ function finish(state) {
   if (state === "win" || state === "blue") {
     const next = state === "blue" && level.blueNext ? level.blueNext : level.next;
     playEffect("sound/Win1.m4a");
-    showModal(level.win || MODALS.win, function () {
+    const result = (state === "blue" && level.secretWin) || level.win || MODALS.win;
+    showModal(result, function () {
       cameFrom = levelId;
       if (next === "ending") showEnding(0);
       else startLevel(next);
@@ -5490,6 +5491,7 @@ function tick() {
   tickCount += 1;
   if (level.beachIntro && Beach.reunion()) return;
   if (level.rescue && Sea.story()) return;
+  if (level.glacier && IceWorld.secretExit()) return;
   if (level.sanctuary) return Jungle.tick();
   if (shared.rubyStory) {
     tickRubyStory();
@@ -6429,6 +6431,7 @@ function draw() {
   const serviceLift = level.galleryMemories && level.lifts.find(lift => lift.summon);
   let shaftDepth = 0;
   let zoom = VIEW_H / level.viewHeight;
+  if (level.glacier) zoom *= IceWorld.zoom();
   if (serviceLift && player.x + player.w / 2 >= serviceLift.x &&
       player.x + player.w / 2 < serviceLift.x + serviceLift.w) {
     const progress = clamp((player.y + player.h - serviceLift.high) / (serviceLift.low - serviceLift.high), 0, 1);

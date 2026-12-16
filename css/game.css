@@ -377,6 +377,41 @@ canvas {
   animation: rainbow 4s infinite;
 }
 
+/* The broken shelf opens onto the warm route below. */
+.bar-grotto .modal-card {
+  width: 62%;
+  padding: min(0.65vw, 7px);
+  background: linear-gradient(#c3ffff, #5286dd 42%, #fe8a40 80%, #ffef9a);
+  box-shadow: 0 8px 32px #080e3fad;
+  animation: secret-pop 0.38s cubic-bezier(.18, .83, .37, 1.35);
+}
+
+.bar-grotto header {
+  background: #17285d;
+  color: #d9ffff;
+  border-radius: 15px 15px 0 0;
+}
+
+.bar-grotto .modal-art {
+  background: radial-gradient(ellipse at bottom, #ffdb6a, #f06938 40%, #782d59 68%, #17285d);
+}
+
+.bar-grotto .modal-art img {
+  width: min(200px, 23vw, 37vh);
+  height: auto;
+}
+
+.bar-grotto footer {
+  background: #492039;
+  color: #ffecad;
+  border-radius: 0 0 15px 15px;
+}
+
+@keyframes secret-pop {
+  from { transform: scale(.25); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
 .bar-yellow header,
 .bar-yellow footer {
   background: yellow;

@@ -8,7 +8,11 @@ The first checkpoint is on snow before the glacier fork. On the high path, hoofp
 
 In the tunnel, lanterns hang between the four groups of icicles. Chips fall and a spot lights up on the floor during the existing shiver before an icicle drops.
 
-The second checkpoint is at the ski crest, giving Momo room to build speed again. Brake and double back below the jump to see where the steam comes from. The grotto lights up as Momo drops onto the lower shelf.
+The second checkpoint is at the ski crest, giving Momo room to build speed again. To find the other way out, brake on the slope, drop onto the shelf under the jump and walk left toward the steam.
+
+## The secret exit
+
+The glow brightens as Momo lands. She can still turn around until she steps onto the thin ice under the overhang. The music cuts out, cracks race under her hooves and the shelf tips toward the shaft. Momo tries to run, flops flat and slides in nose first. The empty shaft stays on screen for a full second before the victory chime and “Secret Exit Found!” appear. Click to enter Lava Cave.
 
 ## Grabwell’s glacier specialists
 
@@ -45,7 +49,7 @@ The automated runs use movement keys at 60 ticks per second.
 | Run | Result |
 | --- | --- |
 | Glacier to Moon Base | All three Sleepers stayed asleep. Momo cleared the ski jump, touched all four waterfall shelves, escaped the Warden’s patrol and boarded the rocket. The doors opened before liftoff. The run took 2,274 ticks, about 38 seconds. |
-| Tunnel to Lava Cave | Waiting on snow let her pass all four icicle groups. Braking, dropping onto the shelf and heading left revealed the warm exit. The run took 1,802 ticks, about 30 seconds. |
+| Tunnel to Lava Cave | Momo passed all four icicle groups, then triggered the collapse. Steering, jumping and braking during the slide left the secret victory intact. The run took 1,911 ticks, about 32 seconds. |
 | Sound and pursuit | One hoofbeat drew a peek. Sustained noise woke all three Sleepers and Momo was caught. On the next try she woke one, glided away and left him asleep at his new spot. |
 | Checkpoint recovery | Entering the tunnel too early and getting caught on the glacier each returned Momo to the fork. A missed landing on the waterfall returned her to the ski crest. A capture by the Warden returned her to the beacon. She reached Moon Base on the next try. |
 

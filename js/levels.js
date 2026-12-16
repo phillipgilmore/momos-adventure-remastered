@@ -226,6 +226,7 @@ const LEVELS = {
       ["rookie", 10770, 460, 10710, 10800], ["rookie", 11266, 460, 11246, 11286]
     ].concat(spots("sleeper", [[4850, 90], [5330, 145], [5740, 200]])),
     pit: MODALS.chilly,
+    secretWin: { ...MODALS.win, bar: "grotto", title: "Secret Exit Found!", action: "Explore the Lava Cave" },
     next: "moon",
     blueNext: "lavaCave"
   },

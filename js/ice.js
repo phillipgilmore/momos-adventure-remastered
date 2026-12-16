@@ -17,7 +17,7 @@ const IceWorld = (() => {
   }
 
   function begin([falls,bay,spruce,land]) {
-    const s=shared.glacier={falls,bay,spruce,glideAt:null,flag:savedSpot?.spot[0],flagAt:null};
+    const s=shared.glacier={falls,bay,spruce,glideAt:null,flag:savedSpot?.spot[0],flagAt:null,slide:null};
     s.land=land || paintTerrain();
     s.lights=northernLights();
     s.crew=enemies.filter(e=>e.homeX>10580 && (e.kind===ENEMIES.rookie || e.kind===ENEMIES.caveWarden));
@@ -31,6 +31,63 @@ const IceWorld = (() => {
       s.flag=savedSpot.spot[0];
       s.flagAt=tickCount;
     }
+  }
+
+  // The last stretch of snow under the ski jump hinges down towards the
+  // 60px shaft at x=7080. Both the drawing and Momo ride the same slope.
+  const shelf={hinge:7310, top:590, lip:7110, split:38, drop:88, gone:102};
+
+  function secretExit() {
+    const s=state(), x=middle();
+    if (!s.slide) {
+      // Only the low passage. Leave the jump and the landing outside
+      // the tunnel playable, including the chance to turn back.
+      if (x>7290 || x<shelf.lip || player.y+player.h!==shelf.top) return false;
+      s.slide={start:tickCount, from:x, angle:0};
+      music.pause();
+      playEffect("art/ice/ice-break.mp3");
+      player.facing=-1;
+      player.speed=player.downwardForce=0;
+      player.hidden=false;
+      player.roll=player.squash=0;
+    }
+    const a=s.slide, t=tickCount-a.start;
+    if (t>=shelf.gone) {
+      // Let the empty hole sit in silence for one second. No pit check,
+      // retry or lose sting while the player is waiting for the verdict.
+      if (t===shelf.gone) stinger.pause();
+      if (t===shelf.gone+60) finish("blue");
+      return true;
+    }
+    const slip=clamp((t-48)/(shelf.drop-48),0,1);
+    const fall=Math.max(0,t-shelf.drop);
+    a.angle=.29*ease((t-shelf.split)/23)+.023*sin((t-60)*.38)*ease((t-56)/5)*ease((75-t)/14);
+    // A couple more steps, a double take, then all four feet lose grip.
+    const stop=a.from-36;
+    const foot=stop+36*Math.max(0,1-t/18)**2-(stop-shelf.lip)*slip**2;
+    const y=shelf.top+(shelf.hinge-foot)*Math.tan(a.angle);
+    player.x=foot-player.w/2-30*ease(fall/9);
+    player.y=y-player.h+2.3*fall+.36*fall*fall;
+    player.roll=-(a.angle+1.12*ease(fall/9))/PI;
+    player.hidden=t>=48 && !fall;
+    player.actionTicks=0; // keep the pillow pose opaque
+    if (player.hidden) {
+      player.action="hide";
+      player.col=t<52?2:t<57?4:0;
+    } else if (t<16 || (t>=shelf.split && !fall)) {
+      player.action="run";
+      player.col=Math.floor(t/(t<16?4:2))%6;
+    } else {
+      player.action="down";
+      player.col=2*(Math.floor(t/6)%2);
+    }
+    tickEffects();
+    return true;
+  }
+
+  function zoom() {
+    const a=state().slide;
+    return a?1+1.36*ease((tickCount-a.start)/56):1;
   }
 
   // Frame the two high jumps before take-off. Follow the route, so the
@@ -262,7 +319,10 @@ const IceWorld = (() => {
     local(7030,520,()=>{
       box(0,0,310,70,0,"#231345");
       box(0,0,310,70,0,shade(0,70,"#1f124b","#772f52","#e06b39"));
-      box(20,68,60,88,0,shade(68,150,"#ffe55d","#ff781f","#b91e37"));
+      box(20,68,60,88,0,shade(68,155,"#dd6438","#812545","#e44722","#ffb823"));
+      path("M20 78L35 86 28 102 37 120 27 126 31 155H20Z","#47204e");
+      path("M80 70L65 81 73 93 62 112 72 120 69 134 80 155Z","#682348");
+      line("M28 102L37 120 27 126 31 155 M62 112L72 120 69 134","#ff9535",2);
       for (const x of [9,114,232]) {
         box(x,0,12,70,3,"#8a473d","#3e2246",3);
         box(x,46,12,18,2,"#ce7444");
@@ -455,6 +515,69 @@ const IceWorld = (() => {
     });
   }
 
+  // Draw the detached shelf from the cached bank, so the facets match
+  // exactly until the first fissure runs under her hooves.
+  function breakingIce(a) {
+    const t=tickCount-a.start, split=t-shelf.split;
+    const w=shelf.hinge-shelf.lip;
+    local(shelf.hinge,shelf.top,()=>{
+      if (split>0) {
+        // Dark rock and hot air behind the slab. The bank above stays put.
+        box(-w,-8,w,94,0,shade(-8,85,"#c55a43","#892e45","#371d52"));
+        path("M-200 14L-166 4 -149 14 -119 6 -91 14 -64 2 -17 8 0 0V86H-200Z",
+          shade(0,85,"#722644","#391d46","#b74732"));
+        path("M-200 14L-166 4 -182 33 -152 54 -200 69Z","#ac3a34");
+        path("M-166 4L-149 14 -182 33Z M-119 6L-130 40 -91 14Z","#4d2149");
+        line("M-166 4L-182 33 -152 54 M-119 6L-130 40","#ff7a36",1.6);
+        g.save();
+        g.rotate(-a.angle);
+        g.drawImage(state().land,shelf.lip,shelf.top-5,w,90,-w,-5,w,90);
+        // The snow shakes free, exposing polished ice.
+        g.globalAlpha=ease(split/12);
+        box(-w,-2,w,20,0,shade(-2,18,"#f3ffff","#62f1f6","#3089dc"));
+        for(let x=-w+4;x<-10;x+=14) local(x,0,()=>path("M1 0H8L-1 13H-8Z","#ffffff84"));
+        line("M-200 0H0","#ecffff",4);
+        g.restore();
+      }
+      local(0,0,()=>{
+        g.rotate(-a.angle);
+        // Stagger the forks so the crack races from hoof to hinge to lip.
+        g.lineJoin="miter";
+        for (const [start,d] of [
+          [4,"M-60 0l-11 13 5 8 -17 14 -5 23 -21 28"],
+          [10,"M-71 13l-35 -7 -14 9 -30 -7 -49 30"],
+          [15,"M-66 21l25 9 15 -12 14 7 12 -26"],
+          [22,"M-120 15l8 18 -29 13 -5 24 -32 15"],
+          [27,"M-41 30l-5 13 17 18 -4 14 10 10"],
+          [29,"M-150 8l-22 10 -14 -10 -14 3"]
+        ]) {
+          if (t<=start) continue;
+          g.setLineDash([(t-start)*9,500]);
+          line(d,"#172a66",start<10?3.5:2);
+          line(d,split>0?"#9affff":"#e5feff",start<10?1.6:.85);
+        }
+      });
+      if (t>16 && t<44) {
+        local(-83,-37,()=>{
+          const marks="M-6 -2L-15 -9 M-4 -7L-7 -18 M-8 4L-18 4";
+          line(marks,"#602744",5);
+          line(marks,"#fff58c",3);
+        },ease((t-16)/6)*ease((44-t)/5));
+      }
+      // Send little splinters and clumps of snow off the breaking edge.
+      for (let i=0;i<32;i++) {
+        const age=split-8*chance(i+21);
+        if (age<0 || age>44) continue;
+        const x=-w*chance(42+i);
+        const y=age*(.105*age-1-2.7*chance(i));
+        local(x-age*chance(100+i),y,()=>{
+          g.rotate(age*.18+i);
+          path("M-3 -2L3 -4 2 1 -3 4Z",i%3?"#ecffff":"#75eafa","#448edc",.8);
+        },.45+chance(i+4));
+      }
+    });
+  }
+
   function air(view) {
     const t=tickCount;
     if (view.x<5910 && view.x+view.w>4150) {
@@ -469,10 +592,11 @@ const IceWorld = (() => {
       box(7030,520,310,66,0,shade(520,586,"#0e1b4d","#214493"));
       box(7050,586,60,89,0,shade(586,675,"#324c98","#16215e"));
       g.restore();
+      if (state().slide) breakingIce(state().slide);
       shine(7080,596,130,"255,118,39",warmth*(.84+.16*sin(t*.065)));
-      for (let i=0;i<10;i++) {
+      for (let i=0;i<16;i++) {
         const u=frac(t/61+chance(i+326));
-        oval(7080+sin(u*4+i)*24,601-u*70,1.8*warmth,2.6*warmth,"#ffce49");
+        oval(7080+sin(u*4+i)*21,675-u*142,1.5*warmth,2.3*warmth,"#ffda59");
       }
     }
     if (view.x>7960) {
@@ -489,6 +613,16 @@ const IceWorld = (() => {
 
   function camera(view) {
     view.y=-headroom();
+    const a=state().slide;
+    if (a) {
+      const t=tickCount-a.start;
+      const focus=ease(t/56);
+      const centre=7190-55*ease((t-56)/40);
+      view.x=(a.from-view.w*.35)*(1-focus)+(centre-view.w/2)*focus;
+      view.y=collision.height-view.h;
+      const shake=t-shelf.split;
+      if (shake>=0 && shake<12) view.x+=3*sin(shake*2.2)*(1-shake/12);
+    }
     // Settle on the centre of the launch slot as the hatch closes.
     if (player.boarded!==null) {
       const centre=level.rocket.hatch.x-view.w/2;
@@ -654,11 +788,14 @@ const IceWorld = (() => {
   function landscape(view) {
     g=ctx;
     g.save();g.lineJoin=g.lineCap="round";
+    // Only the close-up crops the top of the landscape.
+    const top=Math.max(0,view.y);
+    g.translate(0,-top);
     panorama(view);
-    g.translate(-view.x,-view.y);
+    g.translate(-view.x,top-view.y);
     if (view.x+view.w>10290) beacon(10354,220);
     if (view.x+view.w>10526) bay();
-    g.drawImage(state().land,view.x,0,view.w,view.h,view.x,0,view.w,view.h);
+    g.drawImage(state().land,view.x,top,view.w,view.h,view.x,top,view.w,view.h);
     if (view.x+view.w>11034) boardingPad();
     air(view);
     g.restore();
@@ -687,6 +824,16 @@ const IceWorld = (() => {
   function cues() {
     const s=state();
     if (player.boarded!==null) return;
+    if (s.slide) {
+      const t=tickCount-s.slide.start;
+      // Leave a few embers visible after she vanishes.
+      ctx.save();
+      ctx.globalAlpha=.84*ease((t-shelf.gone)/37);
+      ctx.fillStyle="#080920";
+      ctx.fillRect(0,0,VIEW_W,VIEW_H);
+      ctx.restore();
+      return;
+    }
     const glide=s.glideAt!==null && tickCount-s.glideAt<155 && middle()<4790 && player.y<325;
     const reached=s.flagAt!==null && tickCount-s.flagAt<72;
     const message=glide?"Let go to glide":reached?"Checkpoint":tickCount<100 && !s.flag?"Ice World":null;
@@ -700,5 +847,5 @@ const IceWorld = (() => {
     g.restore();
   }
 
-  return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch};
+  return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch,secretExit,zoom};
 })();
