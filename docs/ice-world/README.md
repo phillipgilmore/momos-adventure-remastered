@@ -4,11 +4,21 @@ Ice World keeps the skating, jump distances and two ways out from `32d87ad`. The
 
 ## Choosing a path
 
-The first checkpoint is on snow before the glacier fork. On the high path, hoofprints become two skate marks beside the “Shhh!” sign. Let go to coast past three sleeping Grabwell Rookies. A Rookie who hears hoofbeats lifts his hat to peek. Quiet down and he goes back to sleep. Keep trotting and he gives chase.
+The first checkpoint is on snow before the glacier fork. On the high path, hoofprints become two skate marks beside the “Shhh!” sign. Let go to coast past three Grabwell Sleepers.
 
 In the tunnel, lanterns hang between the four groups of icicles. Chips fall and a spot lights up on the floor during the existing shiver before an icicle drops.
 
 The second checkpoint is at the ski crest, giving Momo room to build speed again. Brake and double back below the jump to see where the steam comes from. The grotto lights up as Momo drops onto the lower shelf.
+
+## Grabwell’s glacier specialists
+
+Between Rookie and Warden, Grabwell trains specialists for a particular environment. The Sleeper conserves energy in the cold by napping inside a thick parka. At the first hoofbeat he opens one eye and cups a mitten to his hood.
+
+| Resting | Listening | Startled | In pursuit |
+| --- | --- | --- | --- |
+| ![Asleep in his scarf](../../art/sprites/sleeper_l.1.png) | ![One eye open](../../art/sprites/sleeper_l.2.png) | ![Net at the ready](../../art/sprites/sleeper_l.3.png) | ![Charging across the ice](../../art/sprites/sleeper_l.4.png) |
+
+Half a second of trotting, a jump or a hard landing wakes him. After a brief startle he can outrun Momo’s trot. He aims for the last sound he heard. Release the direction keys to glide away, or hold Down to brake and hide once Momo stops. After a second and a half of quiet he tucks back into his scarf right where he stopped.
 
 ## A waterfall you can read at speed
 
@@ -34,9 +44,10 @@ The automated runs use movement keys at 60 ticks per second.
 
 | Run | Result |
 | --- | --- |
-| Glacier to Moon Base | All three Rookies stayed asleep. Momo cleared the ski jump, touched all four waterfall shelves, escaped the Warden’s patrol and boarded the rocket. The doors opened before liftoff. The run took 2,274 ticks, about 38 seconds. |
+| Glacier to Moon Base | All three Sleepers stayed asleep. Momo cleared the ski jump, touched all four waterfall shelves, escaped the Warden’s patrol and boarded the rocket. The doors opened before liftoff. The run took 2,274 ticks, about 38 seconds. |
 | Tunnel to Lava Cave | Waiting on snow let her pass all four icicle groups. Braking, dropping onto the shelf and heading left revealed the warm exit. The run took 1,802 ticks, about 30 seconds. |
-| Checkpoint recovery | Entering the tunnel too early and waking the sleepers each returned Momo to the fork. A missed landing on the waterfall returned her to the ski crest. A capture by the Warden returned her to the beacon. She reached Moon Base on the next try. |
+| Sound and pursuit | One hoofbeat drew a peek. Sustained noise woke all three Sleepers and Momo was caught. On the next try she woke one, glided away and left him asleep at his new spot. |
+| Checkpoint recovery | Entering the tunnel too early and getting caught on the glacier each returned Momo to the fork. A missed landing on the waterfall returned her to the ski crest. A capture by the Warden returned her to the beacon. She reached Moon Base on the next try. |
 
 The fork restart puts Momo’s centre at x 3360 with her feet at y 470. The ski crest restart puts her at x 6700, y 250. Starting from rest on the island after the jump gave her only nine successful takeoff ticks for the next gap in a movement test. The crest keeps both exits available.
 

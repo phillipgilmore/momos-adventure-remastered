@@ -59,7 +59,9 @@ Hold Down beside the three-horn calf or in the ground nest to get a ride. Both s
 
 Ice World uses `js/ice.js` and `LEVELS.ice.glacier`. The renderer traces the snow, ice and stacked ledges in `maps/ice_block.png` over the paintings in `art/ice/`. A retry reuses the painted terrain. Run `python3 tools/build_ice_world.py` to change the map. The old `art/ice.png` is unused.
 
-The glacier Rookies use `rookie_nap.1.png` and `rookie_nap.2.png` while listening, then switch to the regular Rookie frames for the chase. Their hearing and grip come from `LEVELS.ice.sleeper`. The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket use the shared Grabwell patrol logic until boarding. The launch doors and the guards’ reactions follow the rocket clock. Run `node tools/check_ice_world.cjs` against the preview to test the aurora, both exits, all three checkpoints and the patrol. See the [Ice World review and captures](docs/ice-world/README.md).
+Glacier Sleepers are Grabwell’s cold-weather specialists. In `tickSleeper`, only an audible `player.loud` updates the target and the time of the last sound. Each Sleeper accelerates towards that spot, skids to a stop and goes back to sleep where he stopped. `LEVELS.ice.sleeper` sets hearing, grip and timing in ticks. Each direction of `art/sprites/sleeper_` has six poses. The first three show sleep, listening and surprise. The last three form the chase cycle.
+
+The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket use the shared Grabwell patrol logic until boarding. The launch doors and the guards’ reactions follow the rocket clock. Run `node tools/check_ice_world.cjs` against the preview to test the Sleepers, aurora, both exits, all three checkpoints and the patrol. See the [Ice World review and captures](docs/ice-world/README.md).
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 

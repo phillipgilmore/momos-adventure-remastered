@@ -651,24 +651,56 @@ function runCatcher(e, how) {
   walk(e);
 }
 
-// A sleeper hears Momo when she is within `hears` of him to either side, and no more than half that above
-// or below him, and makes a noise: 1 for every tick her hooves trot, and enough to wake him at once for the
-// thump of a jump or a landing. Gliding makes no noise at all.
-// What he has heard adds up, and drains away again while it is quiet. At `wakeAt` he wakes.
-function listen(e) {
+// Grabwell's glacier specialists follow hoofbeats. A jump or hard landing
+// wakes one immediately. He can only retarget when he hears another sound.
+function tickSleeper(e) {
+  if (e.gone || !near(e, 2)) return;
   const s = level.sleeper;
   const inEarshot = Math.abs(player.x - e.x) < s.hears && Math.abs(player.y - e.y) < s.hears / 2;
   const heard = inEarshot ? player.loud : 0;
-  e.noise = heard ? e.noise + heard : Math.max(0, e.noise - 0.5);
-  // A drowsy Rookie peeks under his hat before he gives chase.
-  e.pose = e.noise > 0 ? 1 : 0;
-  if (e.noise < s.wakeAt) return;
-  e.asleep = false;
-  e.wokeAt = tickCount;
-  e.right = spriteFrames(SPRITES.rookie.right);
-  e.left = spriteFrames(SPRITES.rookie.left);
-  e.pad = ROOKIE_PAD;
-  e.pose = 2;
+  if (heard) {
+    e.soundX = player.x;
+    e.heardAt = tickCount;
+  }
+  if (e.asleep) {
+    walk(e);
+    e.noise = heard ? e.noise + heard : Math.max(0, e.noise - 0.5);
+    e.pose = e.noise > 0 ? 1 : 0;
+    if (e.noise < s.wakeAt) return;
+    e.asleep = false;
+    e.wokeAt = tickCount;
+    e.pose = 2;
+  }
+
+  const age = tickCount - e.wokeAt;
+  const quiet = tickCount - e.heardAt;
+  const dx = e.soundX - e.x;
+  if (age < s.windup) {
+    e.facing = Math.sign(dx) || e.facing;
+    return;
+  }
+  // Push off on snow, carry momentum in the air, then carve a turn on
+  // ice. Momo can coast away from her last footfall while he skids past.
+  const under = standingOn(e);
+  if (under !== EMPTY) {
+    const braking = quiet >= s.coast || (quiet > 0 && dx * e.speed < 0);
+    const target = braking ? 0 : clamp(dx, -s.speed, s.speed);
+    e.speed = toward(e.speed, target, under === ICE ? s.grip : 1.2);
+    if (e.speed) e.facing = Math.sign(e.speed);
+    if (under === ICE && Math.abs(e.speed) > 2 && tickCount % 3 === 0) {
+      addEffect("puff", e.x + e.w / 2, e.y + e.h - 3, -e.speed * 0.25, -0.7, 4);
+    }
+    if (!e.speed && quiet >= s.sleepAfter) {
+      e.asleep = true;
+      e.noise = 0;
+      e.pose = 0;
+      return;
+    }
+  }
+  walk(e);
+  const stride = Math.floor((age - s.windup) / 5) % 4;
+  e.pose = e.speed ? [3, 4, 5, 4][stride] : quiet ? 1 : 2;
+  if (!player.hidden) catchMomo(e);
 }
 
 // Over a sleeper's head: a string of z's while he sleeps, a question mark that grows as he stirs, and an
@@ -676,7 +708,7 @@ function listen(e) {
 function drawSleeper(e, view) {
   const x = e.x + e.w / 2 - view.x;
   if (x < -60 || x > view.w + 60) return;
-  const y = e.y - e.pad.top - view.y;
+  const y = e.y - e.pad.top - view.y + (e.asleep ? 10 : 3);
   const write = function (text, size, dx, dy, alpha) {
     ctx.globalAlpha = clamp(alpha, 0, 1);
     ctx.font = "bold " + Math.round(size) + "px Georgia";
@@ -690,16 +722,17 @@ function drawSleeper(e, view) {
   ctx.fillStyle = "#ffffff";
   if (!e.asleep) {
     const age = tickCount - e.wokeAt;
-    if (age < 50) write("!", 34, 0, -8 - Math.min(age, 8), 1 - (age - 35) / 15);
+    if (e.pose === 1) write("?", 19, 0, -2, (level.sleeper.sleepAfter - (tickCount - e.heardAt)) / 32);
+    else if (age < 50) write("!", 34, 0, -8 - Math.min(age, 8), 1 - (age - 35) / 15);
   } else if (e.noise > 0) {
     write("?", 16 + 18 * e.noise / level.sleeper.wakeAt, 0, -8, 1);
   } else {
     const breath = (tickCount + e.homeX) % 108 / 108;
-    puff(x - 5 - 18 * breath, y + 24 - 9 * breath, 2 + 8 * breath,
+    puff(x + e.facing * (5 + 18 * breath), y + 24 - 9 * breath, 2 + 8 * breath,
       "218,249,255", 0.78 * Math.sin(Math.PI * breath));
     for (let i = 0; i < 3; i += 1) {
       const t = ((tickCount + e.homeX) / 90 + i / 3) % 1;
-      write("z", 11 + 13 * t, -8 - 22 * t, -4 - 34 * t, Math.sin(Math.PI * t));
+      write("z", 11 + 13 * t, e.facing * (8 + 22 * t), -4 - 34 * t, Math.sin(Math.PI * t));
     }
   }
   ctx.globalAlpha = 1;
@@ -1281,7 +1314,6 @@ function guard(low, high) {
 const ROOKIE_TELL = 28;
 const ROOKIE_DASH = 18;
 const ROOKIE_RECOVERY = 48;
-const ROOKIE_PAD = { side: 13, top: 14, bottom: 0 };
 
 // Try a nearby landing when a step is too tall to walk or the floor drops away.
 function grabwellFits(e, x, y, passingCart) {
@@ -1832,7 +1864,7 @@ const ENEMIES = {
       e.phase = "patrol";
       e.timer = 0;
       e.walkTicks = 0;
-      e.pad = ROOKIE_PAD;
+      e.pad = { side: 13, top: 14, bottom: 0 };
     },
     tick: tickRookie,
     draw: function (e, view) {
@@ -1878,27 +1910,17 @@ const ENEMIES = {
   sleeper: {
     sprite: "sleeper", w: 40, h: 40, bonk: true,
     setup: function (e) {
-      e.pad = { side: 4, top: 8, bottom: 0 };
+      // Only the art extends past his original 40px body. The net and
+      // trailing scarf stay clear of the contact and hearing tests.
+      e.pad = { side: 20, top: 16, bottom: 0 };
       e.pose = 0;
-      e.jumpGain = level.sleeper.jumpGain;
-      e.jumpLimit = level.sleeper.jumpLimit;
       e.facing = -1;
       e.asleep = true;
+      e.pull = level.sleeper.drop;
       e.noise = 0;       // how much he has heard lately. Quiet lets it drain away again
       e.wokeAt = 0;
     },
-    tick: function (e) {
-      if (e.gone || !near(e, 2)) return;
-      if (!e.asleep) {
-        runCatcher(e, level.sleeper);
-        const age = tickCount - e.wokeAt;
-        e.pose = age < 8 ? 2 : e.speed ? 4 + Math.floor(age / 5) % 2 : 0;
-        return;
-      }
-      walk(e);           // he only settles onto his perch
-      listen(e);
-      catchMomo(e);
-    },
+    tick: tickSleeper,
     draw: drawSleeper
   },
   gateWarden: {
@@ -2264,7 +2286,7 @@ function makeMomo(p) {
   m.squash = 0;          // above 0 she is squashed flat, below 0 stretched tall
   m.wind = 0;            // 0 to 1: how strong a tailwind the birds are giving her
   m.ride = null;         // on the volcano's long-neck: "slide" along its back, then "flung" off its tail
-  m.loud = 0;            // the noise she is making this tick, for sleepers to hear: see `listen`
+  m.loud = 0;            // the noise she makes this tick for tickSleeper to hear
   m.boarded = null;      // the tick she climbed into the rocket at the end of Ice World
   m.lifted = false;      // a lift beam has her: she falls up, and stands on ceilings
   m.pull = 0;            // how fast she falls in a beam. 0 outside one: the level's gravity

@@ -40,6 +40,7 @@ async function check() {
         function step(input) {
           for (const key of Object.keys(keys)) keys[key] = input.includes(key);
           tick();
+          if (route !== "retry") expect(sleeping() === 3, "Woke a Sleeper on the quiet route");
           if (tickCount % 60 === 0) draw();
           if (player.boarded === null) {
             expect(IceWorld.aperture() === 0, "Opened roof on approach");
@@ -103,13 +104,24 @@ async function check() {
           await retry(3360, 470);
           jump(3470, 3730, 4020);
           go(4340);
-          until(() => enemies.some(e => e.asleep && e.pose === 1), "right");
+          const sleepers = enemies.filter(e => e.kind === ENEMIES.sleeper);
+          const first = sleepers[0];
+          await Promise.all([...first.left, ...first.right].map(image => image.decode()));
+          expect(first.asleep && first.pose === 0, "Sleeper missed nap");
+          until(() => first.asleep && first.pose === 1, "right");
+          draw();
+          hold("", 2);
+          expect(first.asleep && first.pose === 0, "Sleeper stayed alert after a single hoofbeat");
+          until(() => !first.asleep, "right");
+          expect(first.pose === 2, "Missing startled pose");
+          until(() => first.pose === 3, "right");
           draw();
           until(() => endState === "caught", "right");
           expect(sleeping() === 0, "Noise did not wake the patrol");
-          for (const e of enemies.filter(e => e.kind === ENEMIES.sleeper)) {
+          for (const e of sleepers) {
             for (const side of ["left", "right"]) {
-              expect(SPRITES.rookie[side].every((path,i) => e[side][i] === spriteImages[path]), "Wrong chase art");
+              expect(e[side].length === 6 && SPRITES.sleeper[side].every((path,i) =>
+                e[side][i] === spriteImages[path] && !SPRITES.rookie[side].includes(path)), "Lost winter outfit during chase");
             }
           }
           await retry(3360, 470);
@@ -119,7 +131,21 @@ async function check() {
           go(4380);
           expect(feet() < 200, "Missed the upper ramp");
           expect(shared.glacier.glideAt !== null, "Missing glide hint");
-          hold("", 271);
+          if (route === "retry") {
+            // Wake the first Sleeper, then slide away from the last hoofbeat.
+            const first = enemies.find(e => e.kind === ENEMIES.sleeper);
+            until(() => !first.asleep, "right");
+            const soundX = first.soundX;
+            hold("", level.sleeper.windup + 10);
+            expect(Math.abs(first.speed) > level.player.speed, "Sleeper could not outrun a trot");
+            expect(first.soundX === soundX && player.x > soundX, "Sleeper tracked a silent glide");
+            until(() => first.asleep, "");
+            expect(first.pose === 0 && !first.speed && tickCount - first.heardAt === level.sleeper.sleepAfter,
+              "Sleeper did not settle after losing the trail");
+            until(() => x() > 5850, "");
+          } else {
+            hold("", 271);
+          }
           expect(x() > 5850 && feet() < 600, "Lost momentum on the glide");
         } else {
           go(4000);
@@ -128,7 +154,7 @@ async function check() {
           expect(feet() === level.icicles.floor, "Missed the tunnel");
           expect(warned && shared.glacier.glideAt === null, "Wrong cues on lower route");
         }
-        expect(sleeping() === 3, "Woke a sleeper");
+        expect(sleeping() === 3, "Sleeper still chasing at the end of the glacier");
         jump(6160, 6372, 6560);
 
         if (upper) {

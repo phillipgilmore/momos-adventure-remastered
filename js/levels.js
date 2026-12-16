@@ -26,7 +26,7 @@ const SPRITES = {
   gateWarden: pair("art/sprites/earth_warden_", 5),
   solarWarden: pair("art/sprites/solar_warden_", 5),
   sentry: pair("art/sprites/sentry_", 2),
-  sleeper: same("art/sprites/rookie_nap", 2),
+  sleeper: pair("art/sprites/sleeper_", 6),
   lavaBall: same("art/sprites/lava_ball", 2),
   magmaChunk: same("art/sprites/magma_chunk", 2),
   fireball: same("art/sprites/fireball", 2),
@@ -195,10 +195,11 @@ const LEVELS = {
       air: 0.2,        // how much she can steer in the air
       max: 10          // the fastest she can slide
     },
-    // Rookies asleep above the glacier. Each hears her within `hears` of him: trotting makes 1 noise a
+    // Sleepers above the glacier. Each hears her within `hears` of him: trotting makes 1 noise a
     // tick, a jump or a landing wakes him at once, and gliding with the keys let go makes none. Noise he has
     // heard drains away at half that while it is quiet, and he wakes when it reaches `wakeAt`.
-    sleeper: { speed: 3.4, grip: 0.08, hears: 440, wakeAt: 30, hop: 700, jumpGain: 1.5, jumpLimit: 2 },
+    // The glacier specialists can outrun a trot. They need fresh sound to change course.
+    sleeper: { speed: 8.5, drop: 9, grip: 0.36, hears: 440, wakeAt: 30, windup: 8, coast: 30, sleepAfter: 90 },
     // The icicles in the tunnel: where they hang from, the floor they smash on, and for each one its x, how
     // many ticks a whole turn takes, and how far into its turn it starts. See icicleNow in game.js.
     icicles: {
