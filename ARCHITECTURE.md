@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -72,7 +72,11 @@ The same Down symbol at each mushroom cluster invites Momo to call a moth and op
 
 Lava Run uses `js/lavarun.js` and the paintings in `art/run/`. Both levels use `js/magma.js` for the egg and hatchling atlas. The egg starts rolling after the first movement input and breaks crystals behind Momo. Jump the pools, falling stones and low moth. Slide under the higher moths and crystal tips. The moths commit to a height before charging. Their positions for drawing and contact come from `dive()`.
 
-The final leap onto the spring ledge starts the hatching sequence. `finale` sets the timing of the waterfall, shockwave, somersaults and splash. The chase now has two checkpoints, both before the final leap. Run `node tools/check_lava_run.cjs` to check a clean escape, retries, the hatch and the transition to Underwater Cave.
+The final leap onto the spring ledge starts the hatching sequence. `finale` sets the timing of the waterfall, shockwave, somersaults and splash. The chase now has two checkpoints, both before the final leap. Run `node tools/check_lava_run.cjs` to check a clean escape, retries, the hatch and the transition to Deep Sea.
+
+Deep Sea keeps the `underwaterCave` level ID. Its paintings, score and effects live in `art/deep/`. Edit `profile` in `js/deep.js` to shape the channel. `Deep.map()` samples the roof and bed for both movement and drawing. The map of the original cave is unused. The bell, jaw and flower opening calculations are shared by collision and animation.
+
+Up swims toward the surface. Release to sink, or hold Down to hide and glide quietly at the same depth. Up still works in hiding. Touch the three shell notes with the light on to part the flowers and wake the whale. Jellyfish and anglers push Momo away without taking notes. Run `node tools/check_deep_sea.cjs` to exercise the missed shell, both hazards, a clean swim, the ride and the handoff to the reef.
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 

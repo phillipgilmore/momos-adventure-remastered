@@ -58,7 +58,9 @@ async function check() {
         draw();
         // check_hidden_jungle.cjs covers the swim, change of clothes and bows.
         if (id==="jungle") continue;
-        if (id==="sea") {
+        if (id==="underwaterCave") {
+          for (let t=0;t<450 && !player.hidden;t++) step(anyScripted() ? "" : "down");
+        } else if (id==="sea") {
           // Follow the hatchling into the first kelp bed.
           for (let t=0;t<300 && !player.hidden;t++) {
             const x=player.x+player.w/2;

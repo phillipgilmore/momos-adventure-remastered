@@ -186,6 +186,7 @@ function cellAt(x, y) {
   if (upsideDown) y = collision.height - 1 - y;   // while a lift beam has Momo: see turnOver
   if (x < 0 || x >= collision.width || y < 0) return EMPTY;
   if (y >= collision.height) return PIT;
+  if (level.abyss) return y <= collision.roof[x] || y >= collision.bed[x] ? SOLID : EMPTY;
   if (level.sections) {
     const shaft = level.depthShaft;
     if (level.ledges.some(([left, top, right, bottom]) => x >= left && x < right && y >= top && y < bottom)) return SOLID;
@@ -744,7 +745,8 @@ function sunScripted() {
 }
 
 function anyScripted() {
-  return tubeScripted() || sunScripted() || beachScripted() || (!!level?.cavern && Cavern.scripted());
+  return tubeScripted() || sunScripted() || beachScripted() || (!!level?.cavern && Cavern.scripted()) ||
+    (!!level?.abyss && Deep.scripted());
 }
 
 function clearPlayerBuried() {
@@ -5093,6 +5095,7 @@ function saveSpot() {
 function tick() {
   if (!player || endState) return;
   tickCount += 1;
+  if (level.abyss) return Deep.tick();
   if (level.beachIntro && Beach.reunion()) return;
   if (level.rescue && Sea.story()) return;
   if (level.glacier && IceWorld.secretExit()) return;
@@ -5932,6 +5935,7 @@ function drawSunGreeting(view) {
 
 function draw() {
   if (!artImage || !player) return;
+  if (level.abyss) return Deep.draw();
   if (level.sanctuary) return Jungle.draw();
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
   const serviceLift = level.galleryMemories && level.lifts.find(lift => lift.summon);
@@ -6129,14 +6133,14 @@ async function startLevel(id, retry) {
   drawLabel(level.name + " is loading...");
   let loaded;
   try {
-    loaded = await Promise.all([loadImage(level.art), level.cavern || level.lavaRun ? null : loadImage(level.collision),
+    loaded = await Promise.all([loadImage(level.art), level.cavern || level.lavaRun || level.abyss ? null : loadImage(level.collision),
       loadImage("art/" + momoSheetPath(level.player.outfit)),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
-        level.lavaRun ? LavaRun.load() : null]);
+        level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6148,7 +6152,8 @@ async function startLevel(id, retry) {
   if (myLoad !== loadId) return;
   if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
-  collision = level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() : readCollision(loaded[1]);
+  collision = level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() :
+    level.abyss ? Deep.map() : readCollision(loaded[1]);
   if (level.sections) {
     collision.atlasWidth = collision.width;
     collision.atlasHeight = collision.height;
@@ -6178,6 +6183,7 @@ async function startLevel(id, retry) {
   enemies = level.enemies.map(makeEnemy);
   tickCount = 0;
   if (level.lavaRun) LavaRun.begin(loaded[6], retry);
+  if (level.abyss) Deep.begin(loaded[6]);
   if (level.sunIntro && !(retry && savedSpot?.level === id)) beginSunIntro();
   // Keep a beach checkpoint: the buried intro only plays from the true start.
   if (level.beachIntro) {
