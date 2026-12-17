@@ -14,7 +14,8 @@ Principles for anyone changing this game. The original lives in the sibling fold
 ### Momo's artwork
 
 - Run `node tools/build_momo.cjs` with Inkscape on the path to rebuild the seven playable outfits and their editable SVGs. Pass an outfit name such as `winter` to rebuild just one. Bump the version in `momoSheetPath` after replacing the sheets.
-- In the last row each pillow pose is followed by the markings that stay visible while she fades. The three pairs show her at rest, on impact and on the rebound. The pose changes only the drawing. Keep her hooves at the same anchor and leave cover detection to the game.
+- In row five each pillow pose is followed by the markings that stay visible while she fades. The three pairs show her at rest, on impact and on the rebound. The pose changes only the drawing. Keep her hooves at the same anchor and leave cover detection to the game.
+- Only the winter outfit has three extra rows for gliding, rising and descending with a windswept grin. The ice under her hooves at takeoff determines which jump to show.
 - `tools/make_faces.py` builds the nine result portraits. The portrait renderer accepts `CHROMIUM_PATH` or uses Edge on Windows.
 - Run `node tools/check_momo.cjs` and `node tools/check_hidden_jungle.cjs` with Playwright against the preview. The second test follows both entrances through the change of clothes and the spirit trials.
 

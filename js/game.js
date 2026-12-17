@@ -2263,14 +2263,15 @@ const MOMO = {
   frame: 224,    // each picture on the sheet is 224 x 224
   box: 136,      // the square of the picture that matches her collision box
   ground: 192,   // where her hooves meet the ground in the picture
-  rows: { stand: 0, run: 1, up: 2, down: 3, hide: 4 }
+  rows: { stand: 0, run: 1, up: 2, down: 3, hide: 4 },
+  winterRows: { glide: 5, skiUp: 6, skiDown: 7 }
 };
 const TRAIL = ["#ff7eb6", "#ffb14a", "#ffe45c", "#8ff0a4", "#7ecbff", "#c9a2ff"];  // sparkle colours in a tailwind
 let momoSheet = null;
 
 // The Jungle also loads her diving gear for the swim in from the sea.
 function momoSheetPath(outfit) {
-  return "sprites/momo_" + outfit + ".png?v=2";
+  return "sprites/momo_" + outfit + ".png?v=" + (outfit === "winter" ? 3 : 2);
 }
 
 function makeMomo(p) {
@@ -2279,6 +2280,7 @@ function makeMomo(p) {
   m.jumpLimit = p.jumpLimit;
   m.facing = 1;          // 1 looks right, -1 looks left
   m.hidden = false;      // hiding: enemies that chase her lose track of her
+  m.skiing = false;      // remember the ice under her hooves through a ski jump
   m.action = "stand";    // the row of pictures on show
   m.actionTicks = 0;
   m.fallTicks = 0;
@@ -2439,12 +2441,15 @@ function drawLongNeck(view) {
 function momoDoing() {
   if (player.ride) return "up";   // the same happy leap all the way down the long-neck and off its tail
   if (player.hidden) return "hide";
-  if (player.downwardForce < 0) return "up";
+  if (player.downwardForce < 0) return player.skiing ? "skiUp" : "up";
   // Under water she keeps paddling along while she sinks.
   if (level.water && player.speed !== 0) return "run";
-  if (player.downwardForce > 0) return "down";
+  // Keep smiling all the way down a jump. Slipping off a ledge is still a surprise.
+  if (player.downwardForce > 0) return player.action === "skiUp" || player.action === "skiDown" ? "skiDown" : "down";
   if (level.slide) {
-    // Where she can slide, her legs only go while she is trotting. Otherwise she glides, or crouches to brake.
+    // Coasting quietly or going faster than a trot on a downhill run.
+    if (player.skiing && player.boarded === null &&
+        ((!keys.left && !keys.right) || Math.abs(player.speed) > level.player.speed + 0.1)) return "glide";
     if (keys.left || keys.right) return "run";
     return keys.down && Math.abs(player.speed) >= 0.5 ? "hide" : "stand";
   }
@@ -2571,8 +2576,15 @@ function drawMomo(view) {
   ctx.rotate(m.roll * Math.PI);
   // Put the origin at her hooves, so turning around, squashing, and stretching all happen about that spot.
   ctx.translate(0, m.h / 2);
+  if (m.action === "glide") {
+    // The uphill hoof supports the collision box. Tip her towards the
+    // slope from there, leaving the front hooves just a little raised.
+    const slope = slopeUnder(m);
+    ctx.translate(0, Math.max(0, groundGap(m)) + Math.abs(slope) * (m.w / 2 - 6));
+    ctx.rotate(Math.atan(slope) * 0.75);
+  }
   ctx.scale((m.roll > 0.5 ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
-  const row = MOMO.rows[m.action] * MOMO.frame;
+  const row = (MOMO.rows[m.action] ?? MOMO.winterRows[m.action]) * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
   if (m.hidden && !(level.caldera && Volcano.carrying())) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
   drawMomoFrame(m.col * MOMO.frame, row, size, scale);
@@ -2876,6 +2888,7 @@ function slideMomo() {
   }
   if (want !== 0) m.facing = want < 0 ? -1 : 1;
   else if (Math.abs(m.speed) > 0.5) m.facing = m.speed < 0 ? -1 : 1;
+  if (under !== EMPTY) m.skiing = level.player.outfit === "winter" && under === ICE && !keys.down && m.speed * m.facing > 0.5;
 }
 
 // ---------------------------------------------------------------- falling rubies and mining lifts

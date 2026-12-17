@@ -95,6 +95,7 @@ async function check() {
           for (let i = 0; i < 200 && !running; i++) await new Promise(resolve => setTimeout(resolve, 25));
           expect(running && tickCount === 0 && x() === at && feet() === height, "Wrong retry");
           expect(grounded() && player.speed === 0 && sleeping() === 3, "Unsafe retry");
+          expect(!player.skiing && player.action === "stand", "Still skiing after retry");
           expect(shared.glacier.glideAt === null, "Stale glide hint");
           draw();
         }
@@ -145,7 +146,9 @@ async function check() {
               "Sleeper did not settle after losing the trail");
             until(() => x() > 5850, "");
           } else {
-            hold("", 271);
+            hold("", 10);
+            expect(player.action === "glide", "Missing quiet glide past the Sleepers");
+            hold("", 261);
           }
           expect(x() > 5850 && feet() < 600, "Lost momentum on the glide");
         } else {
@@ -157,6 +160,7 @@ async function check() {
         }
         expect(sleeping() === 3, "Sleeper still chasing at the end of the glacier");
         jump(6160, 6372, 6560);
+        expect(player.action === "up", "Snow jump used the ski pose");
 
         if (upper) {
           if (route === "retry") {
@@ -168,8 +172,15 @@ async function check() {
           }
           go(7300);
           expect(player.speed > 9, "Too slow for the ski jump");
+          expect(player.action === "glide", "Lost the grin going downhill with Right held");
           const before = sky();
-          jump(7300, 8140, 8760, 9415);
+          jump(7300);
+          expect(player.action === "skiUp", "Missing ski takeoff");
+          until(() => player.downwardForce > 0, "right");
+          expect(player.action === "skiDown", "Lost the grin at the top of the jump");
+          until(() => player.downwardForce === 0, "right");
+          expect(player.action === "glide", "Missing glide on landing");
+          jump(8140, 8760, 9415);
           const after = sky();
           expect(after.some((v,i) => Math.abs(v-before[i]) > 20), "Aurora did not move");
           go(9480);
@@ -192,7 +203,9 @@ async function check() {
           expect(sawWindow && parting && lifted, "Skipped the launch sequence");
         } else {
           go(6960);
-          hold("down", 54);
+          hold("down", 1);
+          expect(player.action === "hide" && !player.hidden, "Lost the braking pose");
+          hold("down", 53);
           go(7390);
           until(() => grounded() && feet() === 590, "left");
           expect(!shared.glacier.slide && x() > 7340, "Missed the lower shelf");
