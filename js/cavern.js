@@ -17,7 +17,7 @@ const Cavern = (() => {
     [4090,4600,465],[5610,6100,495],[7340,7920,444],
     [8080,8270,384],[8440,8920,460],[9060,9380,392],[9520,9640,340],
     [9790,10680,522],[10820,11000,442],[11130,11680,243],
-    [13070,13600,457],[13750,13870,407],[14000,14130,320],[14280,14680,390]
+    [13070,13600,457],[13750,13870,407],[14000,14130,320],[14280,14850,390]
   ];
   const roosts=[
     {x:4450,y:465,caps:[[4730,4880,384],[5010,5140,308],[5310,5460,414]]},
@@ -31,7 +31,7 @@ const Cavern = (() => {
   const spire=[[10570,10758,294],[10830,10980,222]];
   const crust=[[11840,11990,281],[12160,12300,392],[12450,12610,310],[12760,12900,386]];
   const splitAt=50, resetAt=195;
-  const ball=[14855,15035,440];
+  const opening={pan:121,wave:179,wide:251,play:313};
   const teeth=[3150,3640];
   const ferry={start:2825,stop:3930,top:525,duration:258};
   const bridge={bank:429,wait:2500,throw:52,burst:94,trust:24,farewell:91};
@@ -61,10 +61,10 @@ const Cavern = (() => {
 
   function load() {
     return Promise.all(["art/cave/basalt.webp","art/cave/wildlife.webp",
-      "art/"+momoSheetPath("winter"),SPRITES.lavaBall.left[0]].map(loadImage));
+      "art/"+momoSheetPath("winter"),Magma.sheet,"art/run/boulder.webp"].map(loadImage));
   }
 
-  function begin([stone,wild,cold,boulder],retry) {
+  function begin([stone,wild,cold,egg,boulder],retry) {
     if(retry && !savedSpot) {player.x=390;player.y=452;}
     const shade=document.createElement("canvas");
     shade.width=540;shade.height=338;
@@ -73,9 +73,9 @@ const Cavern = (() => {
     const stranded={...ENEMIES.rookie,tick:crewTick,paint:crewPaint};
     scout.kind=catcher.kind=stranded;
     if(savedSpot) catcher.gone=true;
-    shared.cavern={stone,wild,cold,boulder,shade,mask:shade.getContext("2d"),
+    shared.cavern={stone,wild,cold,egg,boulder,shade,mask:shade.getContext("2d"),
       heads:[jaw(wild,561),jaw(wild,1333)],
-      scout,catcher,pleaAt:null,meeting:null,welcomed:!!savedSpot,
+      scout,catcher,pleaAt:retry?-150:null,noticed:null,meeting:null,welcomed:!!savedSpot,
       intro:!retry,ride:null,landed:cx()>4000,swamAt:-100,exit:null,cracks:[],
       bloom:roosts.map(r=>cx()>r.x+600?-200:null),still:0,found:!!savedSpot?.moth,
       flag:savedSpot,flagAt:-200,groundAt:-10,jumpAt:-10};
@@ -83,16 +83,6 @@ const Cavern = (() => {
 
   const scripted=()=>!!(state()?.intro || state()?.meeting || state()?.ride || state()?.exit);
   const winter=()=>state().intro && tickCount<76;
-  // Forgive a jump tapped just before a landing or just off an edge.
-  // Spend both windows together so a second tap cannot jump in midair.
-  function wantsJump() {
-    const s=state();
-    if(player.downwardForce>=0 && onGround(player)) s.groundAt=tickCount;
-    if(keys.up && !jumpHeld) s.jumpAt=tickCount;
-    if(tickCount-s.jumpAt>5 || tickCount-s.groundAt>4) return false;
-    s.groundAt=s.jumpAt=-10;
-    return true;
-  }
   function capSize(i,j) {
     const at=state().bloom[i];
     return at===null?0:ease((tickCount-at-12*j)/16);
@@ -105,7 +95,7 @@ const Cavern = (() => {
     const s=state();
     const top=p=>inside(p,x) && y>=p[2] && y<p[2]+4;
     if(s.welcomed && !s.landed && Math.abs(x-ferry.start)<88 && y>=ferry.top && y<ferry.top+4) return true;
-    return spire.some(top) || top(ball) || crust.some((p,i)=>!broken(i) && top(p)) ||
+    return spire.some(top) || crust.some((p,i)=>!broken(i) && top(p)) ||
       roosts.some((r,i)=>r.caps.some((p,j)=>capSize(i,j)===1 && top(p)));
   }
 
@@ -132,24 +122,34 @@ const Cavern = (() => {
       pose(410,492,"stand",t<109?3:0);
       player.squash=Math.max(0,1-(t-100)/11);
       if(t===100) kickDust([-2,-1,1,2]);
-      if(t>=120) state().intro=false;
+      if(t===opening.wave) state().pleaAt=t;
+      if(t>=opening.wave) {
+        const e=state().scout;
+        e.facing=t<opening.wave+13?1:-1;
+        e.pose=t<opening.wave+80?6:0;
+      }
+      if(t>=opening.play) state().intro=false;
     }
   }
 
   function crewTick(e) {
     const s=state();
     if(s.meeting || e.gone) return;
-    if(e===s.scout) {
-      if(s.pleaAt===null && !player.hidden && Math.abs(cx()-e.x-e.w/2)<435)
-        s.pleaAt=tickCount;
-      // First he waves for help. As she gets close, habit takes over.
-      if(s.pleaAt!==null && tickCount-s.pleaAt<80) {
-        e.speed=0;
-        e.facing=tickCount-s.pleaAt<13?1:-1;
+    if(e===s.catcher && !s.welcomed) {
+      if(s.noticed===null) {
         e.pose=6;
+        if(player.hidden || cx()<e.x-485) return;
+        s.noticed=tickCount;
+        e.facing=-1;
+      }
+      if(tickCount-s.noticed<13) {e.pose=7;return;}
+      if(!player.hidden && e.phase==="patrol" && cx()<e.x-110) {
+        e.facing=-1;e.speed=-2.35;e.pose=4+Math.floor(tickCount/6)%2;
+        walkGrabwell(e);
         return;
       }
-    } else if(cx()>2140 && !s.welcomed) {
+    }
+    if(e===s.catcher && cx()>2140 && !s.welcomed) {
       // Keep the real pursuer in shot even if she slipped past him hiding.
       pursue(e);
       return;
@@ -234,17 +234,25 @@ const Cavern = (() => {
     }
   }
 
-  // The last stepping stone is the boulder that pursues her in Lava Run.
+  // The moths sense the tremor before the ledge gives way. The egg
+  // follows her through the same shaft a beat later.
   function escape(a) {
     const t=tickCount-a.at;
-    if(t<38) pose(mix(a.from,14942,ease(t/26)),440,"run",Math.floor(t/4)%6);
-    else if(t<75) pose(14942-(t-38)*1.8,440+10*ease((t-38)/37)-40*sin((t-38)*PI/37),"down",0);
-    else {
-      const f=clamp((t-75)/34,0,1);
-      pose(14875+46*ease(f),450+294*f*f,"down",Math.floor(t/5)%4,-.35*f);
+    player.facing=t>=43 && t<89?-1:1;
+    if(t<32) {
+      const h=mix(a.height,390,ease(t/26));
+      pose(mix(a.from,14800,ease(t/32)),h,h<390?"down":"run",Math.floor(t/4)%(h<390?4:6));
     }
-    if(t===38) {music.pause();playEffect("art/cave/rumble.mp3");}
-    if(t===156) finish("win");
+    else if(t<99) {
+      pose(14800+10*ease((t-72)/27),390,"stand",t>=81 && t<89?3:0);
+      player.squash=.55*Math.max(0,sin((t-72)*.3));
+    } else {
+      const f=clamp((t-99)/57,0,1);
+      pose(14810+189*(1-(1-f)**2),390-113*f+510*f*f,"down",Math.floor(t/5)%4,.27*sin(f*PI));
+    }
+    if(t===12) playEffect("art/run/alarm.mp3");
+    if(t===71) {music.pause();playEffect("art/cave/rumble.mp3");}
+    if(t===210) finish("win");
   }
 
   function story() {
@@ -260,6 +268,14 @@ const Cavern = (() => {
   }
 
   const at=(x,y,r)=>Math.abs(cx()-x)<=r && feet()===y && player.downwardForce===0;
+  // The little moth goes ahead of her and holds a canopy under the
+  // waterfall. Both the collision and the end of the stream use it.
+  const cover=x=>state().found?ease((392-Math.abs(cx()-x))/244):0;
+  function lavafall(x,offset) {
+    const f=stream(offset);
+    if(cover(x)===1) {f.top=0;f.bottom=.29;f.warning=false;}
+    return f;
+  }
   function step() {
     const s=state();
     if(savedSpot!==s.flag) {s.flag=savedSpot;s.flagAt=tickCount;}
@@ -274,8 +290,9 @@ const Cavern = (() => {
       player.facing=1;
       return;
     }
-    if(at(14945,440,105)) {
+    if(cx()>=14695 && cx()<14900) {
       s.exit={at:tickCount,from:cx()};
+      s.exit.height=feet();
       player.facing=1;
       return;
     }
@@ -288,8 +305,8 @@ const Cavern = (() => {
       playEffect("art/cave/chime.mp3");
     }
     for(const [x,y,offset] of falls) {
-      const f=stream(offset);
-      if(Math.abs(cx()-x)<41 && feet()-5>y*f.top && player.y+6<y*f.bottom) return finish("scalded");
+      const f=lavafall(x,offset);
+      if(cover(x)<1 && Math.abs(cx()-x)<41 && feet()-5>y*f.top && player.y+6<y*f.bottom) return finish("scalded");
     }
     for(const [x,offset] of vents) {
       const cy=eruption(offset).y;
@@ -305,21 +322,24 @@ const Cavern = (() => {
   const closeUp=t=>ease((t-bridge.burst-30)/40);
   function zoom() {
     const s=state();
-    if(s.intro) return 1+.3*sin(PI*tickCount/120)**2;
+    if(s.intro) return 1+.94*ease(tickCount/92)*(1-ease((tickCount-opening.wide)/(opening.play-opening.wide)));
     if(s.meeting) {
       const t=tickCount-s.meeting.at;
       return 1+(.27*ease(t/38)+.9*closeUp(t))*(1-ease((sinceWelcome(s.meeting)-36)/54));
     }
-    if(s.pleaAt!==null) {
-      const t=tickCount-s.pleaAt;
-      if(t<132) return 1+.44*ease(t/30)*(1-ease((t-67)/65));
-    }
-    if(s.exit) return 1+.35*ease((tickCount-s.exit.at)/52);
+    if(s.exit) return 1+.31*ease((tickCount-s.exit.at)/51);
     return 1;
   }
   function camera(v) {
     const s=state();
-    v.y=(675-v.h)*(state().intro?ease(tickCount/40):1);
+    v.y=675-v.h;
+    if(s.intro) {
+      const pan=ease((tickCount-opening.pan)/(opening.wave-opening.pan));
+      const out=ease((tickCount-opening.wide)/(opening.play-opening.wide));
+      v.x=mix(Math.max(0,mix(cx(),838,pan)-v.w/2),v.x,out);
+      const focus=mix(feet()-45,365,pan);
+      v.y=mix(clamp(focus-v.h*.57,0,675-v.h),675-v.h,out);
+    }
     if(s.meeting) {
       const t=tickCount-s.meeting.at;
       const focus=ease(t/36)*(1-ease((sinceWelcome(s.meeting)-36)/54));
@@ -331,8 +351,11 @@ const Cavern = (() => {
     }
     if(s.exit) {
       const t=tickCount-s.exit.at;
-      v.x=mix(s.exit.from-v.w*.35,14910-v.w/2,ease(t/49));
-      if(t>38 && t<121) v.x+=sin(t*1.82)*4;
+      v.x=mix(s.exit.from-v.w*.35,14790-v.w/2,ease(t/49))+110*ease((t-94)/58);
+      v.y=mix(675-v.h,47,ease(t/47))+95*ease((t-100)/57);
+      const shake=ease((t-68)/27)*(1-ease((t-140)/49));
+      v.x+=(8*sin(t*1.7)+4*cos(t*.68))*shake;
+      v.y+=7*sin(t*2.4)*shake;
     }
   }
 
@@ -476,7 +499,7 @@ const Cavern = (() => {
   }
 
   function curtain([x,y,offset]) {
-    const {warning,top,bottom}=stream(offset);
+    const {warning,top,bottom}=lavafall(x,offset);
     const t=tickCount;
     local(x,0,()=>{
       if(bottom>top) {
@@ -502,6 +525,25 @@ const Cavern = (() => {
         }
       }
       sprite(4,-74,-55,148,110);
+      if(cover(x)===1) {
+        const h=y*.29;
+        glow(0,h,133,.58,"255,200,45");lit(x,h,178);
+        local(0,h,()=>{
+          for(const side of [-1,1]) local(0,0,()=>{
+            g.scale(side,1);
+            paint("M0 3Q19 31 80 28Q48 25 5 6Z","#ffc1456e","#ffeb8996",1.5);
+            paint("M5 15Q33 42 60 29Q29 22 12 12Z","#ffb9415d","#ffe080a6",1.3);
+            paint("M7 20Q43 23 61 11",null,"#fff0a9",1.2);
+          });
+        });
+        paint("M-82 "+(h+28)+"q82 -56 164 0",null,"#d35528",10);
+        paint("M-82 "+(h+28)+"q82 -56 164 0",null,"#fff7a4",4);
+        for(let i=0;i<36;i++) {
+          const u=frac(chance(i+17)+t/31);
+          const spread=(i%2?-1:1)*(13+u*(60+chance(i)*41));
+          oval(spread,h+u*u*41-(11+28*chance(i+5))*sin(u*PI),5-4*u,5-3*u,i%3?"#ffc124":"#fff9a1");
+        }
+      }
       if(warning) {
         glow(0,46,103,.89);
         lit(x,76,152);
@@ -656,7 +698,24 @@ const Cavern = (() => {
     const pleading=e===s.scout && t>=0 && t<80;
     const casting=a && e===s.catcher && tickCount-a.at>=bridge.throw;
     const hit=casting?tickCount-a.at-bridge.burst:-1;
-    if(pleading || casting) {
+    if(e===s.catcher && s.noticed===null && !a) {
+      // The distracted Rookie rubs his temple, then leans over the gap.
+      const peek=ease((sin(tickCount*.045)-.29)*1.55);
+      local(x-v.x,y-v.y,()=>{
+        if(peek>.64) g.drawImage(e.right[7],-32,-55,69,56);
+        else {
+          g.drawImage(e.right[6],-29,-55,69,56);
+          for(let i=0;i<2;i++) {
+            const f=frac(tickCount/19+i/2);
+            local(-18-7*f,-35+5*f,()=>{
+              g.globalAlpha=sin(PI*f);
+              paint("M0 0q-3 -4 2 -8",null,"#ffda81",1.7);
+            });
+          }
+        }
+      },.14*peek+.035*sin(tickCount*.45));
+      lit(x,y-14,127);
+    } else if(pleading || casting) {
       local(x-v.x,y-v.y,()=>{
         g.lineCap=g.lineJoin="round";
         panicPose(e,casting?hit:t,casting);
@@ -694,8 +753,8 @@ const Cavern = (() => {
       });
     }
     // Grabwell hauls its ore up, leaving the crew behind.
-    const depart=state().pleaAt===null?0:ease((t-state().pleaAt)/65);
-    const deck=241-362*depart;
+    const depart=state().pleaAt===null?0:ease((t-state().pleaAt-23)/74);
+    const deck=284-389*depart;
     local(895,deck,()=>{
       paint("M-76 0V-318 M76 0V-318",null,"#241325",6);
       paint("M-75 0V-318 M77 0V-318",null,"#daa45e",1.6);
@@ -709,6 +768,14 @@ const Cavern = (() => {
     drawGrabwellPlate(1919,458,.91);
     glow(1861,405,101,.57);lit(1861,405,217);
     local(1605,484,()=>paintMineCart(-46,-55,0),-.2);
+    // A few loose planks identify the broken crossing from either bank.
+    local(2134,482,()=>{
+      paint("M0 0Q35 30 38 95L46 100M-4 0Q14 49 12 81L17 109",null,"#d59760",3);
+      for(let i=0;i<3;i++) local(13+6*i,14+25*i,()=>{
+        paint("M-17 -5H18V5H-17Z","#9b5736","#3b1a26",2);
+        paint("M-13 -4H14",null,"#ffbe64",1.5);
+      },.47*sin(t*.06+i));
+    });
     // The ends of a snapped bridge hang separately from the two banks.
     const a=state().meeting;
     const snapped=a?ease((t-a.at-bridge.burst)/14):+state().welcomed;
@@ -943,7 +1010,7 @@ const Cavern = (() => {
       paint("M-63 63L-11 332 0 493 -30 426 -33 333Z","#281532");
       paint("M40 203L17 348 1 491 29 422Z","#7e3746");
       sprite(4,-161,-10,315,285);
-      paint("M-19 458L0 499 19 458",null,"#ffd588",3);
+      paint("M-12 466L0 499 7 473Z","#ffd588");
       glow(0,474,52,.46);
       lit(px,466,127);
     });
@@ -1006,59 +1073,81 @@ const Cavern = (() => {
     }
   }
 
-  function lastStone() {
-    const a=state().exit;
-    const t=a?tickCount-a.at:0;
-    // A cold plug in the mouth of the last chimney. Steam knocks the
-    // stone up and to the right, leaving just enough time to fall first.
-    const launch=ease((t-55)/36), drop=Math.max(0,t-99);
-    const x=14945+115*launch-114*ease(drop/28)+1.7*sin(t*1.5)*(t>37);
-    const y=530-183*launch+.43*drop*drop;
-    local(14945,0,()=>{
-      g.fillStyle=grad(328,337,"#140b1d00","#200d23ed","#080619");
-      g.fillRect(-265,328,745,350);
-      for(const side of [-1,1]) local(0,0,()=>{
-        g.scale(side,1);
-        paint("M88 582L113 535 149 512 212 485 275 537V675H122Z",
-          grad(495,178,"#74313a","#210e24","#080612"),"#210d23",3);
-        sprite(9,93,431,176,122);
-        paint("M90 579L114 537 150 511 M105 624L117 584 158 571",null,"#ff8236",3);
-      });
-      if(t>39) for(let i=0;i<16;i++) {
-        const u=frac(t/44+chance(i+4));
-        g.save();puff(sin(i)*96,600-265*u,16+37*u,"255,208,142",.35*sin(u*PI)*ease((t-39)/30));g.restore();
-      }
-    });
-    local(x,y,()=>{
-      g.rotate(t*.0025+.00018*t*t);
-      g.drawImage(state().boulder,-101,-101,202,202);
-      if(t<84) {
-        g.globalAlpha=1-ease((t-37)/44);
-        for(let i=0;i<12;i++) {
-          g.rotate(PI/6);
-          paint("M-23 -85L-14 -70 11 -52 31 -69 24 -86 0 -91Z",
-            i%2?"#5d3548":"#412e45","#24172a",2);
-          paint("M-23 -85L0 -91 24 -86",null,"#ffbc6a",4);
-        }
-        oval(0,0,63,63,"#382339");
-        for(let i=0;i<9;i++) {
-          g.rotate(PI*2/9);
-          paint("M0 0L-30 -55 -3 -68 29 -51Z",i%2?"#593449":"#723849","#352134");
+  function companions(s,t) {
+    const age=s.exit?t-s.exit.at:0;
+    for(let i=0;i<(s.found?2:1);i++) {
+      let x=cx()-(45+i*33)*player.facing+14*cos(t*.06+i);
+      let y=feet()-78+i*24+9*sin(t*.09+i);
+      let facing=player.facing<0;
+      if(s.exit) {
+        const u=age+10*i,warn=ease(age/18),flee=ease((u-56)/38);
+        x=mix(x,14800+90*sin(u*.195),warn)-621*flee;
+        y=mix(y,290+34*sin(u*.39),warn)-229*flee;
+        facing=flee>0 || cos(u*.195)<0;
+        if(flee===1) continue;
+        glow(x,y,75,.48,"255,71,15");
+        local(x,y,()=>{
+          for(let j=0;j<3;j++) local((j-1)*13,-24+3*sin(t*.43),()=>{
+            paint("M0 0V-10",null,"#fff5a5",2.4);
+          },(j-1)*.6);
+        });
+      } else if(i) {
+        const target=falls.find(([px])=>cover(px)>0);
+        if(target) {
+          const [px,h]=target,u=cover(px);
+          x=mix(x,px+7*sin(t*.11),u);
+          y=mix(y,h*.29+24+4*cos(t*.17),u);
+          facing=x>cx();
+          glow(x,y,60,.67,"255,131,41");
         }
       }
-    });
-    if(t>=38) {
-      glow(x,y,208,ease((t-38)/53));
-      lit(x,y,220);
-      for(let i=0;i<36;i++) {
-        const u=t-38-38*chance(i+70);
-        if(u<=0 || u>60) continue;
-        local(14945+(chance(i)-.5)*(120+7*u),467-u*(1.5+3*chance(i+42))+.14*u*u,()=>{
-          paint("M-10 0L-4 -11 12 -2 5 10Z","#662e34","#ff9943",1.6);
-        },u*.1+i);
-      }
+      moth(x,y,i?35:38,facing);
     }
-    lit(14945,488,231);
+  }
+
+  function nest() {
+    const a=state().exit,t=a?tickCount-a.at:0;
+    const tilt=ease((t-83)/44),drop=clamp((t-127)/60,0,1);
+    const x=14685+244*tilt+65*drop;
+    const y=157+21*tilt+619*drop*drop;
+    local(14850,0,()=>{
+      g.fillStyle=grad(349,310,"#170c1900","#180a1fea","#070615");
+      g.fillRect(0,349,580,330);
+      paint("M278 469L332 398 398 405 421 356 572 372V690H291Z",
+        grad(352,315,"#77353b","#241127","#0c0617"),"#211129",4);
+      sprite(9,309,296,175);
+      for(let i=0;i<17;i++) {
+        const f=frac(tickCount/160+chance(i));
+        g.save();puff(25+219*chance(i+1),640-239*f,14+f*29,"255,158,92",.19*sin(PI*f));g.restore();
+      }
+    });
+    // The shell rests in a basalt cradle in the back wall, beyond reach.
+    local(14679,242,()=>{
+      sprite(1,-154,-11,297,113);
+      sprite(9,-165,-114,178);
+      sprite(9,17,-89,151);
+    },.32*tilt);
+    glow(x,y,187,.56+.12*sin(tickCount*.13));lit(x,y,232);
+    local(x,y,()=>Magma.shell(state().egg,89),.16+.055*sin(t*1.4)*ease((t-69)/18)+2.74*tilt+drop);
+    local(14679,243,()=>{
+      for(let i=0;i<12;i++) local(-121+21*i,4*sin(i)+Math.abs(6-i)*-1.8,()=>{
+        paint("M-20 4L-12 -10 0 -16 19 -6 16 7 5 13Z","#582f40","#2e162d",2);
+        paint("M-12 -10L0 -16 13 -9",null,"#ff9c45",2);
+      },.23*sin(i*7));
+    },.32*tilt);
+    if(t<70) return;
+    for(let i=0;i<59;i++) {
+      const u=t-70-45*chance(i+70);
+      if(u<=0 || u>98) continue;
+      const high=i%2===0;
+      const px=(high?14695:14838)+(chance(i)-.45)*(80+u*4);
+      const py=(high?221:390)-u*(1.8+chance(i+42)*3)+.145*u*u;
+      local(px,py,()=>{
+        const k=.4+chance(i+6);
+        g.scale(k,k);
+        paint("M-10 0L-4 -11 12 -2 5 10Z","#642b39","#ff9943",1.6);
+      },u*.1+i);
+    }
   }
 
   function landscape(v) {
@@ -1085,7 +1174,7 @@ const Cavern = (() => {
     crust.forEach((p,i)=>{if(nearView(p,v)) shelf(p,i);});
     for(const p of falls) if(nearView([p[0],p[0]],v)) curtain(p);
     for(const p of vents) if(nearView([p[0],p[0]],v)) jet(p);
-    if(v.x+v.w>14700) lastStone();
+    if(v.x+v.w>14500) nest();
     for(const [x,,y] of level.checkpoints) {
       if(!nearView([x,x],v)) continue;
       const h=y+40;
@@ -1159,9 +1248,7 @@ const Cavern = (() => {
         beam.addColorStop(0,"#fff19646");beam.addColorStop(1,"#ffd44400");
         paint("M0 -3L198 -44V81L0 4Z",beam);
       },0);
-      const flee=s.exit?ease((t-s.exit.at-45)/43):0;
-      if(n) moth(mix(cx()-45*player.facing,14736,flee)+14*cos(t*.04),mix(feet()-78,288,flee)+10*sin(t*.08),38,player.facing<0);
-      if(s.found) moth(mix(cx()-78*player.facing,14706,flee)+11*sin(t*.06),mix(feet()-54,312,flee)+9*cos(t*.078),23,player.facing<0);
+      if(n) companions(s,t);
     } else lit(cx(),feet()-21,140);
     fugitive();
     signs();
@@ -1185,7 +1272,7 @@ const Cavern = (() => {
     }
     g.drawImage(s.shade,0,0,1080,676);
     if(s.exit) {
-      g.fillStyle="rgba(10,3,17,"+ease((t-s.exit.at-112)/35)+")";
+      g.fillStyle="rgba(10,3,17,"+ease((t-s.exit.at-166)/39)+")";
       g.fillRect(0,0,v.w,v.h);
     }
   }
@@ -1207,39 +1294,16 @@ const Cavern = (() => {
     lit(x,y,96);
   }
 
-  function arc(x,y,dx,dy,h) {
-    for(let i=0;i<8;i++) {
-      const u=frac(tickCount/83+i/8);
-      const px=x+dx*u,py=y+dy*u-h*4*u*(1-u);
-      local(px,py,()=>{
-        glow(0,0,14,.62);
-        glint(0,0,3+4*u,"#fff591",.88);
-      });
-    }
-  }
-
   function signs() {
     const s=state(),x=cx(),t=tickCount;
     if(s.meeting) {
       const a=s.meeting;
       if(t-a.at>=bridge.burst+20 && a.reply===null)
         downSign(bridge.wait,279,a.cover/bridge.trust);
-    } else if(s.ride) {
-      for(const tip of teeth) {
-        if(tip-x>274 || x>tip+34) continue;
-        if(!player.hidden) downSign(x,412,0);
-        else {
-          glow(tip,494,35,.62,"122,255,209");
-          paint("M"+(tip-10)+" 480l10 19 10 -19",null,"#bdffee",3);
-        }
-      }
-    } else if(!s.landed && s.welcomed && x<2680 && feet()===bridge.bank) {
-      arc(2634,407,195,104,165);
     } else if(roosts.some((r,i)=>s.bloom[i]===null && at(r.x,r.y,174)) ||
         !s.found && at(...baby,105)) {
       downSign(x,feet()-78,s.still/24);
     } else if(s.friendAt && t-s.friendAt<39) kindness(x,feet()-68,t-s.friendAt);
-    else if(x>10790 && x<11125 && feet()===442) arc(10855,410,-157,-125,73);
     if(t-s.flagAt<65) {
       const f=(t-s.flagAt)/65;
       const [px,,py]=s.flag.spot;
@@ -1250,13 +1314,13 @@ const Cavern = (() => {
   }
 
   function cues() {
-    if(state().flag || tickCount<120 || tickCount>=224) return;
+    if(state().flag || tickCount<opening.play || tickCount>=opening.play+104) return;
     g.save();
-    g.globalAlpha=ease((tickCount-120)/16)*ease((224-tickCount)/24);
+    g.globalAlpha=ease((tickCount-opening.play)/16)*ease((opening.play+104-tickCount)/24);
     g.font="bold 20px DejaVu Sans,sans-serif";
     g.textAlign="center";
     g.fillStyle="#ffe3ad";g.fillText("Lava Cave",540,45);
     g.restore();
   }
-  return {map,load,begin,scripted,wantsJump,floor,story,step,zoom,camera,landscape,winter,drawWinter,foreground,cues};
+  return {map,load,begin,scripted,floor,story,step,zoom,camera,landscape,winter,drawWinter,foreground,cues};
 })();

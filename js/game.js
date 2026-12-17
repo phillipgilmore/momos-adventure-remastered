@@ -2777,6 +2777,16 @@ function finish(state) {
 
 // ---------------------------------------------------------------- the game loop
 
+// Forgive a jump tapped just before a landing or just off an edge.
+// Spend both windows together so a second tap cannot jump in midair.
+function caveJump(s) {
+  if (player.downwardForce >= 0 && onGround(player)) s.groundAt = tickCount;
+  if (keys.up && !jumpHeld) s.jumpAt = tickCount;
+  if (tickCount - s.jumpAt > 5 || tickCount - s.groundAt > 4) return false;
+  s.groundAt = s.jumpAt = -10;
+  return true;
+}
+
 function controlMomo() {
   if (anyScripted()) return;
   if (level.rescue) return Sea.swim();
@@ -2807,7 +2817,7 @@ function controlMomo() {
         playEffect(level.jumpSound);
       }
     }
-  } else if (level.cavern ? Cavern.wantsJump() :
+  } else if (level.cavern ? caveJump(shared.cavern) :
       keys.up && !jumpHeld && (onGround(player) || shared.beachFloating || player.rubyRide != null)) {
     player.rubyRide = null;
     const cart = level.oreSorters && riddenShuttle();

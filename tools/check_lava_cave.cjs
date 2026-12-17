@@ -17,12 +17,14 @@ async function check() {
       await page.evaluate(async hide=>{
         await startLevel("lavaCave");
         const scout=enemies[0];
-        for(let i=0;i<300 && !endState;i++) {
+        for(let i=0;i<520 && !endState;i++) {
           keys.down=hide && (keys.down || scout.phase==="windup");
           keys.right=!keys.down;
           tick();
-          if(i===147) {
-            if(shared.cavern.pleaAt===null || scout.facing!==-1 || scout.speed!==0)
+          if(i===147 && (shared.cavern.pleaAt!==null || !Cavern.scripted()))
+            throw Error("Rookie started before the pan");
+          if(i===211) {
+            if(shared.cavern.pleaAt===null || scout.facing!==-1 || scout.speed!==0 || player.x!==390)
               throw Error("Missing distress wave");
             draw();
           }
@@ -102,7 +104,10 @@ async function check() {
         until(()=>!cave().intro);
         expect(grounded() && enemies.length===2,"Bad landing or stranded crew");
         jump(674,880);jump(981,1124);go(1360);vent(0);jump(1360,1556);
-        jump(1710,1910);jump(2127,2326);
+        expect(cave().noticed===null && enemies[1].x===2090 && enemies[1].pose===6,"Left the bridge early");
+        go(1650);
+        expect(cave().noticed!==null && enemies[1].facing===-1,"Missed the bridge pursuit");
+        jump(1810,2010);jump(2127,2326);
         until(()=>cave().meeting,"right");
         const meeting=cave().meeting;
         hold(81,"right");draw();
@@ -154,15 +159,22 @@ async function check() {
           jump(6085,6259);jump(6360,6540);jump(6630,6822);
         }
         jump(6906,7072);jump(7180,7368);
-        if(high) {
-          until(()=>endState || x()>=7770,"right");
-          await retry("scalded",7390);
-          expect(cave().found,"Lost little moth on retry");
+        if(cave().found) {
+          go(7770);
+          hold(210);draw();
+          expect(!endState && savedSpot.moth,"Little moth failed to hold back the fall");
+        } else {
+          go(7676);
+          until(()=>tickCount%202===0);
+          await retry("scalded",7390,"right");
         }
         falls(7770,0);jump(7915,8092);go(8250);vent(47);jump(8256,8464);
         jump(8915,9072);falls(9230,64);
         go(9370);vent(75);jump(9372,9535);go(9632);vent(0);jump(9632,9810);
-        if(high) await retry("pit",9870,"right");
+        if(high) {
+          await retry("pit",9870,"right");
+          expect(cave().found,"Lost little moth on retry");
+        }
         go(10614);standingJump(522);
         jump(10674,10856);standingJump(442);
         jump(10831,10709);expect(feet()===294,"Missed the switchback");
@@ -179,10 +191,12 @@ async function check() {
         jump(11980,12190);jump(12299,12465);jump(12594,12787);jump(12892,13099);
         if(high) await retry("pit",13130,"right");
         go(13576);vent(90);jump(13590,13770);jump(13864,14009);
-        go(14113);vent(36);jump(14118,14308);falls(14460,125);jump(14673,14884);
-        expect(cave().exit && cave().found===(route!=="low"),"Missed boulder or wrong moth");
-        hold(108,"leftup");draw();
-        expect(!endState && feet()>VIEW_H,"Boulder did not follow the fall");
+        go(14113);vent(36);jump(14118,14308);falls(14460,125);go(14695);
+        expect(cave().exit && cave().found===(route!=="low"),"Missed overlook or wrong moth");
+        hold(50,"leftup");draw();
+        expect(feet()===390 && x()===14800,"No warning before earthquake");
+        hold(118,"leftup");draw();
+        expect(!endState && feet()>VIEW_H && x()>14850,"Did not fall down the shaft");
         until(()=>endState);
         expect(endState==="win" && modalTitle.textContent===level.win.title,"No victory");
         return {route,total,retries};
