@@ -11,8 +11,9 @@ async function check() {
     page.on("response",r=>{if(r.status()>=400) errors.push(r.url());});
     await page.addInitScript(()=>{window.requestAnimationFrame=()=>0;});
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/remaster/");
-    for(const high of [false,true]) {
-      const result=await page.evaluate(async high=>{
+    for(const route of ["low","climb","high"]) {
+      const result=await page.evaluate(async route=>{
+        const high=route==="high";
         await startLevel("lavaCave");
         const x=()=>player.x+player.w/2;
         const feet=()=>player.y+player.h;
@@ -40,6 +41,11 @@ async function check() {
           }
         }
         function go(target) {until(()=>x()>=target,"right");}
+        function standingJump(expected) {
+          press("up");
+          until(()=>player.downwardForce===0);
+          expect(feet()===expected,"Wrong standing jump landing");
+        }
         function jump(from,to) {
           const way=to<from?"left":"right";
           if(x()<from) go(from);
@@ -94,6 +100,16 @@ async function check() {
           jump(5922,6050);jump(6117,6264);jump(6350,6542);go(6595);hold(33,"down");
           expect(cave().found,"Missed little moth");draw();
           jump(6672,6840);
+        } else if(route==="climb") {
+          // Change paths halfway through the grove. Climb both stacks
+          // from directly below, dropping back onto the wider first cap.
+          jump(6085,6280);standingJump(270);
+          until(()=>x()<=6222,"left");until(()=>player.downwardForce===0);
+          expect(feet()===410,"Lost the lower cap");
+          jump(6360,6580);standingJump(236);
+          hold(30,"down");
+          expect(cave().found,"Could not reach the moth from below");
+          jump(6672,6840);
         } else {
           jump(6085,6259);jump(6360,6540);jump(6630,6822);
         }
@@ -107,11 +123,16 @@ async function check() {
         jump(8915,9072);falls(9230,64);
         go(9370);vent(75);jump(9372,9535);go(9632);vent(0);jump(9632,9810);
         if(high) await retry("pit",9870,"right");
-        jump(10674,10856);jump(10831,10709);jump(10714,10842);jump(10967,11148);
+        go(10614);standingJump(522);
+        jump(10674,10856);standingJump(442);
+        jump(10831,10709);expect(feet()===294,"Missed the switchback");
+        jump(10714,10842);expect(feet()===222,"Missed the top shelf");
+        jump(10967,11148);
         falls(11460,105);jump(11665,11865);
         if(high) {
-          hold(52);
+          hold(52);draw();
           expect(!Cavern.floor(11865,281),"Crust stayed solid");
+          hold(29);draw();
           await retry("pit",11190);
           falls(11460,105);jump(11665,11865);
         }
@@ -119,13 +140,13 @@ async function check() {
         if(high) await retry("pit",13130,"right");
         go(13576);vent(90);jump(13590,13770);jump(13864,14009);
         go(14113);vent(36);jump(14118,14308);falls(14460,125);jump(14673,14884);
-        expect(cave().exit && cave().found===high,"Missed boulder or wrong moth");
+        expect(cave().exit && cave().found===(route!=="low"),"Missed boulder or wrong moth");
         hold(108,"leftup");draw();
         expect(!endState && feet()>VIEW_H,"Boulder did not follow the fall");
         until(()=>endState);
         expect(endState==="win" && modalTitle.textContent===level.win.title,"No victory");
-        return {high,total,retries};
-      },high);
+        return {route,total,retries};
+      },route);
       await page.evaluate(()=>modalEl.click());
       await page.waitForFunction(()=>levelId==="lavaRun" && running,null,{polling:50,timeout:15000});
       await page.evaluate(()=>{

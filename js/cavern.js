@@ -16,17 +16,21 @@ const Cavern = (() => {
     [0,990,492],[1110,1370,402],[1510,2140,485],[2290,2660,429],
     [4090,4600,465],[5610,6100,495],[7340,7920,444],
     [8080,8270,384],[8440,8920,460],[9060,9380,392],[9520,9640,340],
-    [9790,10680,475],[10820,11000,426],[11130,11680,243],
+    [9790,10680,522],[10820,11000,442],[11130,11680,243],
     [13070,13600,457],[13750,13870,407],[14000,14130,320],[14280,14680,390]
   ];
   const roosts=[
     {x:4450,y:465,caps:[[4730,4880,384],[5010,5140,308],[5310,5460,414]]},
-    {x:5830,y:495,caps:[[6240,6370,462],[6520,6640,490],[6800,6915,454],[7050,7190,392],
+    // Both pairs of stacked caps are a standing jump apart (140, 142).
+    {x:5830,y:495,caps:[[6210,6370,410],[6480,6640,378],[6800,6915,454],[7050,7190,392],
       [6000,6120,370],[6250,6360,270],[6500,6690,236]]}
   ];
   const baby=[6595,236];
-  const spire=[[10590,10720,306],[10830,10980,236]];
+  // A jump rises 168px. Leave a whole foal of daylight above a vertical
+  // jump from either bank, and a broad lip to catch the jump back left.
+  const spire=[[10570,10758,294],[10830,10980,222]];
   const crust=[[11840,11990,281],[12160,12300,392],[12450,12610,310],[12760,12900,386]];
+  const splitAt=50, resetAt=195;
   const ball=[14855,15035,440];
   const teeth=[3150,3640];
   const ferry={start:2825,stop:3930,top:525,duration:258};
@@ -87,7 +91,7 @@ const Cavern = (() => {
   }
   function broken(i) {
     const at=state().cracks[i];
-    return at!==undefined && tickCount-at>=50;
+    return at!==undefined && tickCount-at>=splitAt;
   }
   function floor(x,y) {
     const s=state();
@@ -205,7 +209,7 @@ const Cavern = (() => {
       if((cx()-x)**2+dy*dy<29**2) return finish("scalded");
     }
     crust.forEach(([l,r,y],i)=>{
-      if(s.cracks[i]!==undefined && tickCount-s.cracks[i]>=195) delete s.cracks[i];
+      if(s.cracks[i]!==undefined && tickCount-s.cracks[i]>=resetAt) delete s.cracks[i];
       if(s.cracks[i]===undefined && at((l+r)/2,y,(r-l)/2+14)) s.cracks[i]=tickCount;
     });
   }
@@ -435,17 +439,66 @@ const Cavern = (() => {
     },tickCount*.06);
   }
 
+  // The cracks are also the cuts for the falling pieces, in a 150px cell.
+  const leftCut="M37 -7L61 17 46 28 72 52 69 98";
+  const rightCut="M111 -7L94 17 100 29 72 52";
+  const shards=[
+    [29,28,-1,new Path2D(leftCut+"H-8V-7Z")],
+    [74,16,0,new Path2D(rightCut+"L46 28 61 17 37 -7Z")],
+    [117,28,1,new Path2D(rightCut+"L69 98H158V-7Z")]
+  ];
+  function crumble([l,r,y],age) {
+    const width=r-l,water=heatLine(l),depth=water-y;
+    if(age>84) return;
+    for(const [pivot,h,side,cut] of shards) {
+      const lift=side===0?2.7:1.2, gravity=.33;
+      const hit=(lift+Math.sqrt(lift*lift+4*gravity*(depth-h)))/(2*gravity);
+      const vx=side*1.65;
+      const center=l+pivot*width/150;
+      const drop=gravity*age*age-lift*age;
+      if(drop<depth+70) {
+        g.save();
+        g.beginPath();g.rect(l-100,y-60,width+200,depth+60);g.clip();
+        local(center+vx*age,y+h+drop,()=>{
+          g.scale(width/150,1);g.translate(-pivot,-h);g.clip(cut);
+          sprite(1,-5,-6,160,width*.56);
+          g.beginPath();g.rect(0,2,150,width*.49-6);g.clip();
+          paint(leftCut+rightCut,null,"#ffb23b",4);
+        },age*(side*.048-.017));
+        g.restore();
+      }
+      // Each impact has its own flare, spray and slower curl of steam.
+      const t=age-hit, x=center+vx*hit;
+      if(t<0 || t>53) continue;
+      const u=t/53;
+      glow(x,water,100,(1-u)**3);
+      lit(x,water,147,1-u);
+      oval(x,water,12+58*u,7*(1-u),"#fff193");
+      for(let k=0;k<10;k++) {
+        const f=t/(19+chance(k+pivot)*17);
+        if(f<1) oval(x+(k-4.5)*19*f,water-(205+136*chance(k+2))*f*(1-f),
+          4-2*f,7-4*f,k%2?"#fff685":"#ff8718");
+      }
+      g.save();puff(x+side*23*u,water-107*u,15+29*u,"255,204,138",.65*sin(PI*u));g.restore();
+    }
+  }
+
   function shelf(p,i) {
     const [l,r,y]=p;
-    if(i!==undefined && broken(i)) return;
     const a=state().cracks[i];
     const t=a===undefined?0:tickCount-a;
     const w=r-l;
+    if(broken(i)) {
+      crumble(p,t-splitAt);
+      return;
+    }
     local(l+(t>0?sin(t*1.8)*t*.055:0),y,()=>{
       sprite(1,-5,-6,w+10,w*.56);
       if(i!==undefined) {
         g.scale(w/150,1);
-        paint("M37 2L61 17 46 28 72 52 69 75 M111 3L94 17 100 29 73 44",null,t?"#ffed78":"#541529",t?2+t*.04:2);
+        g.save();g.beginPath();g.rect(0,2,150,w*.5-5);g.clip();
+        paint(leftCut+rightCut,null,t?"#ffed78":"#541529",t?2+t*.04:2);
+        g.restore();
         for(let j=0;j<6;j++) {
           const f=frac(j/6+tickCount/45);
           oval(20+110*chance(j+i*35),40+95*f*f,2,3,t?"#ffa135":"#ac674b");
@@ -552,6 +605,17 @@ const Cavern = (() => {
           moth(mix(x+9+43*cos(t*.039),cx(),settle),mix(y-115+12*sin(t*.072),feet()-40,settle),47,true);
         }
       }
+      // Paint the stems first. The tall stems used to cut right through
+      // the landing surfaces of the two lower caps.
+      caps.forEach(([l,r,h],j)=>{
+        const open=capSize(i,j);
+        if(!open || !nearView([l,r],v)) return;
+        local((l+r)/2,h+(1-open)*37,()=>{
+          g.scale(open,open);
+          paint("M-12 32Q-43 99 -9 164T-18 512H28Q60 273 10 156T12 32Z",grad(25,210,"#a14355","#562249","#21102e"));
+          paint("M-8 40Q-37 100 -5 162T-5 462",null,grad(48,176,"#ffbd56","#ba4b55","#2e1333"),3);
+        });
+      });
       caps.forEach(([l,r,h],j)=>{
         if(!nearView([l,r],v)) return;
         const width=r-l,c=(l+r)/2,open=capSize(i,j);
@@ -564,10 +628,15 @@ const Cavern = (() => {
         }
         local(c,h+(1-open)*37,()=>{
           g.scale(open,open);
-          paint("M-12 32Q-43 99 -9 164T-18 512H28Q60 273 10 156T12 32Z",grad(25,210,"#a14355","#562249","#21102e"));
-          paint("M-8 40Q-37 100 -5 162T-5 462",null,grad(48,176,"#ffbd56","#ba4b55","#2e1333"),3);
           glow(0,14,width*.77,.54);
           sprite(5,-width*.56,-5,width*1.12,65);
+          if(open===1) {
+            const landed=at(c,h,width/2+14);
+            const rim=new Path2D();
+            rim.moveTo(-width/2,11);rim.quadraticCurveTo(0,-9,width/2,11);
+            paint(rim,null,landed?"#fffac8":"#ffd76abf",landed?4:2);
+            if(landed) glow(0,2,width*.55,.67);
+          }
           lit(c,h,151,.92);
           for(let k=0;k<6;k++) {
             const f=frac(t/85+k/6);
@@ -651,7 +720,7 @@ const Cavern = (() => {
     });
     for(const p of basalt) if(nearView(p,v)) rock(p);
     for(const [x,y,w] of [[54,492,161],[1188,402,97],[2290,429,92],[4075,465,124],
-      [7342,444,107],[8776,460,145],[9790,475,109],[10347,475,171],[11125,243,81],
+      [7342,444,107],[8776,460,145],[9790,522,109],[10347,522,171],[11125,243,81],
       [13270,457,147],[14599,390,102]]) {
       if(nearView([x,x+w],v)) sprite(9,x,y-w*.62,w);
     }
@@ -774,7 +843,7 @@ const Cavern = (() => {
     else if(roosts.some((r,i)=>s.bloom[i]===null && Math.abs(x-r.x)<=174))
       text="Hold ↓ by the mushrooms to call a moth";
     else if(x>7540 && x<7760) text="Drips warn of a lavafall";
-    else if(x>10610 && x<11125 && feet()>340) text="Climb back to the left ↖";
+    else if(x>10790 && x<11125 && feet()>340) text="Climb back to the left ↖";
     else if(x>11560 && x<11900) text="The crust is cracking!";
     else if(tickCount-s.flagAt<70) text="Checkpoint";
     else if(tickCount<224 && !s.flag) text="Lava Cave";
