@@ -18,12 +18,13 @@ async function check() {
         if (seen.has(outfit)) return;
         seen.add(outfit);
         const side=MOMO.frame;
-        expect(momoSheet.naturalWidth===6*side && momoSheet.naturalHeight===5*side,"wrong sheet size");
+        const rows=outfit==="winter" ? {...MOMO.rows,...MOMO.winterRows} : MOMO.rows;
+        expect(momoSheet.naturalWidth===6*side && momoSheet.naturalHeight===Object.keys(rows).length*side,"wrong sheet size");
         const cell=document.createElement("canvas");
         cell.width=cell.height=side;
         const g=cell.getContext("2d",{willReadFrequently:true});
         let pose;
-        for (const [action,row] of Object.entries(MOMO.rows)) {
+        for (const [action,row] of Object.entries(rows)) {
           const count=action==="run" || action==="hide" ? 6 : 4;
           for (let col=0;col<6;col++) {
             g.clearRect(0,0,side,side);

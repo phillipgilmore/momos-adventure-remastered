@@ -32,7 +32,7 @@ const use=id=>'<use xlink:href="#'+id+'"/>';
 
 // Keep the amber band, pupil and pin light legible in an eye six pixels wide.
 function eye(far,look,expression) {
-  const shut=expression==="joy" || expression==="blink";
+  const shut=expression==="joy" || expression==="blink" || expression==="glide";
   const pos=far ? 1 : 3.4;
   const lashes=shut ? "M-13 5 Q-2 -10 11 4" : "M-13 4 C-14 -16 8 -18 11 0";
   const wink=expression==="blink";
@@ -40,7 +40,7 @@ function eye(far,look,expression) {
     oval(-2.2,-6.4,3.3,3.5,"#fff")+oval(3.2,6.7,1.3,1.3,"#fff7bc");
   const globe=path("M-12 5 C-15 -17 9 -18 11 0 Q12 8 9 11 Q-10 15 -12 5Z",white,ink,1.5)
     +at(pos,look,pupil);
-  const lashLine=wink ? "M-12 0 Q0 12 10 1" : lashes;
+  const lashLine=wink ? "M-12 0 Q0 12 10 1" : expression==="glide" ? "M-14 4 Q-2 -13 11 3" : lashes;
   const edge=far ? "M7 -8 Q14 -8 15 -14 Q16 -6 10 -4Z" :
     "M-10 -7 Q-15 -5 -18 -10 Q-17 -4 -12 -2 L-17 -3 Q-15 1 -11 2Z";
   const brow=expression==="surprise" ? "M-12 -16 Q-7 -26 3 -18 Q-6 -21 -12 -16" :
@@ -49,12 +49,19 @@ function eye(far,look,expression) {
     (shut ? "" : path(edge,ink))+(far ? "" : path(brow,stripe)));
 }
 
-function muzzle(expression) {
+function muzzle(expression,wind) {
   const rim="#551d3b";
   let mouth=line("M-11 1 Q-4 14 10 3",rim,2.4)+line("M-13 2 L-10 0",rim,1.6);
   if (expression==="run" || expression==="joy") {
     mouth=path("M-12 0 Q-3 5 10 0 C8 17 -9 18 -12 0Z","#651a31",rim,2.2)
       +path("M-8 7 Q-2 5 4 9 Q-3 15 -8 7","#ff7687")+line("M-13 1 L-11 -1",rim,2);
+  }
+  if (expression==="glide") {
+    // The near corner of the grin follows the cheek. Keep the nose still.
+    const corner=-16-1.4*wind;
+    mouth=path(`M${corner} -1 Q-2 5 14 -2 C10 19 -10 21 ${corner} -1Z`,"#53162d",rim,2.5)
+      +path("M-10 7 Q-4 4 6 8 Q-2 17 -10 7Z","#ff8092")
+      +line(`M${corner-1} 1 l2 -4`,rim,2.2);
   }
   if (expression==="surprise") mouth=oval(1,7,4.5,5.5,"#5a1e33")+oval(1,10,2.6,1.6,"#ff8992");
   if (expression==="hide") mouth=line("M-7 5 Q-4 9 0 5 Q4 9 7 5",rim,2.7);
@@ -63,16 +70,22 @@ function muzzle(expression) {
     +path("M-7 -7 C-10 -13 -1 -12 -3 -5Z M9 -7 C8 -13 15 -13 12 -6Z","#ad3658")
     +mouth);
 }
-function face(expression,diving=false) {
+function face(expression,diving=false,wind=0) {
   const look=expression==="surprise" ? 1.8 : expression==="run" ? -1 : 0;
-  const outline="M-42 2 C-42 -19 -26 -37 -2 -37 Q24 -37 35 -15 C48 10 32 34 12 38 C-14 43 -41 27 -42 2Z";
-  const markings=path("M-41 -6 Q-31 -10 -20 -2 Q-31 -3 -40 5Z M-38 12 Q-29 4 -19 7 Q-29 11 -32 21Z M-24 -30 Q-16 -36 -10 -35 L-3 -21 Q-14 -30 -24 -30Z M-6 -36 L4 -36 Q10 -28 9 -17 Q4 -27 -6 -36Z M9 -35 Q19 -33 20 -28 L20 -21Z",stripe);
+  // The wind lifts just the soft patch between her stripe and scarf.
+  const gliding=expression==="glide";
+  const cheek=gliding ? `C-5 41 -26 ${36-2*wind} -37 ${26-2*wind} Q${-51-6*wind} 17 -42 2Z` : "C-14 43 -41 27 -42 2Z";
+  const dimple=gliding ? line(`M${-14-3*wind} ${18-2*wind} q4 -5 10 -3`,"#a57999",2.3) : "";
+  const outline="M-42 2 C-42 -19 -26 -37 -2 -37 Q24 -37 35 -15 C48 10 32 34 12 38 "+cheek;
+  const side=gliding ? `M${-42-2*wind} 10 Q-31 3 -19 7 Q-32 10 ${-38-2*wind} ${22-2*wind}Z` : "M-38 12 Q-29 4 -19 7 Q-29 11 -32 21Z";
+  const markings=path("M-41 -6 Q-31 -10 -20 -2 Q-31 -3 -40 5Z "+side+" M-24 -30 Q-16 -36 -10 -35 L-3 -21 Q-14 -30 -24 -30Z M-6 -36 L4 -36 Q10 -28 9 -17 Q4 -27 -6 -36Z M9 -35 Q19 -33 20 -28 L20 -21Z",stripe);
   const eyes=expression==="hide" ? squeezed :
     at(-4,1,eye(false,look,expression))+at(27,-2,eye(true,look,expression));
   return path(outline,coat,ink,3.4)
     +path("M-40 4 Q-32 22 -15 25 Q9 33 28 24 C13 45 -32 40 -40 4","#d5bacc")
     +line("M-39 -4 Q-36 -20 -21 -29","#fff2b1",2.9)
-    +markings+(diving ? use("goggles") : "")+eyes+(diving ? use("glints") : "")+(expression==="hide" ? at(12,21,size(1.1,.92,muzzle(expression))) : at(20,21,muzzle(expression)));
+    +markings+dimple+(diving ? use("goggles") : "")+eyes+(diving ? use("glints") : "")
+    +(expression==="hide" ? at(12,21,size(1.1,.92,muzzle(expression))) : at(20,21,muzzle(expression,wind)));
 }
 define("ear",path("M-9 3 C-17 -4 -15 -26 -6 -37 Q8 -31 11 -14 Q13 -3 6 4Z",coat,ink,3.1)+
   path("M-7 0 Q-14 -11 -6 -30 Q6 -21 6 -3Z",paint("earPink"))+
@@ -225,7 +238,7 @@ function head(outfit,expression,ears,bob=0) {
   }
   if (isDiving) behind=tilt(flat ? -24 : 0,use("snorkel"));
   const mane=cap ? "" : tilt(-ears*.135,use("mane"));
-  const faceArt=use(isDiving ? "dive-"+expression : expression);
+  const faceArt=expression==="glide" ? face(expression,false,bob) : use(isDiving ? "dive-"+expression : expression);
   return behind+pair+faceArt+mane+front;
 }
 
@@ -328,6 +341,20 @@ function pillow(outfit,bounce,inkOnly) {
     skull(head(outfit,"hide",0,bounce))+bubble;
 }
 
+// Hooves forward on the ice, legs trailing on takeoff, then reaching
+// for the landing. One small gust ripples her cheek, pom-pom and scarf.
+function skiRows() {
+  const wind=[0,1,.2,-.8];
+  return [
+    wind.map(w=>pose("winter",130,[46,-46,-9,14+w*3],
+      [[18,42,-5],[31,41,5],[5,47,-6],[17,45,4]],23+w*5,"glide",0,0,w)),
+    wind.map(w=>pose("winter",122,[49,-42,-9,21+w*4],
+      [[-12,32,-4],[40,14,9],[-28+w*3,44-w*3,-5],[29,21-w*3,11]],30-5*w,"glide",-14,0,w)),
+    wind.map(w=>pose("winter",118,[49,-42,-8,13+w*4],
+      [[-14,35,-6],[22,42+w*3,6],[-25,43-w*2,-5],[17-w*4,39+w*3,6]],43+4*w,"glide",8,0,w))
+  ];
+}
+
 // Each transient pose and the final resting pose are paired with the ink
 // that stays visible when she fades. See animateMomo and drawMomo in game.js.
 function rowsFor(outfit) {
@@ -348,7 +375,8 @@ function rowsFor(outfit) {
     wave.map(k=>pose(outfit,117+k,[49,-40,5+k,3+k*4],
       [[-14,35,-6],[16,47+k*3,6],[-25,45-k*2,-5],[20-k*5,42+k*3,6]],
       42+3*k,"surprise",9,16-12*k,-k*3)),
-    hides
+    hides,
+    ...(outfit==="winter" ? skiRows() : [])
   ];
 }
 
@@ -359,7 +387,8 @@ for (const outfit of requested.length ? requested : outfits) {
   if (!outfits.includes(outfit)) throw new Error("Unknown outfit: "+outfit);
   const rows=rowsFor(outfit);
   const frames=rows.map((row,i)=>row.map((frame,j)=>at(224*j,224*i,frame)).join("\n")).join("\n");
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1344" height="1120" viewBox="0 0 1344 1120">\n'+
+  const height=224*rows.length;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1344" height="${height}" viewBox="0 0 1344 ${height}">\n`+
     '<defs>'+defs.join("\n")+'</defs>\n<g stroke-linejoin="round" stroke-linecap="round">'+frames+'</g></svg>\n';
   const name="momo_"+outfit;
   writeFileSync(join(root,"src",name+".svg"),svg);
