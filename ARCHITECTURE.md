@@ -64,7 +64,7 @@ Glacier Sleepers are Grabwell’s cold-weather specialists. In `tickSleeper`, on
 
 The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket use the shared Grabwell patrol logic until boarding. The launch doors and the guards’ reactions follow the rocket clock. Run `node tools/check_ice_world.cjs` against the preview to test the Sleepers, aurora, both exits, all three checkpoints and the patrol. See the [Ice World review and captures](docs/ice-world/README.md).
 
-Lava Cave uses `js/cavern.js` and the three painted sheets in `art/cave/`. Edit the ledges in that script. `Cavern.map()` builds basalt and magma collision directly from the coordinates used for drawing. `Cavern.floor()` handles the moving and one-way surfaces. Each waterfall and jet shares one clock between its warning, drawing and contact test. The old cave painting and drop-in map are unused.
+Lava Cave uses `js/cavern.js` and the three painted sheets in `art/cave/`. Edit the ledges in `js/cavern.js`. The cave also uses `js/magma.js` and three assets in `art/run/` for the egg, the vent rocks and the moth alarm. `Cavern.map()` builds basalt and magma collision directly from the coordinates used for drawing. `Cavern.floor()` handles the moving and one-way surfaces. Each waterfall and jet shares one clock between its warning, drawing and contact test. The old cave painting and drop-in map are unused.
 
 The opening follows Momo, pans to the stranded Rookie and returns control at normal scale. The bridge Rookie watches the broken planks until he spots her. When the salamander burns his net, hold Down for 24 ticks to shelter the moth and earn the crossing. The first checkpoint remembers the welcome. Jump onto the salamander and hold Down under the low teeth.
 
