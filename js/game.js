@@ -319,11 +319,8 @@ function walk(b) {
   // As in the original, whatever starts buried stays stuck where it is.
   if (b.buried === undefined) b.buried = startsBuried(b);
   if (b.buried) {
-    if (b === player && level && level.tubeLight && !tubeScripted()) clearPlayerBuried();
-    else {
-      b.speed = 0;
-      return;
-    }
+    b.speed = 0;
+    return;
   }
   if (b.downwardForce < 0) {
     b.jumpHeight += -b.downwardForce * b.jumpGain;
@@ -355,16 +352,6 @@ function walk(b) {
   }
   b.y += b.downwardForce;
   liftOutOfGround(b);
-}
-
-// The original game's movement, kept for the lava ball. It is bigger than its tunnel,
-// so it cannot stand on the floor. It rolls along sunk into the rock, as it always did.
-function sink(b) {
-  const standing = solidAt(leading(b), b.y + b.h - 1) || solidAt(trailing(b), b.y + b.h - 1);
-  b.downwardForce = standing ? 0 : level.gravity;
-  if (b.speed !== 0 && solidAt(leading(b) + b.speed, b.y + b.h * 0.66)) b.speed = 0;
-  b.x += b.speed;
-  b.y += b.downwardForce;
 }
 
 // Small magma hazards: race downhill and launch off the spike ramps.
@@ -475,7 +462,7 @@ function overPit(b) {
 }
 
 // The original catch test: boxes overlap, and the bottom quarter of the enemy is forgiven.
-// `full` ignores that forgiveness — used for the lava-run timer boulder you cannot hop.
+// `full` ignores that forgiveness.
 function touching(enemy, other, full) {
   const top = full ? enemy.y : enemy.y + enemy.h * 0.25;
   return enemy.x + enemy.w >= other.x && enemy.x <= other.x + other.w &&
@@ -748,120 +735,8 @@ function surfaceAt(x) {
   return -1;
 }
 
-// Walkable crest for the timer boulder (skips the low cave roof band).
-function runSurfaceAt(x) {
-  const max = collision.height - 2;
-  for (let y = 40; y < max; y += 1) {
-    if (solidAt(x, y) && !solidAt(x, y - 1)) return y;
-  }
-  return -1;
-}
-
-// Underside of the cave ceiling at x, or -1 when there is no low roof.
-function ceilingAt(x) {
-  let y = 0;
-  while (y < 170 && solidAt(x, y)) y += 1;
-  if (y < 10 || y >= 170) return -1;
-  return y - 1;
-}
-
-function magmaPoolX() {
-  return level.magmaPoolX || 4810;
-}
-
-// Top of a magma pit column, or -1.
-function pitSurfaceAt(x) {
-  for (let y = 300; y < collision.height - 4; y += 1) {
-    if (cellAt(x, y) === PIT) return y;
-  }
-  return -1;
-}
-
-// Roiling end pool: bubbles and heat blips while Momo is near (or during eruption telegraph).
-function tickMagmaPool() {
-  if (!level.magmaPoolX) return;
-  const pool = magmaPoolX();
-  const nearPool = player.x + VIEW_W >= pool - 200 && player.x <= pool + VIEW_W;
-  if (!nearPool && !shared.eruptWarn && !(shared.eruptFlash > 0)) return;
-  const bursts = (shared.eruptWarn ? 8 : 4) + (tickCount % 11 === 0 ? 3 : 0);
-  for (let n = 0; n < bursts; n += 1) {
-    if (Math.random() > (shared.eruptWarn ? 0.45 : 0.7)) continue;
-    const x = pool - 40 + Math.random() * 260;
-    const y = pitSurfaceAt(x);
-    if (y < 0) continue;
-    addEffect("lavaBubble", x, y + 2 + Math.random() * 10,
-      (Math.random() - 0.5) * 1.1, -1.6 - Math.random() * (shared.eruptWarn ? 3.5 : 2.4),
-      3 + Math.random() * 9, Math.random() > 0.45 ? "#ff9a28" : "#ffe45c");
-  }
-}
-
-function drawMagmaPool(view) {
-  if (!level.magmaPoolX) return;
-  const pool = magmaPoolX();
-  if (pool + 280 < view.x || pool - 50 > view.x + view.w) return;
-  // Soft heat shimmer / swell across the pool mouth.
-  for (let i = 0; i < 8; i += 1) {
-    const x = pool - 30 + i * 36 + Math.sin(tickCount / 8 + i * 0.9) * 14;
-    const y = pitSurfaceAt(x);
-    if (y < 0) continue;
-    const swell = 12 + Math.sin(tickCount / 6 + i * 1.4) * 7;
-    ctx.globalAlpha = 0.28 + 0.14 * Math.sin(tickCount / 4 + i);
-    ctx.fillStyle = i % 2 ? "#ffb14a" : "#ff5a12";
-    ctx.beginPath();
-    ctx.ellipse(x - view.x, y - view.y + 5, swell, 6 + swell * 0.18, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
-
-// Melt and sink into the end magma pool — the leap past it is Momo's alone.
-function sinkIntoMagmaPool(e) {
-  e.sinking = true;
-  e.melt = (e.melt || 0) + 1;
-  e.speed = 0;
-  e.downwardForce = 0;
-  const cx = e.x + e.w * 0.5;
-  const t = Math.min(1, e.melt / 95);
-  const size = Math.max(36, (e.baseSize || e.w) * (1 - t * 0.72));
-  e.w = size;
-  e.h = Math.max(20, size * (1 - t * 0.55));
-  e.x = cx - e.w * 0.5;
-  e.y += 1.2 + t * 2.2;
-  if (e.melt % 3 === 0) {
-    addEffect("lavaBubble", e.x + Math.random() * e.w, e.y + e.h * 0.55,
-      (Math.random() - 0.5) * 1.5, -1.5 - Math.random() * 2,
-      4 + Math.random() * 6, "#ffb14a");
-  }
-  if (e.melt > 100 || e.h < 24) e.gone = true;
-}
-
-function timerBoulder() {
-  for (let i = 0; i < enemies.length; i += 1) {
-    if (enemies[i].timerBoulder) return enemies[i];
-  }
-  return null;
-}
-
-// Chase start: boulder on the run slope, clearly behind Momo (never overlapping her feet).
-function placeChaseBoulderBehind(b) {
-  if (!b || !player) return;
-  b.intro = false;
-  b.speed = 0;
-  b.downwardForce = 0;
-  b.w = b.baseSize;
-  b.h = b.baseSize;
-  const behind = Math.max(260, b.w + 80);
-  const feetX = player.x - behind;
-  b.x = feetX - b.w * 0.5;
-  const probe = b.x + b.w * 0.55;
-  let surf = runSurfaceAt(probe);
-  if (surf < 0) surf = runSurfaceAt(probe + 20);
-  if (surf < 0) surf = runSurfaceAt(probe - 20);
-  if (surf >= 0) b.y = surf - b.h + (b.sunk || 0);
-}
-
 function tubeScripted() {
-  return !!(shared.intro && shared.intro.phase !== "run");
+  return !!level?.lavaRun && LavaRun.scripted();
 }
 
 function sunScripted() {
@@ -875,138 +750,14 @@ function anyScripted() {
 function clearPlayerBuried() {
   if (!player) return;
   const sx = player.x + player.w * 0.5;
-  let surf = surfaceAt(sx);
-  if (surf < 0) surf = runSurfaceAt(sx);
+  const surf = surfaceAt(sx);
   if (surf >= 0) player.y = surf - player.h;
   liftOutOfGround(player);
   player.buried = false;
 }
 
-function seatBoulderOnFloor(b) {
-  if (!b) return;
-  const probe = b.x + b.w * 0.55;
-  let surf = runSurfaceAt(probe);
-  if (surf < 0) surf = runSurfaceAt(probe + 20);
-  if (surf < 0) surf = runSurfaceAt(probe - 20);
-  if (surf >= 0) b.y = surf - b.h + (b.sunk || 0);
-}
-
-// The opening plays itself and hands over the controls at the end, with a "!" over Momo's head.
-function endTubeIntro() {
-  const intro = shared.intro;
-  const b = timerBoulder();
-  intro.phase = "run";
-  intro.glow = 1;
-  intro.bangUntil = tickCount + 75;   // the "!" stays up for the first moments of play
-  player.scripted = false;
-  player.speed = 0;
-  player.downwardForce = 0;
-  clearPlayerBuried();
-  b.intro = false;
-  b.speed = 0;
-  b.x = Math.min(b.x, player.x - b.w - 100);   // never hand over with the boulder on top of her
-  seatBoulderOnFloor(b);
-  b.rollAt = tickCount + 40;          // it settles for a beat before it starts to roll
-}
-
-function prepareLavaRunPlayer() {
-  if (!level.tubeLight) return;
-  player.buried = false;
-  clearPlayerBuried();
-  player.speed = 0;
-  player.downwardForce = 0;
-  if (level.tubeIntro) beginTubeIntro();
-  else {
-    shared.intro = { phase: "run", glow: 1 };
-    player.scripted = false;
-    placeChaseBoulderBehind(timerBoulder());
-  }
-}
-
-// The opening, before the player has control: Momo stands in the dark, the boulder's light pours in
-// from above, and she leaps clear to the right of where it comes down.
-const TUBE_INTRO = {
-  dark: 55,        // ticks of darkness before any light
-  glow: 80,        // ticks the light takes to build, while the boulder is still above the screen
-  hang: 320,       // how far above the screen the boulder starts
-  leapSpeed: 8,    // how fast Momo leaps sideways
-  leapRise: 13,    // ticks she rises for
-  plungeWait: 8,   // ticks after she takes off before the boulder drops in
-  plunge: 12       // how fast it drops
-};
-
-function beginTubeIntro() {
-  const b = timerBoulder();
-  shared.intro = { phase: "dark", t: 0, age: 0, glow: 0, slammed: false };
-  player.scripted = true;
-  player.facing = 1;
-  b.intro = true;
-  b.w = b.baseSize;
-  b.h = b.baseSize;
-  b.speed = 0;
-  // It comes down right where she is standing.
-  b.x = player.x + player.w * 0.5 - b.w * 0.5;
-  seatBoulderOnFloor(b);
-  shared.intro.restY = b.y;
-  b.y = -b.h - TUBE_INTRO.hang;
-}
-
-function tickTubeIntro() {
-  const intro = shared.intro;
-  const b = timerBoulder();
-  intro.t += 1;
-  intro.age += 1;
-  // Whatever happens, the controls are never locked for long.
-  if (intro.age > 360) {
-    endTubeIntro();
-    return;
-  }
-
-  if (intro.phase === "dark") {
-    if (intro.t > TUBE_INTRO.dark) {
-      intro.phase = "glow";
-      intro.t = 0;
-    }
-  } else if (intro.phase === "glow") {
-    // The light arrives before the boulder does: it sinks toward the top of the screen, brightening.
-    intro.glow = intro.t / TUBE_INTRO.glow;
-    b.y = -b.h - TUBE_INTRO.hang * (1 - intro.glow);
-    if (intro.glow >= 1) {
-      intro.phase = "leap";
-      intro.t = 0;
-      player.downwardForce = level.player.jump;
-      player.jumpHeight = 0;
-      player.squash = -1;
-      kickDust([-0.8, 0.8]);
-      if (level.jumpSound) playEffect(level.jumpSound);
-    }
-  } else {
-    // She leaps to the right, and the boulder slams down where she stood.
-    const landed = intro.t > TUBE_INTRO.leapRise && onGround(player);
-    player.speed = landed ? 0 : TUBE_INTRO.leapSpeed;
-    if (intro.t === TUBE_INTRO.leapRise) {
-      player.downwardForce = level.gravity;
-      player.jumpHeight = 0;
-    }
-    if (!intro.slammed && intro.t > TUBE_INTRO.plungeWait) {
-      b.y = Math.min(intro.restY, b.y + TUBE_INTRO.plunge);
-      if (b.y === intro.restY) {
-        intro.slammed = true;
-        for (let i = 0; i < 8; i += 1) {
-          addEffect("lavaBubble", b.x + Math.random() * b.w, b.y + b.h * 0.65,
-            (Math.random() - 0.5) * 3, -2 - Math.random() * 2.5, 4 + Math.random() * 5, "#ffb14a");
-          addEffect("puff", b.x + Math.random() * b.w, b.y + b.h - 4,
-            (Math.random() - 0.5) * 2, -0.4, 5 + Math.random() * 4);
-        }
-      }
-    }
-    if (landed && intro.slammed) endTubeIntro();
-  }
-}
-
-// The "!" over Momo's head as the opening ends: time to run.
 function drawIntroBang(view) {
-  const until = (shared.intro && shared.intro.bangUntil) || (shared.sunIntro && shared.sunIntro.bangUntil) || 0;
+  const until = shared.sunIntro.bangUntil;
   const left = until - tickCount;
   if (!(left > 0)) return;
   const x = Math.round(player.x + player.w * 0.5 - view.x);
@@ -1022,148 +773,6 @@ function drawIntroBang(view) {
   ctx.strokeText("!", x, y);
   ctx.fillText("!", x, y);
   ctx.restore();
-}
-
-// Lava Run timer boulder: stays on Momo's slope, grows, melts in the pool.
-function chaseTimerBoulder(e) {
-  if (e.intro) return;
-  if (e.sinking || e.gone) {
-    if (!e.gone) sinkIntoMagmaPool(e);
-    return;
-  }
-  // Fresh from the opening it sits a beat, then picks up speed, so the "!" leaves time to react.
-  const rolling = tickCount - (e.rollAt || 0);
-  if (rolling < 0) return;
-  const sprint = level.player.speed;
-  const pool = magmaPoolX();
-  const chaseGap = e.w * 0.52 + 48;
-  const heel = Math.min(player.x - chaseGap, pool - e.w * 0.55);
-  e.speed = (sprint / 1.18) * clamp(rolling / 60, 0.3, 1);
-  e.facing = 1;
-  e.x += e.speed;
-  if (e.x > heel) e.x = heel;
-
-  const grow = clamp(e.x / 4200, 0, 1);
-  const size = e.baseSize + (e.maxSize - e.baseSize) * grow;
-  const feetX = e.x + e.w * 0.5;
-  e.w = size;
-  e.h = size;
-  e.x = feetX - e.w * 0.5;
-  if (e.x > heel) e.x = heel;
-  // At the bottom of the run it comes to rest against the lip of the pool, and stops turning.
-  e.held = e.x >= pool - e.w * 0.55 - 0.5;
-  if (e.held) e.speed = 0;
-
-  if (e.x + e.w * 0.45 >= pool) {
-    sinkIntoMagmaPool(e);
-    return;
-  }
-
-  const probe = e.x + e.w * 0.55;
-  let surf = runSurfaceAt(probe);
-  if (surf < 0) surf = runSurfaceAt(probe - 16);
-  if (surf < 0) surf = runSurfaceAt(probe + 12);
-  if (surf >= 0) {
-    const targetY = surf - e.h + e.sunk;
-    if (targetY < e.y - 2) e.y = Math.max(targetY, e.y - 22);
-    else if (targetY > e.y + 2) e.y = Math.min(targetY, e.y + level.gravity + 4);
-    else e.y = targetY;
-    e.downwardForce = 0;
-  } else {
-    sinkIntoMagmaPool(e);
-  }
-}
-
-// The magma pool erupts on a steady beat. Each blast throws rocks up out of the pool and, a moment later,
-// showers the whole tunnel with them: they come down through the roof and punch on through the floor.
-function tickPoolErupt() {
-  const cfg = level.poolErupt;
-  if (!cfg || tubeScripted()) return;
-  const pool = magmaPoolX();
-  enemies = enemies.filter(function (e) {
-    if (e.timerBoulder && e.gone) return false;
-    if (!e.hazard) return true;
-    if (e.gone) return false;
-    if (e.y > collision.height + 80) return false;
-    return true;
-  });
-  if (shared.eruptFlash > 0) shared.eruptFlash -= 1;
-  if (shared.eruptAt == null) shared.eruptAt = tickCount + cfg.period;
-  const until = shared.eruptAt - tickCount;
-  shared.eruptWarn = until > 0 && until <= 50;
-  if (shared.eruptWarn && tickCount % 4 === 0) {
-    const y = pitSurfaceAt(pool + 60);
-    if (y >= 0) {
-      addEffect("lavaBubble", pool - 20 + Math.random() * 180, y,
-        (Math.random() - 0.5) * 1.4, -2 - Math.random() * 3, 5 + Math.random() * 8, "#ff8a20");
-    }
-  }
-  if (tickCount < shared.eruptAt) return;
-  shared.eruptAt = tickCount + cfg.period;
-  shared.eruptWarn = false;
-  shared.eruptFlash = 22;
-  // The blast itself: rocks shoot up out of the pool and away through the roof.
-  const mouth = pitSurfaceAt(pool + 70);
-  const baseY = mouth >= 0 ? mouth - 10 : 520;
-  for (let i = 0; i < 6; i += 1) {
-    const e = makeEnemy(["magmaChunk", pool + 20 + Math.random() * 120, baseY - Math.random() * 30]);
-    e.erupt = "up";
-    e.vx = -0.5 - Math.random() * 3.5;
-    e.vy = -20 - Math.random() * 7;
-    enemies.push(e);
-  }
-  // The shower: one rock for every stretch of the tunnel, each coming down in its own time.
-  let x = 60 + Math.random() * cfg.spacing;
-  while (x < pool - 60) {
-    const e = makeEnemy(["magmaChunk", x, 0]);
-    e.w = 44 + Math.floor(Math.random() * 18);
-    e.h = e.w;
-    e.y = -e.h - 60;                              // waiting just above the screen
-    e.erupt = "wait";
-    e.wait = 30 + Math.floor(Math.random() * 70);
-    e.vx = (Math.random() - 0.5) * 1.2;
-    e.vy = 4.2 + Math.random() * 0.8;
-    enemies.push(e);
-    x += cfg.spacing * (0.6 + Math.random() * 0.8);
-  }
-}
-
-// A rock from the pool: "up" out of the blast, "wait" above the screen, then "fall" through the tunnel.
-// It fades away as it sinks into the floor: `punched` counts the ticks since it broke through.
-const ROCK_SINK = 12;
-
-function fallMagmaChunk(e) {
-  if (e.erupt === "wait") {
-    e.wait -= 1;
-    if (e.wait <= 0) e.erupt = "fall";
-    return;
-  }
-  e.x += e.vx;
-  e.y += e.vy;
-  if (e.erupt === "up") {
-    e.vy += 0.3;
-    catchMomo(e);
-    if (e.y + e.h < -40) e.gone = true;
-    return;
-  }
-  e.vy += 0.03;
-  if (e.punched) {
-    e.punched += 1;
-    if (e.punched > ROCK_SINK) e.gone = true;
-  }
-  if (!(e.punched > ROCK_SINK / 2)) catchMomo(e);   // spent once it is mostly under the floor
-  const ground = surfaceAt(e.x + e.w * 0.5);
-  if (!e.punched && ground >= 0 && e.y + e.h >= ground) {
-    e.punched = 1;
-    if (!near(e, 1)) return;
-    for (let i = 0; i < 3; i += 1) {
-      addEffect("puff", e.x + Math.random() * e.w, ground,
-        (Math.random() - 0.5) * 1.5, -0.5, 4 + Math.random() * 3);
-      addEffect("lavaBubble", e.x + Math.random() * e.w, ground,
-        (Math.random() - 0.5) * 1, -1, 3, "#ff9a28");
-    }
-  }
-  if (e.y > collision.height + 60) e.gone = true;
 }
 
 // The villagers' pictures come from tools/make_villagers.py. With the box 136 units wide, as Momo's is,
@@ -1998,39 +1607,6 @@ const ENEMIES = {
     },
     draw: drawPatrol
   },
-  lavaBall: {
-    sprite: "lavaBall", w: 180, h: 180,
-    setup: function (e) {
-      e.timerBoulder = true;
-      e.always = true;
-      e.rate = 4;
-      e.baseSize = 180;
-      e.maxSize = 320;
-      e.sunk = 18;
-      e.catchFull = true;
-      e.intro = !!level.tubeIntro;
-    },
-    tick: function (e) {
-      if (e.gone || e.intro) return;
-      if (!near(e, 3) && !e.sinking) return;
-      chaseTimerBoulder(e);
-      if (!e.sinking && touching(e, player, true)) finish("caught");
-    }
-  },
-  // Ceiling-fall rocks from the end pool's eruptions.
-  magmaChunk: {
-    sprite: "magmaChunk", w: 52, h: 52,
-    setup: function (e) {
-      e.hazard = true;
-      e.always = true;
-      e.rate = 3;
-      e.pad = { side: 5, top: 5, bottom: 4 };
-    },
-    tick: function (e) {
-      if (e.gone) return;
-      fallMagmaChunk(e);
-    }
-  },
   stingray: {
     sprite: "stingray", w: 260, h: 83,
     setup: function (e) { e.jumpGain = 1; e.jumpLimit = 0.5; },
@@ -2438,7 +2014,7 @@ function drawLongNeck(view) {
 
 function momoDoing() {
   if (player.ride) return "up";   // the same happy leap all the way down the long-neck and off its tail
-  if (player.hidden) return "hide";
+  if (player.hidden || (level.lavaRun && LavaRun.sliding())) return "hide";
   if (player.downwardForce < 0) return "up";
   // Under water she keeps paddling along while she sinks.
   if (level.water && player.speed !== 0) return "run";
@@ -2765,6 +2341,16 @@ function finish(state) {
 
 // ---------------------------------------------------------------- the game loop
 
+// Forgive a jump tapped just before a landing or just off an edge.
+// Spend both windows together so a second tap cannot jump in midair.
+function caveJump(s) {
+  if (player.downwardForce >= 0 && onGround(player)) s.groundAt = tickCount;
+  if (keys.up && !jumpHeld) s.jumpAt = tickCount;
+  if (tickCount - s.jumpAt > 5 || tickCount - s.groundAt > 4) return false;
+  s.groundAt = s.jumpAt = -10;
+  return true;
+}
+
 function controlMomo() {
   if (anyScripted()) return;
   if (level.rescue) return Sea.swim();
@@ -2775,6 +2361,7 @@ function controlMomo() {
     if (keys.right) player.speed = p.speed * (1 + BIRDS.boost * player.wind);  // a tailwind only helps going right
     if (keys.left) player.speed = -p.speed;
     if (!keys.left && !keys.right) player.speed = 0;
+    if (level.lavaRun && LavaRun.sliding()) player.speed = p.speed;
     if (player.speed !== 0) player.facing = player.speed < 0 ? -1 : 1;
   }
   if (player.rubyRide != null) {
@@ -2795,7 +2382,7 @@ function controlMomo() {
         playEffect(level.jumpSound);
       }
     }
-  } else if (level.cavern ? Cavern.wantsJump() :
+  } else if (level.cavern || level.lavaRun ? caveJump(shared.cavern || shared.run) :
       keys.up && !jumpHeld && (onGround(player) || shared.beachFloating || player.rubyRide != null)) {
     player.rubyRide = null;
     const cart = level.oreSorters && riddenShuttle();
@@ -5496,6 +5083,7 @@ function tick() {
   if (level.rescue && Sea.story()) return;
   if (level.glacier && IceWorld.secretExit()) return;
   if (level.cavern && Cavern.story()) return;
+  if (level.lavaRun && LavaRun.story()) return;
   if (level.sanctuary) return Jungle.tick();
   if (shared.rubyStory) {
     tickRubyStory();
@@ -5535,8 +5123,6 @@ function tick() {
     tickSunIntro();
   } else if (beachScripted()) {
     tickBeachIntro();
-  } else {
-    tickTubeIntro();
   }
   tickServiceLifts();
   if (shared.mineCarts) tickMineCarts();
@@ -5564,8 +5150,6 @@ function tick() {
   if (!riding && !scripting && (keys.left || keys.right) && onGround(player)) player.loud = Math.max(player.loud, 1);
   if (level.birds) tickBirds();
   if (level.lightning) crackle();
-  if (level.poolErupt) tickPoolErupt();
-  if (level.magmaPoolX) tickMagmaPool();
   if (level.rubies) tickRubies();
   if (level.rubblePits) tickMineRubble();
   if (level.mineScanners) tickMineSecurity();
@@ -5578,6 +5162,7 @@ function tick() {
   if (level.checkpoints) saveSpot();
   if (level.glacier) IceWorld.step();
   if (level.cavern) Cavern.step();
+  if (level.lavaRun) LavaRun.step();
   if (level.rescue) Sea.step();
   if (level.beachIntro && !scripting) Beach.step();
   if (endState) return;
@@ -5603,104 +5188,6 @@ function tick() {
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
-}
-
-function lightSpot(sx, sy, radius, r, g, b, strength) {
-  const grad = ctx.createRadialGradient(sx, sy, radius * 0.05, sx, sy, radius);
-  grad.addColorStop(0, "rgba(" + r + "," + g + "," + b + "," + strength + ")");
-  grad.addColorStop(0.45, "rgba(" + r + "," + g + "," + b + "," + (strength * 0.35) + ")");
-  grad.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2);
-}
-
-// The darkness is painted on a layer of its own, with holes cut in it where light falls, and then laid
-// over the picture. Cutting the holes in the game's own canvas would cut the cave out along with the dark.
-const darkLayer = document.createElement("canvas");
-darkLayer.width = VIEW_W;
-darkLayer.height = VIEW_H;
-const darkCtx = darkLayer.getContext("2d");
-
-function punchDarkness(sx, sy, radius, strength) {
-  const grad = darkCtx.createRadialGradient(sx, sy, radius * 0.1, sx, sy, radius);
-  grad.addColorStop(0, "rgba(0,0,0," + strength + ")");
-  grad.addColorStop(0.5, "rgba(0,0,0," + (strength * 0.45) + ")");
-  grad.addColorStop(1, "rgba(0,0,0,0)");
-  darkCtx.fillStyle = grad;
-  darkCtx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2);
-}
-
-// How brightly a rock from the pool glows, 0 to 1: nothing while it waits above the screen or is off to
-// the side of it, and dimming as it sinks into the floor. `screenX` is where it is across the screen.
-function rockGlow(e, screenX) {
-  if (!e.erupt || e.erupt === "wait" || screenX < -150 || screenX > VIEW_W + 150) return 0;
-  return e.punched ? Math.max(0, 1 - e.punched / ROCK_SINK) : 1;
-}
-
-// Darkness of the lava tube, punched by the boulder, falling rocks, and the end pool.
-function drawTubeLighting(view, zoom) {
-  if (!level.tubeLight) return;
-  const pool = magmaPoolX();
-  const progress = clamp((player.x - 280) / Math.max(1, pool - 280), 0, 1);
-  const scripting = tubeScripted();
-  // How much of the boulder's light has arrived: it builds through the opening, then stays.
-  const glow = shared.intro.glow;
-
-  let ambient = 0.97 - 0.04 * glow - progress * progress * 0.72;
-  if (shared.eruptWarn) ambient = Math.max(0.2, ambient - 0.06);
-  if (shared.eruptFlash > 0) ambient = Math.max(0.12, ambient - shared.eruptFlash * 0.02);
-
-  const sx = function (wx) { return (wx - view.x) * zoom; };
-  const sy = function (wy) { return (wy - view.y) * zoom; };
-  const momoCx = sx(player.x + player.w * 0.5);
-  const momoCy = sy(player.y + player.h * 0.45);
-
-  darkCtx.globalCompositeOperation = "source-over";
-  darkCtx.clearRect(0, 0, VIEW_W, VIEW_H);
-  darkCtx.fillStyle = "rgba(3, 1, 6, " + ambient + ")";
-  darkCtx.fillRect(0, 0, VIEW_W, VIEW_H);
-  darkCtx.globalCompositeOperation = "destination-out";
-  punchDarkness(momoCx, momoCy, 105 * zoom, 0.5 + 0.42 * glow);
-  enemies.forEach(function (e) {
-    if (e.gone) return;
-    const ex = sx(e.x + e.w * 0.5);
-    const ey = sy(e.y + e.h * 0.45);
-    // The boulder is the lantern: its light reaches about as far as the screen is wide.
-    if (e.timerBoulder) punchDarkness(ex, ey, VIEW_W * 1.3, 0.95 * glow * (e.sinking ? 0.55 : 1));
-    else if (rockGlow(e, ex) > 0) punchDarkness(ex, ey, 90 * zoom, 0.85 * rockGlow(e, ex));
-  });
-  ctx.drawImage(darkLayer, 0, 0);
-
-  ctx.globalCompositeOperation = "lighter";
-  enemies.forEach(function (e) {
-    if (e.gone) return;
-    if (e.timerBoulder) {
-      const bx = sx(e.x + e.w * 0.5);
-      const by = sy(e.y + e.h * 0.45);
-      const lit = glow * (e.sinking ? 0.55 : 1);
-      lightSpot(bx, by, VIEW_W * 0.7, 255, 160, 55, 0.32 * lit);
-      lightSpot(bx, by, (140 + e.w * 0.9) * zoom, 255, 190, 90, 0.3 * lit);
-    } else if (rockGlow(e, sx(e.x + e.w * 0.5)) > 0) {
-      lightSpot(sx(e.x + e.w * 0.5), sy(e.y + e.h * 0.5), 70 * zoom, 255, 120, 40,
-        0.28 * rockGlow(e, sx(e.x + e.w * 0.5)));
-    }
-  });
-
-  lightSpot(momoCx, momoCy, 115 * zoom, 255, 220, 175, 0.15 * glow);
-
-  const poolY = pitSurfaceAt(pool + 80);
-  if (poolY >= 0 && !scripting) {
-    const poolStrength = 0.2 + progress * 0.55 + (shared.eruptWarn ? 0.2 : 0) + (shared.eruptFlash || 0) * 0.015;
-    lightSpot(sx(pool + 90), sy(poolY + 10), (220 + progress * 280) * zoom, 255, 120, 40, poolStrength);
-    lightSpot(sx(pool + 40), sy(poolY - 20), (120 + progress * 160) * zoom, 255, 200, 80, poolStrength * 0.55);
-  }
-
-  if (!scripting && ((shared.eruptFlash || 0) > 0 || shared.eruptWarn)) {
-    const flash = (shared.eruptFlash || 0) / 22;
-    const warn = shared.eruptWarn ? 0.12 : 0;
-    lightSpot(VIEW_W + 40, VIEW_H * 0.7, VIEW_W * 0.55, 255, 90, 30, 0.15 * flash + warn);
-  }
-  ctx.globalCompositeOperation = "source-over";
 }
 
 function paintRubyRock(view, left, top, right, bottom, shade, material = "wall") {
@@ -6438,6 +5925,7 @@ function draw() {
   let zoom = VIEW_H / level.viewHeight;
   if (level.glacier) zoom *= IceWorld.zoom();
   if (level.cavern) zoom *= Cavern.zoom();
+  if (level.lavaRun) zoom *= LavaRun.zoom();
   if (serviceLift && player.x + player.w / 2 >= serviceLift.x &&
       player.x + player.w / 2 < serviceLift.x + serviceLift.w) {
     const progress = clamp((player.y + player.h - serviceLift.high) / (serviceLift.low - serviceLift.high), 0, 1);
@@ -6452,12 +5940,13 @@ function draw() {
   const ease = scene ? Math.sin(Math.PI * age / duration) ** 2 : 0;
   if (arrival) zoom *= 1 - 0.18 * ease;
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
-  const bounds = level.sections || level.caldera || level.glacier || level.cavern ? collision : artImage;
+  const bounds = level.sections || level.caldera || level.glacier || level.cavern || level.lavaRun ? collision : artImage;
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
   if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
   if (level.glacier) IceWorld.camera(view);
   if (level.cavern) Cavern.camera(view);
+  if (level.lavaRun) LavaRun.camera(view);
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   if (level.rubyPortals) {
     drawRubyParallax(view, zoom);
@@ -6478,6 +5967,7 @@ function draw() {
   else if (level.caldera) Volcano.landscape(view);
   else if (level.glacier) IceWorld.landscape(view);
   else if (level.cavern) Cavern.landscape(view);
+  else if (level.lavaRun) LavaRun.landscape(view);
   else ctx.drawImage(artImage, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
   if (level.sunPerches) drawSunFlightland(view);
   if (level.rubyPortals) {
@@ -6486,7 +5976,6 @@ function draw() {
     drawRubyPortals(view);
   }
   drawScenery(view, false);
-  if (level.magmaPoolX) drawMagmaPool(view);
   if (level.dinoRide) drawLongNeck(view);
   if (level.rocket) drawRocket(view);
   if (level.lifts) drawLifts(view);
@@ -6521,9 +6010,6 @@ function draw() {
       sunFlightCreature(enemy, view);
       return;
     }
-    // The boulder fades as it melts into the pool, and a fallen rock as it sinks into the floor.
-    if (enemy.sinking) ctx.globalAlpha = Math.max(0.12, 1 - (enemy.melt || 0) / 95);
-    else if (enemy.punched) ctx.globalAlpha = Math.max(0, 1 - enemy.punched / ROCK_SINK);
     if (enemy.kind.drawBehind) enemy.kind.drawBehind(enemy, view);
     if (enemy.kind.paint) enemy.kind.paint(enemy, view);
     else drawBody(enemy, view);
@@ -6553,6 +6039,7 @@ function draw() {
   if (level.rescue) Sea.foreground(view);
   if (level.caldera) Volcano.foreground(view);
   if (level.cavern) Cavern.foreground(view);
+  if (level.lavaRun) LavaRun.foreground(view);
   if (oreCover) drawOreCover(view, shuttle);
   if (level.sunPerches) drawSunShadeCue(view);
   const startled = age - RUBY_STORY.walk;
@@ -6569,8 +6056,7 @@ function draw() {
   drawScenery(view, true);
   ctx.restore();
   if (level.galleryMemories) drawRubyDiscovery();
-  drawTubeLighting(view, zoom);
-  if (level.tubeLight || (shared.sunIntro && shared.sunIntro.bangUntil)) {
+  if (shared.sunIntro?.bangUntil) {
     ctx.save();
     ctx.scale(zoom, zoom);
     drawIntroBang(view);
@@ -6581,6 +6067,7 @@ function draw() {
   else if (level.caldera) Volcano.cues();
   else if (level.glacier) IceWorld.cues();
   else if (level.cavern) Cavern.cues();
+  else if (level.lavaRun) LavaRun.cues();
   else drawLabel(level.name);
   drawHeat();
   drawSunHint();
@@ -6629,13 +6116,14 @@ async function startLevel(id, retry) {
   drawLabel(level.name + " is loading...");
   let loaded;
   try {
-    loaded = await Promise.all([loadImage(level.art), level.cavern ? null : loadImage(level.collision),
+    loaded = await Promise.all([loadImage(level.art), level.cavern || level.lavaRun ? null : loadImage(level.collision),
       loadImage("art/" + momoSheetPath(level.player.outfit)),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
-        level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() : null]);
+        level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
+        level.lavaRun ? LavaRun.load() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6647,7 +6135,7 @@ async function startLevel(id, retry) {
   if (myLoad !== loadId) return;
   if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
-  collision = level.cavern ? Cavern.map() : readCollision(loaded[1]);
+  collision = level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() : readCollision(loaded[1]);
   if (level.sections) {
     collision.atlasWidth = collision.width;
     collision.atlasHeight = collision.height;
@@ -6676,7 +6164,7 @@ async function startLevel(id, retry) {
   }
   enemies = level.enemies.map(makeEnemy);
   tickCount = 0;
-  if (level.tubeLight) prepareLavaRunPlayer();
+  if (level.lavaRun) LavaRun.begin(loaded[6], retry);
   if (level.sunIntro && !(retry && savedSpot?.level === id)) beginSunIntro();
   // Keep a beach checkpoint: the buried intro only plays from the true start.
   if (level.beachIntro) {

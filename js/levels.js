@@ -27,8 +27,6 @@ const SPRITES = {
   solarWarden: pair("art/sprites/solar_warden_", 5),
   sentry: pair("art/sprites/sentry_", 2),
   sleeper: pair("art/sprites/sleeper_", 6),
-  lavaBall: same("art/sprites/lava_ball", 2),
-  magmaChunk: same("art/sprites/magma_chunk", 2),
   fireball: same("art/sprites/fireball", 2),
   magmaGlob: same("art/sprites/magma_glob", 2),
   stingray: { right: frames("graphics/stingray_r", 4), left: frames("graphics/stingray_l", 4) },
@@ -529,22 +527,16 @@ const LEVELS = {
   },
   lavaRun: {
     name: "Lava Run",
-    art: "art/lava_run.png",
-    collision: "maps/lava_run.png",
+    art: "art/run/gallery.webp",
+    lavaRun: true,   // LavaRun.map builds the downhill track, gaps and spring.
     music: "sound/lavaboss_music.mp3",
-    // Opening: dark cave + falling boulder light, dodge, then chase. Eruptions after control unlocks.
-    player: { x: 350, y: 100, w: 30, h: 30, outfit: "miner", speed: 3.55, jump: -5.5, jumpLimit: 2.2 },
-    enemies: [["lavaBall", -400, -420]],
-    magmaPoolX: 4810,
-    tubeIntro: true,
-    tubeLight: true,
-    // The pool at the end is the cool way out: it laps, glitters and steams.
-    alive: [["embers", { count: 16 }], "spring", "steam", ["shimmer", { per: 3 }]],
-    poolErupt: {
-      period: 300,   // ticks between eruptions: every 5 seconds
-      spacing: 300   // each one rains about one rock per this much tunnel, all the way along it
-    },
-    caught: MODALS.toasted,
+    player: { x: 310, y: -82, outfit: "miner", speed: 4.5, jumpLimit: 1.9 },
+    dust: "#ffbf6e",
+    checkpoints: [[2350, 2390, 316], [3880, 3920, 396], [5560, 5590, 442]],
+    caught: { ...MODALS.toasted, title: "The boulder caught up!", action: "Keep running!" },
+    clipped: { ...MODALS.bumped, title: "Mind the crystals!", action: "Hold Down to slide under" },
+    scorched: { ...MODALS.toasted, title: "Hot rock!", action: "Jump over the glowing rock" },
+    win: { ...MODALS.win, title: "Made a splash!", action: "Dive into Underwater Cave" },
     next: "underwaterCave",
     blueNext: "beach"
   },

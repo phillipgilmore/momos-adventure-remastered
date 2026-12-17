@@ -60,7 +60,7 @@ const Cavern = (() => {
 
   function load() {
     return Promise.all(["art/cave/basalt.webp","art/cave/wildlife.webp",
-      "art/"+momoSheetPath("winter"),SPRITES.lavaBall.left[0]].map(loadImage));
+      "art/"+momoSheetPath("winter"),"art/run/boulder.webp"].map(loadImage));
   }
 
   function begin([stone,wild,cold,boulder],retry) {
@@ -75,16 +75,6 @@ const Cavern = (() => {
 
   const scripted=()=>!!(state()?.intro || state()?.ride || state()?.exit);
   const winter=()=>state().intro && tickCount<76;
-  // Forgive a jump tapped just before a landing or just off an edge.
-  // Spend both windows together so a second tap cannot jump in midair.
-  function wantsJump() {
-    const s=state();
-    if(player.downwardForce>=0 && onGround(player)) s.groundAt=tickCount;
-    if(keys.up && !jumpHeld) s.jumpAt=tickCount;
-    if(tickCount-s.jumpAt>5 || tickCount-s.groundAt>4) return false;
-    s.groundAt=s.jumpAt=-10;
-    return true;
-  }
   function capSize(i,j) {
     const at=state().bloom[i];
     return at===null?0:ease((tickCount-at-12*j)/16);
@@ -676,7 +666,7 @@ const Cavern = (() => {
     });
     local(x,y,()=>{
       g.rotate(t*.0025+.00018*t*t);
-      g.drawImage(state().boulder,-101,-101,202,202);
+      g.drawImage(state().boulder,-90,-90,180,180);
       if(t<84) {
         g.globalAlpha=1-ease((t-37)/44);
         for(let i=0;i<12;i++) {
@@ -856,5 +846,5 @@ const Cavern = (() => {
     }
     g.restore();
   }
-  return {map,load,begin,scripted,wantsJump,floor,story,step,zoom,camera,landscape,winter,drawWinter,foreground,cues};
+  return {map,load,begin,scripted,floor,story,step,zoom,camera,landscape,winter,drawWinter,foreground,cues};
 })();

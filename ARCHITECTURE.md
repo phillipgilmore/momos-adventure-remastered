@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -66,6 +66,8 @@ The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket
 Lava Cave uses `js/cavern.js` and the three painted sheets in `art/cave/`. Edit the ledges in that script. `Cavern.map()` builds basalt and magma collision directly from the coordinates used for drawing. `Cavern.floor()` handles the moving and one-way surfaces. Each waterfall and jet shares one clock between its warning, drawing and contact test. The old cave painting and drop-in map are unused.
 
 Jump onto the salamander and hold Down under the low teeth. Hold Down beside either mushroom cluster for 24 ticks to attract a moth and open a crossing. Both lower caps in the second grove are within a standing jump of the upper route to the little moth. Momo can jump 168 pixels in this level. Keep the switchback taller than that from below and reachable from the opposite side. A retry restores earlier blooms and the extra moth. The last rock is the boulder that drops into Lava Run. Run `node tools/check_lava_cave.cjs` against the local preview to exercise all three routes, seven checkpoint retries and the handoff to the chase.
+
+Lava Run uses `js/lavarun.js` and the paintings in `art/run/`. `LavaRun.map()` reads the slope, pools and spring steps from the same coordinates the renderer uses. The old `lava_run.png` files are unused. Jump the lava and the falling stones. Hold Down to slide under the crystal tips. The boulder starts after the first movement input and breaks each crystal behind Momo. A retry skips the fall. Run `node tools/check_lava_run.cjs` to check both a clean escape and recovery at each checkpoint, including the splash and the transition to Underwater Cave.
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 
