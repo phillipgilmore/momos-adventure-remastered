@@ -2147,7 +2147,8 @@ function drawMomo(view) {
   ctx.rotate(m.roll * Math.PI);
   // Put the origin at her hooves, so turning around, squashing, and stretching all happen about that spot.
   ctx.translate(0, m.h / 2);
-  ctx.scale((m.roll > 0.5 ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
+  // The hatching blast sends her through full somersaults without mirroring.
+  ctx.scale((m.roll > 0.5 && !level.lavaRun ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
   const row = MOMO.rows[m.action] * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
   if (m.hidden && !(level.caldera && Volcano.carrying())) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
@@ -6067,7 +6068,6 @@ function draw() {
   else if (level.caldera) Volcano.cues();
   else if (level.glacier) IceWorld.cues();
   else if (level.cavern) Cavern.cues();
-  else if (level.lavaRun) LavaRun.cues();
   else drawLabel(level.name);
   drawHeat();
   drawSunHint();

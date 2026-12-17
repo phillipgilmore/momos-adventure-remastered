@@ -518,7 +518,7 @@ const LEVELS = {
     checkpoints: [[2340, 2400, 389], [4170, 4260, 425], [5670, 5740, 455],
       [7390, 7450, 404], [9870, 9940, 482], [11190, 11230, 203], [13130, 13200, 417]],
     enemies: [
-      ["rookie", 810, 452, 720, 910], ["rookie", 1850, 445, 1690, 2010]
+      ["rookie", 810, 452, 720, 910], ["rookie", 2090, 445, 1690, 2100]
     ],
     clipped: { ...MODALS.bumped, title: "Mind the stalactites!", action: "Hold Down to duck" },
     scalded: { ...MODALS.toasted, action: "Watch for drips and bubbles" },
@@ -532,8 +532,9 @@ const LEVELS = {
     music: "sound/lavaboss_music.mp3",
     player: { x: 310, y: -82, outfit: "miner", speed: 4.5, jumpLimit: 1.9 },
     dust: "#ffbf6e",
-    checkpoints: [[2350, 2390, 316], [3880, 3920, 396], [5560, 5590, 442]],
-    caught: { ...MODALS.toasted, title: "The boulder caught up!", action: "Keep running!" },
+    checkpoints: [[2350, 2390, 316], [3880, 3920, 396]],
+    caught: { ...MODALS.toasted, title: "The egg caught up!", action: "Keep running!" },
+    flared: { ...MODALS.toasted, title: "Fierce little guardians!", action: "Try again" },
     clipped: { ...MODALS.bumped, title: "Mind the crystals!", action: "Hold Down to slide under" },
     scorched: { ...MODALS.toasted, title: "Hot rock!", action: "Jump over the glowing rock" },
     win: { ...MODALS.win, title: "Made a splash!", action: "Dive into Underwater Cave" },

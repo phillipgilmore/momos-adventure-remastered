@@ -16,7 +16,7 @@ async function check() {
         await startLevel("lavaRun");
         const x=()=>player.x+player.w/2;
         const run=()=>shared.run;
-        const b=()=>run().b;
+        const egg=()=>run().egg;
         const failures=[];
         function expect(ok,message) {
           if(!ok) throw Error(message+" at "+[tickCount,x(),player.y,endState].join(", "));
@@ -61,44 +61,54 @@ async function check() {
           expect(tickCount===0 && !tubeScripted() && onGround(player),"Bad restart");
           expect(player.x===(savedSpot?.spot[1]??590),"Wrong respawn");
           for(let i=0;i<75;i++) press();
-          expect(!endState && run().rollAt===null,"Stone moved before first input");
+          expect(!endState && run().rollAt===null,"Egg moved before first input");
         }
         expect(tubeScripted(),"Missing arrival");
         until(()=>tickCount===38,"leftup");
         expect(player.action==="hide" && !player.hidden,"Missed landing squash");
         until(()=>!tubeScripted(),"leftup");
-        expect(x()===610 && onGround(player) && b().x===330,"Unsafe handoff");
+        expect(x()===610 && onGround(player) && egg().x===330,"Unsafe handoff");
         if(retry) {
           go(780);
           await lose("caught",0,"");
           await lose("pit",0,"right");
           jump(1085);
+          await lose("flared",0,"right");
+          jump(1085);slide(1460);
           await lose("clipped",0,"right");
-          jump(1085);slide(1680);
+          jump(1085);slide(1460);slide(1680);
           await lose("scorched",0,"right");
         }
-        jump(1085);slide(1680);jump(2046);
+        jump(1085);slide(1460);slide(1680);jump(2046);
         expect(run().split[0] && run().fall[0],"Skipped shattering crystal or rockfall");
-        if(retry) await lose("pit",2350,"right");
+        if(retry) {
+          await lose("flared",2350,"rightdown");
+          // Starting downhill with Down alone also wakes the sentries.
+          await lose("flared",2350,"down");
+        }
+        jump(2410);
         jump(2685);slide(3160,3310);jump(3586);
-        expect(x()-b().x<340 && x()-b().x>150,"Boulder fell out of the chase");
-        if(retry) await lose("pit",3880,"right");
-        jump(4185);slide(4660);jump(4925);jump(5335);
-        go(5620);
-        until(()=>b().melt>0,"");
-        for(let i=0;i<34;i++) press();
-        expect(!endState && b().melt>33,"Boulder crossed the pool");
+        expect(x()-egg().x<340 && x()-egg().x>150,"Egg fell out of the chase");
+        if(retry) await lose("flared",3880,"right");
+        slide(4050);jump(4185);slide(4660);jump(4925);slide(5220);
+        if(retry) {
+          await lose("pit",3880,"right");
+          slide(4050);jump(4185);slide(4660);jump(4925);slide(5220);
+        }
+        jump(5358);
+        expect(run().exit && x()>5540 && player.y===442,"Missed hatching ledge");
+        const start=run().exit.at;
+        until(()=>tickCount-start===80,"leftdown");
+        expect(egg().fallAt && egg().x<5554 && x()===5700 && player.facing===-1,"Egg crossed the pool");
         draw();
-        if(retry) await lose("pit",5560,"left");
-        jump(5660);jump(5820);
-        if(retry) {go(6040);press("rightup");}
-        until(()=>run().exit);
-        const wet=run().exit.at;
-        until(()=>tickCount-wet>=53,"leftdown");
-        expect(momoSheet===run().scuba && player.y<390,"Missing flipper breach");
+        until(()=>tickCount-start===266,"leftdown");
+        expect(player.roll>2 && player.y<240 && x()>5800,"No airborne somersault");
+        draw();
+        until(()=>tickCount-start===346,"leftdown");
+        expect(momoSheet===run().scuba && player.y<420,"Missing flipper breach");
         draw();
         until(()=>endState,"leftdown");
-        expect(endState==="win" && tickCount-wet===138,"Interrupted dive");
+        expect(endState==="win" && tickCount-start===384,"Interrupted dive");
         modalEl.click();
         await loaded();
         expect(levelId==="underwaterCave" && cameFrom==="lavaRun","Lost spring exit");
