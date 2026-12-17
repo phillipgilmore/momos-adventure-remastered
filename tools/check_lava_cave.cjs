@@ -11,6 +11,28 @@ async function check() {
     page.on("response",r=>{if(r.status()>=400) errors.push(r.url());});
     await page.addInitScript(()=>{window.requestAnimationFrame=()=>0;});
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/remaster/");
+    // The wave is a plea, not a truce. A visible, grounded Momo still
+    // gets caught. Hiding during the windup still makes the Rookie miss.
+    for(const hide of [false,true]) {
+      await page.evaluate(async hide=>{
+        await startLevel("lavaCave");
+        const scout=enemies[0];
+        for(let i=0;i<300 && !endState;i++) {
+          keys.down=hide && (keys.down || scout.phase==="windup");
+          keys.right=!keys.down;
+          tick();
+          if(i===147) {
+            if(shared.cavern.pleaAt===null || scout.facing!==-1 || scout.speed!==0)
+              throw Error("Missing distress wave");
+            draw();
+          }
+          if(hide && scout.phase==="recover") break;
+        }
+        keys.down=keys.right=false;
+        if(hide ? endState || !player.hidden || scout.phase!=="recover" : endState!=="caught")
+          throw Error("Incorrect catch after distress wave");
+      },hide);
+    }
     for(const route of ["low","climb","high"]) {
       const result=await page.evaluate(async route=>{
         const high=route==="high";
@@ -80,10 +102,28 @@ async function check() {
         until(()=>!cave().intro);
         expect(grounded() && enemies.length===2,"Bad landing or stranded crew");
         jump(674,880);jump(981,1124);go(1360);vent(0);jump(1360,1556);
-        jump(1710,1910);jump(2127,2326);jump(2630,2824);
+        jump(1710,1910);jump(2127,2326);
+        until(()=>cave().meeting,"right");
+        const meeting=cave().meeting;
+        hold(81,"right");draw();
+        expect(enemies[1].facing===1 && enemies[1].x<2140,"Missed cast from the bank");
+        until(()=>enemies[1].y<445);hold(7);draw();
+        expect(enemies[1].y<445 && !Cavern.floor(2825,525),"No recoil or early ferry");
+        hold(14);
+        if(high) {
+          hold(60,"rightup");
+          hold(18,"down");hold(2);
+          expect(!meeting.cover && meeting.reply===null && !player.hidden,"False welcome");
+        }
+        hold(24,"down");draw();
+        expect(meeting.reply!==null && player.hidden,"Moth could not take shelter");
+        until(()=>!cave().meeting);
+        expect(cave().welcomed && enemies[1].gone && Cavern.floor(2825,525),"No safe ferry");
+        jump(2630,2824);
         expect(cave().ride,"Missed salamander");
         if(high) {
           await retry("clipped",2340);
+          expect(cave().welcomed && enemies[1].gone && Cavern.floor(2825,525),"Lost welcome on retry");
           jump(2630,2824);
         }
         until(()=>cave().landed,"down");

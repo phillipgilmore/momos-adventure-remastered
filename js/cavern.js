@@ -34,6 +34,7 @@ const Cavern = (() => {
   const ball=[14855,15035,440];
   const teeth=[3150,3640];
   const ferry={start:2825,stop:3930,top:525,duration:258};
+  const bridge={bank:429,wait:2500,throw:52,burst:94,trust:24,farewell:91};
   // Each waterfall drips before the leading edge descends. The same
   // moving edges are used for the hot part of the drawing and the test.
   const falls=[[7770,444,0],[9230,392,64],[11460,243,105],[14460,390,125]];
@@ -67,13 +68,20 @@ const Cavern = (() => {
     if(retry && !savedSpot) {player.x=390;player.y=452;}
     const shade=document.createElement("canvas");
     shade.width=540;shade.height=338;
+    // Keep the two local performances separate from the regular Rookie AI.
+    const [scout,catcher]=enemies;
+    const stranded={...ENEMIES.rookie,tick:crewTick,paint:crewPaint};
+    scout.kind=catcher.kind=stranded;
+    if(savedSpot) catcher.gone=true;
     shared.cavern={stone,wild,cold,boulder,shade,mask:shade.getContext("2d"),
+      heads:[jaw(wild,561),jaw(wild,1333)],
+      scout,catcher,pleaAt:null,meeting:null,welcomed:!!savedSpot,
       intro:!retry,ride:null,landed:cx()>4000,swamAt:-100,exit:null,cracks:[],
       bloom:roosts.map(r=>cx()>r.x+600?-200:null),still:0,found:!!savedSpot?.moth,
       flag:savedSpot,flagAt:-200,groundAt:-10,jumpAt:-10};
   }
 
-  const scripted=()=>!!(state()?.intro || state()?.ride || state()?.exit);
+  const scripted=()=>!!(state()?.intro || state()?.meeting || state()?.ride || state()?.exit);
   const winter=()=>state().intro && tickCount<76;
   function capSize(i,j) {
     const at=state().bloom[i];
@@ -86,7 +94,7 @@ const Cavern = (() => {
   function floor(x,y) {
     const s=state();
     const top=p=>inside(p,x) && y>=p[2] && y<p[2]+4;
-    if(!s.landed && Math.abs(x-ferry.start)<88 && y>=ferry.top && y<ferry.top+4) return true;
+    if(s.welcomed && !s.landed && Math.abs(x-ferry.start)<88 && y>=ferry.top && y<ferry.top+4) return true;
     return spire.some(top) || top(ball) || crust.some((p,i)=>!broken(i) && top(p)) ||
       roosts.some((r,i)=>r.caps.some((p,j)=>capSize(i,j)===1 && top(p)));
   }
@@ -115,6 +123,80 @@ const Cavern = (() => {
       player.squash=Math.max(0,1-(t-100)/11);
       if(t===100) kickDust([-2,-1,1,2]);
       if(t>=120) state().intro=false;
+    }
+  }
+
+  function crewTick(e) {
+    const s=state();
+    if(s.meeting || e.gone) return;
+    if(e===s.scout) {
+      if(s.pleaAt===null && !player.hidden && Math.abs(cx()-e.x-e.w/2)<435)
+        s.pleaAt=tickCount;
+      // First he waves for help. As she gets close, habit takes over.
+      if(s.pleaAt!==null && tickCount-s.pleaAt<80) {
+        e.speed=0;
+        e.facing=tickCount-s.pleaAt<13?1:-1;
+        e.pose=6;
+        return;
+      }
+    } else if(cx()>2140 && !s.welcomed) {
+      // Keep the real pursuer in shot even if she slipped past him hiding.
+      pursue(e);
+      return;
+    }
+    tickRookie(e);
+  }
+
+  function pursue(e) {
+    e.facing=1;
+    e.speed=Math.min(5,2108-e.x);
+    e.pose=e.speed>0?4+Math.floor(tickCount/5)%2:7;
+    walkGrabwell(e);
+  }
+
+  const sinceWelcome=a=>a.reply===null?-1:tickCount-a.reply;
+
+  // The cast passes over Momo, aimed at the light. The salamander melts
+  // the net. Only the player can offer the terrified moth a hiding place.
+  function meeting(a) {
+    const s=state(),e=s.catcher,t=tickCount-a.at;
+    const hit=t-bridge.burst;
+    if(t<bridge.throw-12) pursue(e);
+    else if(hit<0) {
+      e.speed=0;
+      e.pose=t<bridge.throw?2:3;
+    } else if(hit<22) {
+      if(!hit) a.edge=e.x;
+      e.x=a.edge-67*hit/22;e.y=445-44*sin(PI*hit/22);
+      e.pose=6;
+    } else if(!e.gone) {
+      e.y=445;e.facing=-1;e.speed=-6;e.x+=e.speed;
+      e.pose=4+Math.floor(t/4)%2;
+      if(e.x<1770) e.gone=true;
+    }
+    if(t===bridge.burst-19) playEffect("art/cave/flare.mp3");
+    if(t<38) {
+      pose(mix(a.from,bridge.wait,t/38),bridge.bank,"run",Math.floor(t/4)%6);
+      player.facing=a.from>bridge.wait?-1:1;
+      return;
+    }
+    player.facing=t<bridge.throw+12?-1:1;
+    if(hit>=20 && a.reply===null) {
+      a.cover=keys.down?a.cover+1:0;
+      if(a.cover===bridge.trust) {
+        a.reply=tickCount;
+        playEffect("art/cave/chime.mp3");
+      }
+    }
+    const reply=sinceWelcome(a);
+    if(a.cover && reply<42) {
+      pose(bridge.wait,bridge.bank,"hide",a.cover<4?2:a.cover<9?4:0);
+    } else {
+      pose(bridge.wait,bridge.bank,"stand",Math.floor(t/20)%3);
+      player.squash=Math.max(0,1-Math.abs(hit-5)/7);
+    }
+    if(reply>=bridge.farewell) {
+      s.welcomed=true;s.meeting=null;e.gone=true;
     }
   }
 
@@ -160,6 +242,7 @@ const Cavern = (() => {
     if(!scripted()) return false;
     jumpHeld=keys.up;
     if(s.intro) arrival(tickCount);
+    else if(s.meeting) meeting(s.meeting);
     else if(s.ride) crossing(s.ride);
     else escape(s.exit);
     tickEffects();
@@ -171,7 +254,12 @@ const Cavern = (() => {
     const s=state();
     if(savedSpot!==s.flag) {s.flag=savedSpot;s.flagAt=tickCount;}
     if(s.found && savedSpot) savedSpot.moth=true;
-    if(!s.landed && at(ferry.start,ferry.top,103)) {
+    if(!s.welcomed && at(bridge.wait,bridge.bank,190)) {
+      s.meeting={at:tickCount,from:cx(),cover:0,reply:null};
+      s.groundAt=s.jumpAt=-10;
+      return;
+    }
+    if(s.welcomed && !s.landed && at(ferry.start,ferry.top,103)) {
       s.ride={at:tickCount,from:cx(),x:ferry.start,low:0};
       player.facing=1;
       return;
@@ -204,15 +292,33 @@ const Cavern = (() => {
     });
   }
 
+  const closeUp=t=>ease((t-bridge.burst-30)/40);
   function zoom() {
     const s=state();
     if(s.intro) return 1+.3*sin(PI*tickCount/120)**2;
+    if(s.meeting) {
+      const t=tickCount-s.meeting.at;
+      return 1+(.27*ease(t/38)+.9*closeUp(t))*(1-ease((sinceWelcome(s.meeting)-36)/54));
+    }
+    if(s.pleaAt!==null) {
+      const t=tickCount-s.pleaAt;
+      if(t<132) return 1+.44*ease(t/30)*(1-ease((t-67)/65));
+    }
     if(s.exit) return 1+.35*ease((tickCount-s.exit.at)/52);
     return 1;
   }
   function camera(v) {
     const s=state();
     v.y=(675-v.h)*(state().intro?ease(tickCount/40):1);
+    if(s.meeting) {
+      const t=tickCount-s.meeting.at;
+      const focus=ease(t/36)*(1-ease((sinceWelcome(s.meeting)-36)/54));
+      const close=closeUp(t);
+      v.x=mix(v.x,mix(2440,2584,close)-v.w/2,focus);
+      v.y=mix(v.y,405-v.h/2,focus);
+      const hit=t-bridge.burst;
+      if(hit>=0 && hit<12) v.y+=4*cos(hit*1.6)*(1-hit/12);
+    }
     if(s.exit) {
       const t=tickCount-s.exit.at;
       v.x=mix(s.exit.from-v.w*.35,14910-v.w/2,ease(t/49));
@@ -257,17 +363,6 @@ const Cavern = (() => {
   }
   function lit(x,y,r,amount=1) {
     lights.push([x,y,r,amount]);
-  }
-  function writing(text,x,y,size,color="#fff4cb") {
-    g.font="bold "+size+"px DejaVu Sans,sans-serif";
-    g.textAlign="center";g.textBaseline="middle";
-    g.fillStyle=color;g.fillText(text,x,y);
-  }
-  function tag(text,x,y,size=16) {
-    const w=text.length*size*.64+30;
-    g.beginPath();g.roundRect(x-w/2,y-18,w,36,17);
-    g.fillStyle="#1b0e23f2";g.fill();g.lineWidth=1.8;g.strokeStyle="#ffc472";g.stroke();
-    writing(text,x,y,size);
   }
   function moth(x,y,w,flip=false) {
     const down=(tickCount+Math.floor(w))%13>=7;
@@ -498,6 +593,71 @@ const Cavern = (() => {
     lit((l+r)/2,y,136,.92);
   }
 
+  function panic(x,y,dir) {
+    local(x,y,()=>{
+      g.scale(dir,1);
+      for(let i=0;i<3;i++) {
+        const f=frac(tickCount/21+i/3);
+        local(-12-20*f,-7+(i-1)*12*f-12*sin(f*PI),()=>{
+          g.globalAlpha=sin(PI*f);
+          paint("M0 -6Q-7 4 0 5Q6 4 0 -6","#adf5ff","#473650",1.5);
+        },1.9-i*.47);
+      }
+    });
+  }
+
+  // Pivot the free arm at the shoulder. His other hand holds his hat on.
+  function panicPose(e,t,casting) {
+    const running=casting && t>=22;
+    const hop=casting || t<14?0:Math.max(0,sin((t-14)*PI/16));
+    const wave=casting && t<0?.8:sin((t-14)*.31);
+    const img=e.right[6];
+    g.scale(e.facing*.37,.37);
+    if(!img?.naturalWidth) return;
+    local(-84,-161-hop*35,()=>{
+      if(running) g.drawImage(e.right[e.pose],0,110,160,58,1,107,160,58);
+      g.save();
+      if(running) g.clip(new Path2D("M0 0H132V115H0Z"));
+      g.clip(new Path2D("M0 0H132V84H98V111L90 114L105 129H130V168H0Z"));
+      g.drawImage(img,0,0);
+      g.restore();
+      oval(100,66,3.7,4+2*hop,"#5c241e");
+      local(90,87,()=>{
+        paint("M-5 -9L12 -11V9H-6Z","#636336","#211215",4);
+        paint("M10 -11L21 -10V10L10 10Z","#ffedd1","#211215",4);
+        paint("M20 -7L40 -5Q46 -16 50 -13Q54 -11 50 -5L61 -8Q69 -8 65 -2L70 -1Q73 4 64 6Q67 12 57 12L42 9L20 7Z",
+          "#ffc484","#211215",4);
+      },t<14?-.9:-.65+.69*wave);
+    },.05*wave);
+    if(casting) return;
+    // The net lies forgotten at his boots until he reaches for it.
+    local(2,-20,()=>{
+      paint("M-14 0H52",null,"#27151e",10);
+      paint("M-14 0H52",null,"#d18842",5);
+      g.drawImage(img,126,122,48,45,42,-12,48,45);
+    },-.28);
+  }
+
+  function crewPaint(e,v) {
+    const s=state(),a=s.meeting;
+    const x=e.x+e.w/2,y=e.y+e.h;
+    if(x<v.x-65 || x>v.x+v.w+65) return;
+    const t=s.pleaAt===null?-1:tickCount-s.pleaAt;
+    const pleading=e===s.scout && t>=0 && t<80;
+    const casting=a && e===s.catcher && tickCount-a.at>=bridge.throw;
+    const hit=casting?tickCount-a.at-bridge.burst:-1;
+    if(pleading || casting) {
+      local(x-v.x,y-v.y,()=>{
+        g.lineCap=g.lineJoin="round";
+        panicPose(e,casting?hit:t,casting);
+      },hit>=0 && hit<22?-.85*sin(PI*hit/22):0);
+    } else drawBody(e,v);
+    if(pleading || hit>=0 || e.phase==="windup") {
+      panic(x-v.x,y-v.y-43,e.facing);
+      lit(x,y-30,120);
+    }
+  }
+
   function camp() {
     const t=tickCount;
     // Cold shards catch the light high in the breach.
@@ -523,34 +683,229 @@ const Cavern = (() => {
         paint("M-19 -65H20V-53H-19Z","#cb8947","#3a2732");
       });
     }
-    local(1217,253,()=>{
+    // Grabwell hauls its ore up, leaving the crew behind.
+    const depart=state().pleaAt===null?0:ease((t-state().pleaAt)/65);
+    const deck=241-362*depart;
+    local(895,deck,()=>{
+      paint("M-76 0V-318 M76 0V-318",null,"#241325",6);
+      paint("M-75 0V-318 M77 0V-318",null,"#daa45e",1.6);
+      paintMineCart(-46,-55,0);
       paint("M-89 0H89L78 16H-78Z","#a06841","#251628");
       drawGrabwellPlate(0,5,1.45);
-      for(let i=0;i<2;i++) paint(i?"M44 13L43 52 53 62 50 77":"M-39 13L-45 37 -42 53",null,"#cca874",3);
+      local(0,13,()=>paint("M44 0L43 39 53 49 50 64 M-39 0L-45 24 -42 40",null,"#cca874",3),.21*sin(t*.11));
     });
+    lit(895,deck-24,157);
     sprite(2,1722,352,247,138);
     drawGrabwellPlate(1919,458,.91);
     glow(1861,405,101,.57);lit(1861,405,217);
-    local(1598,484,()=>paintMineCart(0,0,0),-.2);
+    local(1605,484,()=>paintMineCart(-46,-55,0),-.2);
     // The ends of a snapped bridge hang separately from the two banks.
-    local(2615,426,()=>{
+    const a=state().meeting;
+    const snapped=a?ease((t-a.at-bridge.burst)/14):+state().welcomed;
+    local(2615,426+23*snapped,()=>{
       g.drawImage(state().stone,777,351,366,302,-49,-91,188,165);
-    },.62);
+    },.62+.39*snapped);
     local(4140,461,()=>{
       g.drawImage(state().stone,1165,351,361,302,-142,-92,190,164);
     },-.72);
-    if(cx()>540 && cx()<1070) tag("They took the lift without us!",831,282,14);
-    if(cx()>1470 && cx()<2160) tag("Something broke the bridge!",1818,308,14);
+  }
+
+  // Trace the jaw above the far forefoot, fading the painted cheek into
+  // the neck. Cache both expressions so the blink uses the same pivot.
+  function jaw(wild,x) {
+    const c=document.createElement("canvas");
+    c.width=186;c.height=130;
+    const p=c.getContext("2d");
+    p.translate(186,0);p.scale(-1,1);
+    p.drawImage(wild,x,32,186,130,0,0,186,130);
+    p.resetTransform();
+    p.globalCompositeOperation="destination-in";
+    const fade=p.createLinearGradient(128,0,179,0);
+    fade.addColorStop(0,"black");fade.addColorStop(1,"transparent");
+    p.fillStyle=fade;
+    p.fill(new Path2D("M0 0H186V81Q167 94 166 111L147 127Q99 128 62 112Q29 102 0 85Z"));
+    return c;
+  }
+
+  // The same animal as the swimmer, seen from the bank. The throat and
+  // gills fan open independently so the nose can dip to Momo's height.
+  function guardian(a) {
+    const t=tickCount-a.at,hit=t-bridge.burst,reply=sinceWelcome(a);
+    const rise=ease((hit+30)/24)*(1-ease((reply-40)/28));
+    if(!rise) return;
+    const peer=ease((hit-5)/28),bow=ease(reply/23);
+    const x=mix(2740,2598-35*peer-34*bow,rise);
+    const y=mix(661,311+54*peer+39*bow+3*sin(t*.11),rise);
+    const flare=1-ease((reply+1)/17);
+    const breath=ease((hit+12)/9)*(1-ease((hit-1)/10));
+    const blink=reply>=10 && reply<48;
+    const edge="#2b1027";
+    lit(x+90,y,258);
+    g.save();g.beginPath();g.rect(2410,120,630,470);g.clip();
+    local(x,y,()=>{
+      // A column of molten spots dims in sequence as she folds her gills.
+      const skin=g.createLinearGradient(90,120,227,67);
+      ["#38142d","#531d37","#7c3340","#542037","#30102a"].forEach((c,i)=>skin.addColorStop(i/4,c));
+      const neck=new Path2D("M68 -39Q197 -42 219 159Q229 228 346 310H78Q122 236 110 144Q106 79 49 26Z");
+      paint(neck,skin,edge,3);
+      g.save();g.clip(neck);
+      paint("M84 -28Q182 -15 200 114Q167 14 100 9Z","#cb63574a");
+      paint("M149 -11Q181 11 191 30M197 47Q200 50 202 61",null,"#ef995b91",3);
+      paint("M38 20Q139 20 148 134Q152 227 226 311H75Q87 212 90 125Q91 70 38 28Z",
+        grad(20,201,"#a33b20","#ff9320","#b0381a","#702022"),edge,2);
+      for(let i=0;i<6;i++) local(94+i*3,58+i*22,()=>{
+        paint("M0 0Q10 2 31 -10Q22 3 0 0","#ffd15399");
+        oval(14,3,5,1,"#ffb940ad");
+      });
+      for(let i=0;i<68;i++) {
+        const py=chance(i)*203;
+        oval(142+py*.27+47*chance(i+33),py,1+chance(i+6),2,i%2?"#260d293d":"#ff9c5d4f");
+      }
+      for(let i=0;i<6;i++) {
+        const px=152+i*11,py=20+i*39+2*sin(t*.1+i);
+        const r=12+4*sin(t*.13-i);
+        glow(px,py,51,.37+.4*flare);
+        local(px,py,()=>{
+          oval(0,0,r+3,r,"#ce4017");oval(-1,-1,r,r*.8,"#ffab16");
+          oval(-3,-3,r*.65,r*.52,"#ffdf31");oval(-6,-3,r*.3,r*.32,"#ffffa6");
+          oval(1,-6,3,1.5,"#fff398");
+        },i*.65);
+      }
+      g.restore();
+      if(flare) local(117,-6,()=>{
+        for(let i=0;i<5;i++) local(0,0,()=>{
+          const k=flare*(.89+.1*sin(i+t*.3));
+          g.scale(k,k);
+          paint("M-2 11Q9 -27 40 -16Q71 -8 103 -26Q68 18 30 20Z",
+            grad(-22,46,"#fff690","#ff8711","#c52919","#5c1930"),edge,3);
+          paint("M13 2Q32 -7 61 -5",null,"#ffdd52",4);
+          glow(83,-11,48,.48);
+        },-1.55+.42*i+.09*sin(t*.2+i));
+      });
+      local(0,0,()=>{
+        g.drawImage(state().heads[+blink],-3.36,-53.76,156.24,109.2);
+        if(flare>.02) {
+          g.save();g.globalAlpha=flare;
+          paint("M45 -19Q65 -25 85 -40Q73 -41 50 -29Q39 -25 45 -19Z","#471428",edge,1.5);
+          paint("M49 -26Q61 -32 78 -38",null,"#ff9650",1.5);
+          paint("M6 9Q41 12 83 7Q46 19 6 9Z","#5d1424");
+          g.restore();
+        }
+        if(breath>0) {
+          paint("M4 6Q36 12 82 9Q35 40 5 21Z","#651128",edge);
+          glow(15,11,92,breath);
+        }
+      },.12*(1-peer)-.08*bow);
+      // The outstretched forepaw relaxes with the slow blink.
+      local(158,77,()=>{
+        g.rotate(.7*flare+.2+.09*sin(t*.08));
+        g.scale(-1.02,1.02);
+        g.translate(-31,-30);
+        g.clip(new Path2D("M5 31C5 -3 60 -6 63 34Q75 46 87 52L94 59Q107 65 102 76L91 77Q95 91 81 91L70 84Q66 98 55 89L50 79Q44 77 41 70Q8 59 5 31Z"));
+        g.drawImage(state().wild,517,111,108,102,0,0,108,102);
+      });
+    });
+    g.restore();
+    for(let i=0;i<19;i++) {
+      const u=frac(i/19+t/32),r=(1-u)*7;
+      const px=2720+chance(i)*205;
+      oval(px,584+sin(i+t*.24)*5,16+8*u,3,"#ffdb50");
+      oval(px+35*u,585-4*u*(1-u)*(18+102*chance(i+1)*(1-rise)),r,r*1.3,"#ffe170");
+    }
+    if(breath) {
+      const reach=ease((hit+11)/10);
+      glow(2445,240,128,.71*breath);
+      for(let layer=0;layer<3;layer++) {
+        for(let i=0;i<32;i++) {
+          const u=i/32*reach,r=breath*(7+25*u)*(1-.27*layer);
+          const px=mix(x+9,2427,u),py=mix(y+12,224,u)+sin(15*u+t*.7)*r*.34;
+          oval(px,py,r*1.4,r,["#ff6a13","#ffbf17","#fffbc3"][layer]);
+        }
+      }
+    }
+    if(reply>=13 && reply<52) kindness(x-7,y-47,reply-13);
+  }
+
+  function castNet(a) {
+    const t=tickCount-a.at,hit=t-bridge.burst;
+    if(t<bridge.throw || hit>35) return;
+    if(hit<0) {
+      const u=(t-bridge.throw)/(bridge.burst-bridge.throw);
+      const start=state().catcher.x+46;
+      const x=mix(start,2445,u),y=mix(445,239,u)-104*sin(PI*u);
+      lit(x,y,140);
+      const cord=new Path2D();
+      cord.moveTo(start,454);cord.quadraticCurveTo(x-85*u,452,x,y);
+      paint(cord,null,"#281528",4);paint(cord,null,"#ed9c52",1.6);
+      local(x,y,()=>{
+        g.scale(.38+.62*u,.38+.62*u);
+        paint("M-63 0Q-5 -58 19 -38V38Q-5 58 -63 0Z","#ffe4ac64","#351626",3);
+        paint("M-41 -14L-19 28M-25 -26L8 40M-8 -35L18 15M-41 14L-19 -28M-25 26L8 -40M-8 35L18 -15",null,"#ffedbe",2);
+        oval(17,0,11,40,"#41172a");
+        oval(17,0,8,37,"#ff9d35");
+        oval(17,0,5,34,"#6b3342");
+        drawGrabwellPlate(-23,0,.87);
+      },mix(-1.1,.56,u));
+    } else {
+      const f=hit/35;
+      glow(2445,239,186,1-f);lit(2445,239,218,1-f);
+      for(let i=0;i<32;i++) {
+        const d=chance(i)*2*PI,r=f*(40+chance(i+21)*132);
+        local(2445+r*cos(d),239+r*sin(d)+f*f*87,()=>{
+          g.globalAlpha=1-f;
+          paint("M-7 0L0 -4 5 0 -1 3Z",i%3?"#ffca39":"#5c2331","#ff7922",1);
+        },i+t*.24);
+      }
+    }
+  }
+
+  function kindness(x,y,t) {
+    local(x,y-t*.67,()=>{
+      const k=ease(t/7)*(1-ease((t-22)/17));
+      g.scale(k,k);
+      glow(0,0,41,.71);
+      paint("M0 -5C-13 -21 -27 -3 0 14C27 -3 13 -21 0 -5Z","#ff9562","#fff3ac",2);
+    });
+  }
+
+  // A single light leads from the broken bridge to the first roost.
+  function fugitive() {
+    const s=state(),a=s.meeting;
+    if(s.landed || cx()<1750) return;
+    const t=tickCount;
+    let x=2533+22*sin(t*.057),y=295+12*sin(t*.09);
+    if(a) {
+      const hit=t-a.at-bridge.burst,reply=sinceWelcome(a);
+      const flee=ease((hit+30)/19),nest=ease(a.cover/bridge.trust);
+      const depart=ease((reply-29)/56);
+      x=mix(mix(x,2498+sin(t*.23)*16*(1-nest),flee),ferry.start,depart);
+      y=mix(mix(y,355+45*nest+7*cos(t*.32)*(1-nest),flee),455,depart)-116*sin(depart*PI);
+    } else if(s.welcomed) {
+      const f=s.ride?ease((t-s.ride.at)/64):0;
+      x=mix(ferry.start,(s.ride?.x??0)+208,f)+12*sin(t*.07);
+      y=455+10*sin(t*.12)-58*f;
+      if(s.ride) {
+        const arrive=ease((t-s.ride.at-ferry.duration)/64);
+        x=mix(x,roosts[0].x+9+43*cos(t*.039),arrive);
+        y=mix(y,roosts[0].y-115+12*sin(t*.072),arrive);
+      }
+    }
+    moth(x,y,36,!a || a.reply===null);
   }
 
   function swimmer() {
     const s=state(),a=s.ride,t=tickCount;
+    if(s.meeting) {
+      guardian(s.meeting);
+      castNet(s.meeting);
+    }
     const x=a?a.x:s.landed?ferry.stop:ferry.start;
     const y=ferry.top+(a?3*sin((t-a.at)*.08):0);
-    const blink=t%161<14 || (!a && !s.landed && cx()<2380);
+    const blink=t%161<14 || !s.welcomed;
     // Dip out of sight after the toss. Only a back that can still
     // carry her should look like a landing on the return trip.
-    const dive=s.landed?ease((t-s.swamAt)/57):0;
+    const dive=s.landed?ease((t-s.swamAt)/57):
+      s.welcomed?0:s.meeting?1-ease((sinceWelcome(s.meeting)-61)/25):1;
     if(dive<1) glow(x+12,y+16,211,.46*(1-dive));
     g.save();
     g.beginPath();g.rect(x-260,y-35,490,107-15*dive);g.clip();
@@ -590,7 +945,7 @@ const Cavern = (() => {
       if(x<v.x+v.w+140 && x>v.x-175) {
         sprite(8,x-95,y-110,177,113);lit(x,y-57,215);
         glow(x-18,y-65,114,.52+.1*sin(t*.11));
-        if(s.bloom[i]===null) {
+        if(s.bloom[i]===null && (i || s.landed)) {
           const settle=at(x,y,174)?ease(s.still/24):0;
           moth(mix(x+9+43*cos(t*.039),cx(),settle),mix(y-115+12*sin(t*.072),feet()-40,settle),47,true);
         }
@@ -789,6 +1144,7 @@ const Cavern = (() => {
       glow(x+player.facing*5,y,24,.33,"255,211,85");
       local(x,y,()=>{
         g.scale(player.facing,1);
+        if(s.meeting) g.globalAlpha=.24;
         const beam=g.createLinearGradient(0,0,197,0);
         beam.addColorStop(0,"#fff19646");beam.addColorStop(1,"#ffd44400");
         paint("M0 -3L198 -44V81L0 4Z",beam);
@@ -797,6 +1153,8 @@ const Cavern = (() => {
       if(n) moth(mix(cx()-45*player.facing,14736,flee)+14*cos(t*.04),mix(feet()-78,288,flee)+10*sin(t*.08),38,player.facing<0);
       if(s.found) moth(mix(cx()-78*player.facing,14706,flee)+11*sin(t*.06),mix(feet()-54,312,flee)+9*cos(t*.078),23,player.facing<0);
     } else lit(cx(),feet()-21,140);
+    fugitive();
+    signs();
     g.restore();
     // Permanent lava light, the moving helmet, moths and weak rock rims
     // all contribute before applying the falloff once at half resolution.
@@ -822,28 +1180,72 @@ const Cavern = (() => {
     }
   }
 
-  function cues() {
-    const s=state(),x=cx();
-    if(s.intro || s.exit) return;
-    let text;
-    if(s.ride) text="Hold ↓ to duck under the teeth";
-    else if(!s.landed && x>=2430 && x<2850) text="Jump onto the glowing back";
-    else if(!s.found && at(...baby,105)) text="Hold ↓ to befriend the little one";
-    else if(s.friendAt && tickCount-s.friendAt<105) text="Two little lights!";
-    else if(roosts.some((r,i)=>s.bloom[i]===null && Math.abs(x-r.x)<=174))
-      text="Hold ↓ by the mushrooms to call a moth";
-    else if(x>7540 && x<7760) text="Drips warn of a lavafall";
-    else if(x>10790 && x<11125 && feet()>340) text="Climb back to the left ↖";
-    else if(x>11560 && x<11900) text="The crust is cracking!";
-    else if(tickCount-s.flagAt<70) text="Checkpoint";
-    else if(tickCount<224 && !s.flag) text="Lava Cave";
-    if(!text) return;
-    g.save();
-    tag(text,540,43,17);
-    if(s.still) {
-      g.fillStyle="#ffdf7d";
-      g.fillRect(458,66,164*s.still/24,4);
+  // Use the same press-and-hold sign for sheltering and calling a moth.
+  function downSign(x,y,charge) {
+    local(x,y+3*sin(tickCount*.14),()=>{
+      g.lineCap=g.lineJoin="round";
+      glow(0,0,47,.35);
+      oval(0,0,17,17,"#29172a");
+      g.beginPath();g.arc(0,0,17,0,PI*2);
+      g.lineWidth=1.7;g.strokeStyle="#f7a354";g.stroke();
+      paint("M0 -9V8M-8 1L0 9 8 1",null,"#fff6bc",3.5);
+      if(charge) {
+        g.beginPath();g.arc(0,0,19,-PI/2,2*PI*charge-PI/2);
+        g.lineWidth=3;g.strokeStyle="#fff890";g.stroke();
+      }
+    });
+    lit(x,y,96);
+  }
+
+  function arc(x,y,dx,dy,h) {
+    for(let i=0;i<8;i++) {
+      const u=frac(tickCount/83+i/8);
+      const px=x+dx*u,py=y+dy*u-h*4*u*(1-u);
+      local(px,py,()=>{
+        glow(0,0,14,.62);
+        glint(0,0,3+4*u,"#fff591",.88);
+      });
     }
+  }
+
+  function signs() {
+    const s=state(),x=cx(),t=tickCount;
+    if(s.meeting) {
+      const a=s.meeting;
+      if(t-a.at>=bridge.burst+20 && a.reply===null)
+        downSign(bridge.wait,279,a.cover/bridge.trust);
+    } else if(s.ride) {
+      for(const tip of teeth) {
+        if(tip-x>274 || x>tip+34) continue;
+        if(!player.hidden) downSign(x,412,0);
+        else {
+          glow(tip,494,35,.62,"122,255,209");
+          paint("M"+(tip-10)+" 480l10 19 10 -19",null,"#bdffee",3);
+        }
+      }
+    } else if(!s.landed && s.welcomed && x<2680 && feet()===bridge.bank) {
+      arc(2634,407,195,104,165);
+    } else if(roosts.some((r,i)=>s.bloom[i]===null && at(r.x,r.y,174)) ||
+        !s.found && at(...baby,105)) {
+      downSign(x,feet()-78,s.still/24);
+    } else if(s.friendAt && t-s.friendAt<39) kindness(x,feet()-68,t-s.friendAt);
+    else if(x>10790 && x<11125 && feet()===442) arc(10855,410,-157,-125,73);
+    if(t-s.flagAt<65) {
+      const f=(t-s.flagAt)/65;
+      const [px,,py]=s.flag.spot;
+      local(px,py,()=>{
+        for(let i=0;i<8;i++) glint(43*f*sin(i*PI/4),43*f*cos(i*PI/4),9*(1-f),"#fff6b3",1-f);
+      });
+    }
+  }
+
+  function cues() {
+    if(state().flag || tickCount<120 || tickCount>=224) return;
+    g.save();
+    g.globalAlpha=ease((tickCount-120)/16)*ease((224-tickCount)/24);
+    g.font="bold 20px DejaVu Sans,sans-serif";
+    g.textAlign="center";
+    g.fillStyle="#ffe3ad";g.fillText("Lava Cave",540,45);
     g.restore();
   }
   return {map,load,begin,scripted,floor,story,step,zoom,camera,landscape,winter,drawWinter,foreground,cues};
