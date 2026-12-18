@@ -72,7 +72,6 @@ const MODALS = {
   toasted: { bar: "red", title: "Ouch! Toasted Zebra", face: "art/faces/momo_face_toasty.png?v=2", action: "Click Me and Stay Cool" },
   chilly: { bar: "ice", title: "Brrr! Chilly Momo", face: "art/faces/momo_face_chilly.png?v=2", action: "Click Me and Stay Warm" },
   bumped: { bar: "purple", title: "Oops! You bumped into someone", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Avoid the Crowd" },
-  shocked: { bar: "storm", title: "Zap! Shocked Momo", face: "art/faces/momo_face_shocked.png?v=2", action: "Click Me and Dodge the Storm" },
   fell: { bar: "purple", title: "Whoops! Momo Fell Out of the Sky", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Keep Flapping" },
   dizzy: { bar: "purple", title: "Whoa! Dizzy Momo", face: "art/faces/momo_face_dizzy.png?v=2", action: "Click Me and Dodge the Swirls" },
   stung: { bar: "red", title: "Ouch! Stung Momo", face: "art/faces/momo_face_stung.png?v=2", action: "Click Me and Swim Clear" },
@@ -93,9 +92,6 @@ const LEVEL_DEFAULTS = {
   dust: "#e9d6bd",         // colour of the puffs Momo's hooves kick up, or null for none
   water: false,            // under water: she paddles and blows bubbles
   sparkles: false,         // her wings shed sparkles when she flaps
-  highLine: 0,             // pits above this height are a second kind of hazard, with their own lose screen: `highPit`
-  lightning: false,        // those high pits are storm clouds: they crackle, and any touch counts
-  birds: false,            // friendly flocks fly by and share their tailwind
   alive: [],               // the scenery that moves, from the recipes in scenery.js: a name, or [name, changes]
   jumpSound: "sound/trotting.m4a",
   swimSoundChance: 0,
@@ -412,25 +408,15 @@ const LEVELS = {
   },
   cloud: {
     name: "Cloud",
-    art: "art/cloud.png",
-    collision: "cloud_block_map_675_9817.png",
+    art: "art/cloud/sunset.webp",
     music: "sound/cloudmusic.mp3",
-    gravity: 2,
-    air: "animate",
+    flight: true,
     jumpSound: null,
-    dust: "#ffffff",
+    dust: null,
     sparkles: true,
-    highLine: 400,
-    lightning: true,
-    birds: true,
-    // Stars over the sunset, and rain under the storm clouds and the cloud at the end.
-    alive: [["stars", { box: [0, 6, 9817, 260] }], ["rain", { box: [7640, 300, 8300, 675], alpha: 0.4 }],
-      ["rain", { box: [8700, 300, 9080, 675], alpha: 0.4 }], ["rain", { box: [9080, 400, 9817, 675] }]],
-    player: { x: 100, y: 20, w: 80, h: 80, outfit: "wings", speed: 2, jump: -4, jumpLimit: 0.5, swim: true },
-    pit: MODALS.fell,
-    highPit: MODALS.shocked,
-    next: "falling",
-    blueNext: "falling"
+    player: { x: 100, y: 20, w: 80, h: 80, outfit: "wings", speed: 2.6, swim: true },
+    win: { ...MODALS.win, title: "Friends in high places!", action: "Into the free fall" },
+    next: "falling"
   },
   falling: {
     name: "Falling",

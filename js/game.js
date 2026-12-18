@@ -186,6 +186,7 @@ function cellAt(x, y) {
   if (upsideDown) y = collision.height - 1 - y;   // while a lift beam has Momo: see turnOver
   if (x < 0 || x >= collision.width || y < 0) return EMPTY;
   if (y >= collision.height) return PIT;
+  if (level.flight) return EMPTY;
   if (level.abyss) return y <= collision.roof[x] || y >= collision.bed[x] ? SOLID : EMPTY;
   if (level.sections) {
     const shaft = level.depthShaft;
@@ -746,7 +747,7 @@ function sunScripted() {
 
 function anyScripted() {
   return tubeScripted() || sunScripted() || beachScripted() || (!!level?.cavern && Cavern.scripted()) ||
-    (!!level?.abyss && Deep.scripted());
+    (!!level?.abyss && Deep.scripted()) || (!!level?.flight && Cloud.scripted());
 }
 
 function clearPlayerBuried() {
@@ -2118,10 +2119,10 @@ function momoHeatFlush() {
   return Math.min(1, shared.heat / level.heat.max);
 }
 
-function drawMomoFrame(sheetX, sheetY, size, scale) {
+function drawMomoFrame(sheet, sheetX, sheetY, size, scale) {
   const flush = momoHeatFlush();
   if (flush < 0.03) {
-    ctx.drawImage(momoSheet, sheetX, sheetY, MOMO.frame, MOMO.frame, -size / 2, -MOMO.ground * scale, size, size);
+    ctx.drawImage(sheet, sheetX, sheetY, MOMO.frame, MOMO.frame, -size / 2, -MOMO.ground * scale, size, size);
     return;
   }
   if (!momoTint) momoTint = document.createElement("canvas");
@@ -2131,7 +2132,7 @@ function drawMomoFrame(sheetX, sheetY, size, scale) {
   }
   const tctx = momoTint.getContext("2d");
   tctx.clearRect(0, 0, MOMO.frame, MOMO.frame);
-  tctx.drawImage(momoSheet, sheetX, sheetY, MOMO.frame, MOMO.frame, 0, 0, MOMO.frame, MOMO.frame);
+  tctx.drawImage(sheet, sheetX, sheetY, MOMO.frame, MOMO.frame, 0, 0, MOMO.frame, MOMO.frame);
   tctx.globalCompositeOperation = "source-atop";
   tctx.fillStyle = "rgba(255," + Math.floor(90 - 70 * flush) + "," + Math.floor(50 * (1 - flush)) + "," +
     (0.18 + 0.62 * flush) + ")";
@@ -2140,7 +2141,7 @@ function drawMomoFrame(sheetX, sheetY, size, scale) {
   ctx.drawImage(momoTint, -size / 2, -MOMO.ground * scale, size, size);
 }
 
-function drawMomo(view) {
+function drawMomo(view, sheet = momoSheet) {
   const m = player;
   const scale = m.h / MOMO.box;
   const size = MOMO.frame * scale;
@@ -2166,130 +2167,12 @@ function drawMomo(view) {
   const row = (MOMO.rows[m.action] ?? MOMO.winterRows[m.action]) * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
   if (m.hidden && !(level.caldera && Volcano.carrying())) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
-  drawMomoFrame(m.col * MOMO.frame, row, size, scale);
+  drawMomoFrame(sheet, m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {
     ctx.globalAlpha = 1;
-    drawMomoFrame((m.col + 1) * MOMO.frame, row, size, scale);
+    drawMomoFrame(sheet, (m.col + 1) * MOMO.frame, row, size, scale);
   }
   ctx.restore();
-}
-
-// ---------------------------------------------------------------- birds and storms
-
-// Friendly flocks of birds. Fly along with one and it shares its tailwind:
-// the longer Momo keeps up, the faster they all go.
-const BIRDS = {
-  sheet: "art/sprites/birds.png",  // from tools/make_sprites.py: 4 wing beats across, 3 colours down
-  cell: 96,          // each picture on the sheet is 96 x 96
-  size: 48,          // how big a bird is drawn
-  speed: 3,          // a flock on its own is a little faster than Momo on her own
-  windSpeed: 2,      // how much faster it flies with Momo at full tailwind
-  boost: 1.55,       // how much of her own speed a full tailwind adds to Momo: just enough to outpace the flock
-  gain: 150,         // ticks of flying together to build a full tailwind
-  fade: 300,         // ticks for the tailwind to die away afterwards
-  places: [[0, 0], [-38, -26], [-38, 26], [-76, -52], [-76, 52], [-114, -78], [-114, 78]]  // a V, leader first
-};
-let flock = null;      // { x, y, lane, age }: where the leader is, and the height the flock keeps to
-let flockWait = 0;     // ticks until the next flock arrives
-
-// How low the storm clouds hang over a stretch of sky, or 0 where the sky is clear.
-function stormBottom(fromX, toX) {
-  let bottom = 0;
-  for (let x = fromX; x <= toX; x += 100) {
-    for (let y = level.highLine; y > bottom; y -= 16) {
-      if (cellAt(x, y) === PIT) bottom = y;
-    }
-  }
-  return bottom;
-}
-
-function tickBirds() {
-  const midX = player.x + player.w / 2;
-  const midY = player.y + player.h / 2;
-  if (!flock) {
-    flockWait -= 1;
-    if (flockWait <= 0) {
-      // A new flock comes in from behind, at about Momo's height.
-      const lane = clamp(midY, 170, collision.height - 275);
-      flock = { x: midX - VIEW_W * 0.35 - 60, y: lane, lane: lane, age: 0 };
-    }
-  }
-  let riding = false;
-  if (flock) {
-    flock.age += 1;
-    flock.x += BIRDS.speed + BIRDS.windSpeed * player.wind;
-    // The flock bobs gently along its lane, and dips well ahead of time to pass under storm clouds.
-    const storm = stormBottom(flock.x - 200, flock.x + 1400);
-    const top = storm ? storm + 188 : 110;
-    const bottom = Math.max(top, collision.height - 215);
-    const aim = clamp(flock.lane + Math.sin(flock.age / 80) * 60, top, bottom);
-    flock.y += clamp(aim - flock.y, -1.5, 1.5);
-    // Momo is flying with the flock anywhere from its tail to just in front of its leader.
-    const ahead = midX - flock.x;
-    riding = ahead > -300 && ahead < 140 && Math.abs(midY - flock.y) < 120;
-    if (ahead < -VIEW_W || ahead > VIEW_W * 0.6) {
-      // Out of sight. The next flock comes along in a little while.
-      flock = null;
-      flockWait = 300 + Math.random() * 240;
-    }
-  }
-  player.wind = clamp(player.wind + (riding ? 1 / BIRDS.gain : -1 / BIRDS.fade), 0, 1);
-}
-
-function drawBirds(view) {
-  const sheet = spriteFrames([BIRDS.sheet])[0];
-  if (!flock || !sheet.naturalWidth) return;
-  BIRDS.places.forEach(function (place, i) {
-    const x = flock.x + place[0] - view.x;
-    const y = flock.y + place[1] + Math.sin(flock.age / 12 + i * 2) * 4 - view.y;
-    const beat = Math.floor(flock.age / 5 + i * 1.5) % 4;
-    ctx.drawImage(sheet, beat * BIRDS.cell, (i % 3) * BIRDS.cell, BIRDS.cell, BIRDS.cell,
-      Math.round(x - BIRDS.size / 2), Math.round(y - BIRDS.size / 2), BIRDS.size, BIRDS.size);
-  });
-}
-
-// Lightning inside the storm clouds: short jagged bolts that flash and fade.
-const BOLT_LIFE = 10;  // in ticks
-let bolts = [];
-
-function crackle() {
-  bolts = bolts.filter(function (bolt) {
-    bolt.age += 1;
-    return bolt.age < BOLT_LIFE;
-  });
-  if (Math.random() > 0.18) return;
-  // Try a few spots near the screen. From the first one inside a storm cloud, a bolt zigzags down to the cloud's edge.
-  for (let tries = 0; tries < 6; tries += 1) {
-    let x = player.x + (Math.random() * 1.6 - 0.5) * VIEW_W;
-    let y = Math.random() * level.highLine * 0.5;
-    const points = [];
-    while (points.length < 9 && cellAt(x, y) === PIT) {
-      points.push([x, y]);
-      x += (Math.random() - 0.5) * 80;
-      y += 22 + Math.random() * 28;
-    }
-    if (points.length > 2) {
-      bolts.push({ points: points, age: 0 });
-      return;
-    }
-  }
-}
-
-function drawBolts(view) {
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  bolts.forEach(function (bolt) {
-    ctx.globalAlpha = 1 - bolt.age / BOLT_LIFE;
-    ctx.beginPath();
-    bolt.points.forEach(function (point) { ctx.lineTo(point[0] - view.x, point[1] - view.y); });
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = "#ffe45c";
-    ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#ffffff";
-    ctx.stroke();
-  });
-  ctx.globalAlpha = 1;
 }
 
 // ---------------------------------------------------------------- screens
@@ -2344,7 +2227,7 @@ function finish(state) {
     });
     return;
   }
-  const spec = level[state];     // each way of losing has its own screen: caught, pit, highPit, spotted, zapped
+  const spec = level[state];     // each way of losing has its own screen: caught, pit, spotted, zapped
   const again = levelId;
   if (!spec) {
     startLevel(again, true);
@@ -2373,7 +2256,7 @@ function controlMomo() {
   if (level.slide) {
     slideMomo();
   } else {
-    if (keys.right) player.speed = p.speed * (1 + BIRDS.boost * player.wind);  // a tailwind only helps going right
+    if (keys.right) player.speed = p.speed;
     if (keys.left) player.speed = -p.speed;
     if (!keys.left && !keys.right) player.speed = 0;
     if (level.lavaRun && LavaRun.sliding()) player.speed = p.speed;
@@ -5095,6 +4978,7 @@ function saveSpot() {
 function tick() {
   if (!player || endState) return;
   tickCount += 1;
+  if (level.flight) return Cloud.tick();
   if (level.abyss) return Deep.tick();
   if (level.beachIntro && Beach.reunion()) return;
   if (level.rescue && Sea.story()) return;
@@ -5125,11 +5009,7 @@ function tick() {
   } else if (!scripting) {
     if (touchesKind(player, EXIT)) return finish("win");
     if (touchesKind(player, BLUE_EXIT)) return finish("blue");
-    // Some levels have a second kind of hazard up high, like storm clouds, with its own lose screen.
-    const high = level.highLine > 0 && player.y < level.highLine;
-    // A storm cloud shocks her as soon as any part of her touches it.
-    if (high && level.lightning && touchesKind(player, PIT)) return finish("highPit");
-    if (overPit(player)) return finish(high ? "highPit" : "pit");
+    if (overPit(player)) return finish("pit");
     if (level.fields) {
       feelFields();
       if (player.lifted) turnOver(player);
@@ -5165,8 +5045,6 @@ function tick() {
   }
   // Her hooves make a noise when she trots, which wakes sleepers. Gliding along with the keys let go does not.
   if (!riding && !scripting && (keys.left || keys.right) && onGround(player)) player.loud = Math.max(player.loud, 1);
-  if (level.birds) tickBirds();
-  if (level.lightning) crackle();
   if (level.rubies) tickRubies();
   if (level.rubblePits) tickMineRubble();
   if (level.mineScanners) tickMineSecurity();
@@ -5935,6 +5813,7 @@ function drawSunGreeting(view) {
 
 function draw() {
   if (!artImage || !player) return;
+  if (level.flight) return Cloud.draw();
   if (level.abyss) return Deep.draw();
   if (level.sanctuary) return Jungle.draw();
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
@@ -6034,8 +5913,6 @@ function draw() {
     ctx.globalAlpha = 1;
     if (enemy.kind.draw) enemy.kind.draw(enemy, view);
   });
-  drawBolts(view);
-  drawBirds(view);
   if (level.caldera) Volcano.wildlife(view);
   drawEffects(view);
   if (shaftDepth > 0) {
@@ -6133,14 +6010,14 @@ async function startLevel(id, retry) {
   drawLabel(level.name + " is loading...");
   let loaded;
   try {
-    loaded = await Promise.all([loadImage(level.art), level.cavern || level.lavaRun || level.abyss ? null : loadImage(level.collision),
+    loaded = await Promise.all([loadImage(level.art), level.cavern || level.lavaRun || level.abyss || level.flight ? null : loadImage(level.collision),
       loadImage("art/" + momoSheetPath(level.player.outfit)),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
-        level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : null]);
+        level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : level.flight ? Cloud.load() : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6153,7 +6030,7 @@ async function startLevel(id, retry) {
   if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
   collision = level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() :
-    level.abyss ? Deep.map() : readCollision(loaded[1]);
+    level.abyss ? Deep.map() : level.flight ? Cloud.map() : readCollision(loaded[1]);
   if (level.sections) {
     collision.atlasWidth = collision.width;
     collision.atlasHeight = collision.height;
@@ -6168,10 +6045,6 @@ async function startLevel(id, retry) {
   prepareRubies();
   prepareMineCarts();
   effects = [];
-  bolts = [];
-  flock = null;
-  flockWait = 240;
-  if (level.birds) spriteFrames([BIRDS.sheet]);  // start loading the birds' pictures
   prepareScenery();
   player = makeMomo(level.player);
   if (!retry || !savedSpot || savedSpot.level !== id) {
@@ -6184,6 +6057,7 @@ async function startLevel(id, retry) {
   tickCount = 0;
   if (level.lavaRun) LavaRun.begin(loaded[6], retry);
   if (level.abyss) Deep.begin(loaded[6]);
+  if (level.flight) Cloud.begin(loaded[6]);
   if (level.sunIntro && !(retry && savedSpot?.level === id)) beginSunIntro();
   // Keep a beach checkpoint: the buried intro only plays from the true start.
   if (level.beachIntro) {

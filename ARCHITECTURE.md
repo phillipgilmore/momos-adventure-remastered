@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea and Jungle scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle and Cloud scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -77,6 +77,10 @@ The final leap onto the spring ledge starts the hatching sequence. `finale` sets
 Deep Sea keeps the `underwaterCave` level ID. Its paintings, score and effects live in `art/deep/`. Edit `profile` in `js/deep.js` to shape the channel. `Deep.map()` samples the roof and bed for both movement and drawing. The map of the original cave is unused. The bell, jaw and flower opening calculations are shared by collision and animation.
 
 Up swims toward the surface. Release to sink, or hold Down to hide and glide quietly at the same depth. Up still works in hiding. Touch the three shell notes with the light on to part the flowers and wake the whale. Jellyfish and anglers push Momo away without taking notes. Run `node tools/check_deep_sea.cjs` to exercise the missed shell, both hazards, a clean swim, the ride and the handoff to the reef.
+
+Cloud sits between Sun and Falling. Edit `course`, `friends`, `heads` and `chimes` in `js/cloud.js` to change the flight path, animal clouds, thunderclouds and feathers. Positions use the centres of the sprites. The moving clouds share coordinates for drawing and contact. This flight uses the paintings and effects in `art/cloud/` and the original Cloud music. The old static painting and collision map are unused.
+
+Hold Up to flap, release to glide, or press Down for a pillow dive. Flying with the flock builds a rainbow tailwind. The animals and feathers are optional. Thunderclouds push Momo away once and drift off. Reach the swallow to open the way through the storm. Missing the bird gives Momo another pass. Run `node tools/check_cloud.cjs` to check the Sun and Falling handoffs, a missed rescue, a full melody and the farewell.
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 
