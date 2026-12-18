@@ -61,15 +61,30 @@ async function check() {
           expect(tickCount===0 && !tubeScripted() && onGround(player),"Bad restart");
           expect(player.x===(savedSpot?.spot[1]??590),"Wrong respawn");
           for(let i=0;i<75;i++) press();
-          expect(!endState && run().rollAt===null,"Egg moved before first input");
+          expect(!endState && run().rollAt===null,"Retry started without a warning");
         }
         expect(tubeScripted(),"Missing arrival");
-        until(()=>tickCount===38,"leftup");
+        const opening=retry?"":"right";
+        until(()=>tickCount===38,opening);
         expect(player.action==="hide" && !player.hidden,"Missed landing squash");
-        until(()=>!tubeScripted(),"leftup");
-        expect(x()===610 && onGround(player) && egg().x===330,"Unsafe handoff");
+        until(()=>tickCount===151,opening);
+        expect(egg().x===330 && run().rollAt===null,"Rolled before impact");
+        press(opening);
+        expect(run().rollAt===tickCount,"Impact did not start the chase");
+        until(()=>tickCount===175,opening);
+        expect(player.facing===-1 && egg().x>330 && egg().angle>0,"No rolling rebound");
+        const afterBounce=egg().x;
+        until(()=>!tubeScripted(),opening);
+        expect(x()===610 && onGround(player) && player.action==="run" &&
+          egg().x>afterBounce && !endState,"Unsafe handoff");
         if(retry) {
-          go(780);
+          const handoff=tickCount;
+          while(!endState && tickCount-handoff<90) {
+            const position=egg().x;
+            press();
+            expect(egg().x>position,"Chase paused without input");
+          }
+          expect(endState==="caught" && tickCount-handoff>=36,"Missing or unfair reaction window");
           await lose("caught",0,"");
           await lose("pit",0,"right");
           jump(1085);
@@ -78,6 +93,10 @@ async function check() {
           await lose("clipped",0,"right");
           jump(1085);slide(1460);slide(1680);
           await lose("scorched",0,"right");
+        } else {
+          const position=egg().x;
+          press("right");
+          expect(x()>610 && egg().x>position,"Chase paused at handoff");
         }
         jump(1085);slide(1460);slide(1680);jump(2046);
         expect(run().split[0] && run().fall[0],"Skipped shattering crystal or rockfall");

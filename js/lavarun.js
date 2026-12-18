@@ -7,6 +7,7 @@ const LavaRun = (() => {
   const mix=(a,b,t)=>a+(b-a)*t;
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
   const width=6420, spring=5800, water=493;
+  const impact=152, handoff=211;
   const pools=[[1140,1238],[2740,2850],[4240,4344],[4975,5060],[5390,5554]];
   const teeth=[1680,3160,3310,4660];
   const rocks=[2150,3690];
@@ -38,7 +39,7 @@ const LavaRun = (() => {
     const x=retry?cx()-295:330;
     shared.run={stone,wild,rock,atlas,scuba,intro:!retry,exit:null,groundAt:-10,jumpAt:-10,
       rollAt:null,fall:[],crushed:[],split:[],dives:[],
-      egg:{x,r:89,y:retry?floor(x)-99:-320,angle:0,fallAt:null}};
+      egg:{x,r:89,y:retry?floor(x)-99:-320,angle:0,speed:retry?level.player.speed:0,fallAt:null}};
   }
   const scripted=()=>!!(state()?.intro || state()?.exit);
   // Down alone carries a pillow downhill. Let go to stand, or jump out of it.
@@ -57,17 +58,35 @@ const LavaRun = (() => {
       // Blink, check both ways, hear the rattle from above.
       player.facing=t>=75 && t<106?-1:1;
       pose(330,260,"stand",t<65 || t>=99 && t<105?3:0,t>=105?-.055:0);
+    } else if(t<166) {
+      const u=(t-119)/47;
+      pose(mix(330,550,u),260-126*4*u*(1-u),u<.5?"up":"down",Math.floor(t/5)%4);
+    } else if(t<185) {
+      player.facing=-1;
+      pose(550,260,"stand",0,-.055);
     } else {
-      const u=clamp((t-119)/47,0,1);
-      const x=mix(330,610,u);
-      pose(x,floor(x-14)-126*4*u*(1-u),u===1?"stand":u<.5?"up":"down",Math.floor(t/5)%4);
+      // A startled scramble ends at the usual starting spot, at running pace.
+      player.facing=1;
+      const x=550+60*((t-185)/(handoff-185))**2;
+      pose(x,floor(x-14),"run",Math.floor((t-185)/4)%6);
     }
-    const drop=clamp((t-92)/60,0,1), bounce=clamp((t-152)/25,0,1);
-    b.y=mix(-320,161,drop*drop)-23*sin(PI*bounce);
-    b.angle=-.84*(1-drop)+.28*sin(PI*bounce);
+    if(t<=impact) {
+      const drop=clamp((t-92)/(impact-92),0,1);
+      b.y=mix(-320,161,drop*drop);
+      b.angle=-.84*(1-drop);
+      if(t===impact) {
+        s.rollAt=t;
+        b.speed=.32;
+        playEffect("art/cave/rumble.mp3");
+      }
+    } else {
+      // Keep turning through the rebound, then carry that speed into play.
+      rollEgg(b);
+      const bounce=clamp((t-impact)/25,0,1);
+      b.y-=23*sin(PI*bounce);
+    }
     if(t===33) playEffect("art/cave/bounce.mp3");
-    if(t===152) playEffect("art/cave/rumble.mp3");
-    if(t===211) {
+    if(t===handoff) {
       s.intro=false;
       player.buried=false;
     }
@@ -109,10 +128,11 @@ const LavaRun = (() => {
   }
 
   function rollEgg(b) {
-    const speed=level.player.speed*clamp(1+(cx()-b.x-262)*.001,.9,1.12);
-    b.x+=speed;
+    const target=level.player.speed*clamp(1+(cx()-b.x-262)*.001,.9,1.12);
+    b.speed=Math.min(target,b.speed+.025);
+    b.x+=b.speed;
     b.r=89+8*ease(b.x/lip);
-    b.angle+=speed/b.r;
+    b.angle+=b.speed/b.r;
     // The rocking shell bridges narrow fissures. Only the wide pool
     // at the bottom can take it, where it settles upright in the lava.
     const gap=pools.find(([l,r])=>b.x>=l && b.x<r);
@@ -128,6 +148,7 @@ const LavaRun = (() => {
   function chase(s) {
     const b=s.egg;
     if(b.fallAt!==null) return;
+    // Only retries skip the falling egg and need a safe moment to get ready.
     if(s.rollAt===null && (keys.right || keys.left || keys.up || sliding())) s.rollAt=tickCount+18;
     if(s.rollAt===null || tickCount<s.rollAt) return;
     rollEgg(b);
@@ -207,7 +228,7 @@ const LavaRun = (() => {
     const s=state();
     v.x=clamp(cx()-v.w*.39,0,width-v.w);
     v.y=0;
-    if(s.intro && tickCount>=152) v.y=-sin(tickCount*1.85)*7*ease((177-tickCount)/25);
+    if(s.intro && tickCount>=impact) v.y=-sin(tickCount*1.85)*7*ease((impact+25-tickCount)/25);
     if(s.exit) {
       const a=s.exit,t=tickCount-a.at;
       const pan=ease((t-216)/85);
@@ -615,7 +636,7 @@ const LavaRun = (() => {
     if(f) {
       spray(5472,heat(lip),f-16);
       for(let j=0;j<8;j++) oval(5400+j*20,heat(lip)+4*cos(j+t*.24),16,4,"#ffda46");
-    } else if((!s.intro || t>152) && s.rollAt!==null) {
+    } else if(s.rollAt!==null && t>=s.rollAt) {
       for(let i=0;i<26;i++) {
         const u=frac(t/26+chance(i));
         oval(x+(chance(i+20)-.6)*(63+138*u),floor(x)-9-51*u*(1-u)*4*chance(i+9),
@@ -623,11 +644,11 @@ const LavaRun = (() => {
       }
     }
     if(s.intro) {
-      burst(x,260,t-152);
+      burst(330,260,t-impact);
       if(t>106) {
         // A pulse from the impact rouses the sentries and sends them
         // toward the downhill track before Momo takes her first step.
-        const alert=ease((t-152)/19);
+        const alert=ease((t-impact)/19);
         for(let i=0;i<2;i++) {
           const flight=ease((t-166-i*9)/36);
           const px=mix(210+230*i+28*cos(t*.1+i),1190,flight);
