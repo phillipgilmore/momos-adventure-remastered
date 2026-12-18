@@ -58,9 +58,9 @@ async function check() {
         draw();
         // check_hidden_jungle.cjs covers the swim, change of clothes and bows.
         if (id==="jungle") continue;
-        if (id==="underwaterCave" || id==="cloud") {
-          // The scripted landing in Cloud has its own pillow squash. Test
-          // the player's dive once control has actually been handed over.
+        if (id==="underwaterCave" || id==="cloud" || id==="falling") {
+          // The sky levels demonstrate the pillow pose during their openings.
+          // Check the player's version once control has been handed over.
           for (let t=0;t<450 && (anyScripted() || !player.hidden);t++) step(anyScripted() ? "" : "down");
         } else if (id==="sea") {
           // Follow the hatchling into the first kelp bed.

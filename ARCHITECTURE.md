@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle and Cloud scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud and Falling scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -81,6 +81,10 @@ Up swims toward the surface. Release to sink, or hold Down to hide and glide qui
 Cloud sits between Sun and Falling. Edit `course`, `friends`, `heads` and `chimes` in `js/cloud.js` to change the flight path, animal clouds, thunderclouds and feathers. Positions use the centres of the sprites. The moving clouds share coordinates for drawing and contact. This flight uses the paintings and effects in `art/cloud/` and the original Cloud music. The old static painting and collision map are unused.
 
 Hold Up to flap, release to glide, or press Down for a pillow dive. Flying with the flock builds a rainbow tailwind. The animals and feathers are optional. Thunderclouds push Momo away once and drift off. Reach the swallow to open the way through the storm. Missing the bird gives Momo another pass. Run `node tools/check_cloud.cjs` to check the Sun and Falling handoffs, a missed rescue, a full melody and the farewell.
+
+Falling starts with Momo's drenched tumble out of Cloud. The paintings, sprites, effects and score live in `art/fall/`. Edit `nets`, `patrols`, `nests` and `briars` in `js/falling.js` to change the descent. Depth increases downwards. Drawing and contact share `gap()` and `flight()`. The original static map is unused.
+
+Left and Right steer. Hold Down to flatten, slow down and escape a scout's aim. After the scout fires, move away from the marked spot. A hornbill can toss Momo up unless she's flat. Rising petals mark updrafts that hold a pillow aloft. Release Down to drop through the thorns. At the canopy, drift with the moving paw to meet the cub. A fast fall bounces back. The win screen keeps `cameFrom` set to `falling` for Jungle's plunge. Run `node tools/check_falling.cjs` to test both patrol strategies, all three checkpoints, the canopy and the handoff to the kelp pool.
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 
