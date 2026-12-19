@@ -107,9 +107,14 @@ async function check() {
       const win=tickCount;
       await click();
       expect(levelId==="jungle" && cameFrom==="falling" && shared.jungle.phase==="fall","Bad landing");
-      for(let i=0;i<220 && shared.jungle.phase==="fall";i++)step();
+      const leaves=new Set();
+      for(let i=0;i<220 && shared.jungle.phase==="fall";i++){
+        step();
+        expect(!level.water,"Falling arrival went underwater");
+        leaves.add(shared.jungle.leaves);
+      }
       draw();
-      expect(level.water && shared.jungle.phase==="swim","Failed to enter the kelp");
+      expect([...leaves].join()==="0,1,2,3" && shared.jungle.phase==="shore","Missed a lotus");
       return {scenes,openings:s.cleared.size,win,next:levelId,arrival:shared.jungle.phase};
     }));
     if(errors.length)throw Error(errors.join("\n"));

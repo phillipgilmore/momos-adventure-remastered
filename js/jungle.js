@@ -22,6 +22,7 @@ const Jungle = (() => {
       village:"home.png", ancestor:"ruby_mine/ancestor-seated.png", mum:"sprites/mum/mum.16.png",
       turtles:"beach/turtles.webp", weed:"sea/reef.webp", scuba:momoSheetPath("scuba")
     };
+    if (cameFrom==="falling") paths.skimmer="fall/momo.webp";
     for (let i=1;i<=8;i++) paths["rookie"+i]="sprites/rookie_r."+i+".png";
     const entries=await Promise.all(Object.entries(paths).map(async ([key,path])=>[key,await loadImage("art/"+path)]));
     return Object.fromEntries(entries);
@@ -36,7 +37,10 @@ const Jungle = (() => {
       guardPassed:false, memories:0, revealed:false, rest:-1, flight:false, echo:0,
       path:false, release:0, word:"", until:0, x:0, y:0, grace:0, jumpBuffer:0, ...save
     };
-    if (fall) { player.x=375; player.y=route().water-530; }
+    if (fall) {
+      s.pads=[320,695,route().lotus];
+      skip(s);
+    }
     if (s.phase==="swim" && cameFrom==="sea") momoSheet=art.scuba;
     level.water=s.phase==="swim";
     jumpHeld=false;
@@ -107,21 +111,34 @@ const Jungle = (() => {
   function opening([x,y,sway,offset]) {
     return x+sway*sin(tickCount*.023+offset);
   }
+  // The sky route plays the three notes from above. One pillow, two
+  // skips, then the same shore leap as the swimmers.
+  const impacts=[66,132,190];
+  function skip(s) {
+    const y=route().water, t=s.age;
+    const i=impacts.indexOf(t);
+    if (i>=0) {
+      s.leaves++;
+      burst(s.pads[i],y-23,"#bcfffa");
+      if (i===2) sing(2,3);
+      else sing(i);
+    }
+    if (!s.leaves) {
+      const p=t/impacts[0];
+      place(mix(126,s.pads[0],p),y-20-657*(1-p*p));
+    } else {
+      const j=s.leaves-1, dt=t-impacts[j];
+      if (j===2 || dt<17) {
+        place(s.pads[j],y-20+17*sin(PI*Math.min(1,dt/17)));
+        if (dt===24) phase("shore");
+      } else {
+        const p=(dt-17)/(impacts[j+1]-impacts[j]-17);
+        place(mix(s.pads[j],s.pads[j+1],p),y-20-(j?137:199)*sin(PI*p));
+      }
+    }
+  }
   function swim() {
     const s=state(), r=route();
-    if (s.phase==="fall") {
-      player.downwardForce=Math.min(13,s.age*.36);
-      player.y+=player.downwardForce;
-      if (feet()>r.water+12 && !level.water) {
-        level.water=true;
-        burst(cx(),r.water);
-      }
-      if (feet()>2030) {
-        phase("swim");
-        burst(cx(),feet()-20);
-      }
-      return;
-    }
     const dir=Number(keys.right)-Number(keys.left);
     const y=feet()-28;
     const next=r.currents[s.leaves];
@@ -376,6 +393,11 @@ const Jungle = (() => {
 
   function camera(initial) {
     const s=state();
+    if (s.phase==="fall") {
+      s.x=Math.max(0,cx()-436);
+      s.y=route().water-476-207*(1-ease(s.age/70));
+      return;
+    }
     const water=inPool();
     const look=s.phase==="bless" ? ease((s.age-64)/81)*ease((266-s.age)/59) : 0;
     const left=s.phase==="warning" ? 1100 : mix(cx()-(water ? 500 : 346),route().doorway-860,look);
@@ -389,7 +411,8 @@ const Jungle = (() => {
     const s=state();
     s.age++;
     if (s.echo>0) s.echo--;
-    if (inPool()) swim();
+    if (s.phase==="fall") skip(s);
+    else if (s.phase==="swim") swim();
     else if (s.phase==="walk") walkForest();
     else story();
     camera(false);
@@ -548,9 +571,24 @@ const Jungle = (() => {
       const x=i*74+sin(i+tickCount*.04)*12;
       oval(x,y,61,4+3*cos(i+tickCount*.07),"#ffffff6e","#a5fff7",1.7);
     }
-    light(r.lotus,y-11,128,gold,.8);
-    plant("lotus",r.lotus,y+26,169);
-    if (s.leaves===2) crest(r.lotus,y+58,1.3);
+    if (s.pads) {
+      s.pads.forEach((x,i)=>{
+        const t=tickCount-impacts[i], u=t/36;
+        const dip=17*sin(PI*clamp(t/17,0,1));
+        light(x,y,128,t<0 ? teal : gold,.76);
+        plant("lotus",x,y+52+dip,150,i===1);
+        if (u<0 || u>1) return;
+        oval(x,y,50+110*u,6+9*u,null,"#c4ffff",4*(1-u));
+        for (let k=-7;k<=7;k++) {
+          const h=44+60*cos(k*8)**2;
+          oval(x+k*(6+18*u),y-h*4*u*(1-u),3,5,"#ceffff");
+        }
+      });
+    } else {
+      light(r.lotus,y-11,128,gold,.8);
+      plant("lotus",r.lotus,y+26,169);
+      if (s.leaves===2) crest(r.lotus,y+58,1.3);
+    }
     for(let i=0;i<8;i++) {
       const a=tickCount*.024+i*.9;
       star(r.lotus+cos(a)*78,y-40+sin(a)*36,5);
@@ -919,7 +957,14 @@ const Jungle = (() => {
     }
     ctx.restore();
     drawEffects(v);
-    drawMomo(v);
+    if (s.phase==="fall") {
+      const t=s.age, dt=t-impacts[s.leaves-1];
+      const flat=t>46 && (!s.leaves || dt<17 || s.leaves===3);
+      const frame=flat ? [41,797,547,262] : s.leaves ? [682,111,486,454] : [104,114,416,436];
+      const h=flat ? 48-15*sin(PI*clamp((dt||0)/17,0,1)) : 85;
+      sprite(s.art.skimmer,frame,cx()-v.x,feet()-v.y-h/2,flat?124:86,h,false,
+        flat ? 0 : s.leaves ? -.29*cos((dt-17)/15) : .23*sin(t/8));
+    } else drawMomo(v);
     if (s.phase==="vision") vision();
     if (s.phase==="home") {
       ctx.fillStyle="rgba(255,249,199,"+ease(s.age/92)+")";
