@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud and Falling scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -91,6 +91,14 @@ Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build
 Hidden Jungle uses `js/jungle.js` and `LEVELS.jungle.sanctuary`. The three panoramas and sprite sheets live in `art/jungle/`. Run `python3 tools/build_hidden_jungle.py` for the two solid banks and the village exit. The moving openings, one-way branches and hidden bough share their coordinates with the drawing code. Each landing records a safe return point. The old static jungle painting is unused.
 
 With the game served and Playwright available, run `node tools/check_hidden_jungle.cjs http://127.0.0.1:8765/remaster/` to play both routes through to Home. Set `CHROMIUM_PATH` to use a system Chromium. The Falling route deliberately misses a bow, a wave and a jump to check recovery.
+
+### Leaf Day
+
+`js/home.js` draws the rooftops, spring balloons and parade from the same coordinates it uses for landing. Jump near the gold lip of a roof and keep running to follow a chain. The neighbours carry Momo in pillow mode and toss her up if she misses. The last leaf balloon launches her into the reunion. The end card can replay that scene on the same game clock.
+
+`journey` records the levels completed on this trip until the player returns to the title or level picker. The eight memories depend on whether Momo came through Falling, Deep Sea or the turtle rescue. A direct start shows a mix. Only the memories she touched come back for the celebration. The village and Mum in `art/leaf/` also appear in the Jungle doorway and vision.
+
+Run `node tools/check_home.cjs` to check the three approaches, a perfect chain, crowd saves, the reunion, replay and return to title.
 
 - Moon: the annex roof is open to the stars. The space above that building is sky, not an indoor black box. The vent hatch has to read as a way through.
 - Ruby: working mine, then the restricted lift, then the gallery over the relics, then the chamber of two gates.

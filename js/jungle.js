@@ -19,7 +19,7 @@ const Jungle = (() => {
     const paths = {
       kelp:"jungle/kelp.webp", dawn:"jungle/dawn.webp", plants:"jungle/plants.webp",
       tiger:"jungle/tiger.webp", giant:"jungle/guardian.webp", door:"jungle/arch.webp",
-      village:"home.png", ancestor:"ruby_mine/ancestor-seated.png", mum:"sprites/mum/mum.16.png",
+      village:"leaf/village.webp", ancestor:"ruby_mine/ancestor-seated.png", mum:"leaf/mother.webp",
       turtles:"beach/turtles.webp", weed:"sea/reef.webp", scuba:momoSheetPath("scuba")
     };
     if (cameFrom==="falling") paths.skimmer="fall/momo.webp";
@@ -811,7 +811,7 @@ const Jungle = (() => {
       ctx.save();
       ctx.beginPath(); ctx.moveTo(-105,0); ctx.lineTo(-105,-237);
       ctx.bezierCurveTo(-108,-404,108,-404,105,-237); ctx.lineTo(105,0); ctx.closePath(); ctx.clip();
-      ctx.drawImage(s.art.village,500,0,610,1080,-108,-364,216,378);
+      ctx.drawImage(s.art.village,734,21,508,866,-108,-364,216,378);
       ctx.fillStyle="#ffda7a4d"; ctx.fillRect(-108,-370,216,370);
       for (let i=0;i<18;i++) star(sin(i*64)*95,-wrap(i*39-tickCount*.67,373),i%4+3);
       ctx.restore();
@@ -848,7 +848,7 @@ const Jungle = (() => {
     if (second) {
       ctx.translate(x-186,y-54+shift);
       ctx.scale(-1,1);
-      ctx.drawImage(older,-112,-121,224,242);
+      ctx.drawImage(older,89,0,482,612,-103,-127,201,255);
     } else ctx.drawImage(older,x-318,y-168+shift,237,251);
     ctx.restore();
     // In the old promise the foal takes a ride. In Momo's own memory the

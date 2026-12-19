@@ -42,31 +42,12 @@ const SPRITES = {
   sunsail: { right: frames("art/sprites/sunsail_r", 4, 5), left: frames("art/sprites/sunsail_l", 4) },
   sunspark: { right: frames("art/sprites/sunspark_r", 4, 5), left: frames("art/sprites/sunspark_l", 4) },
   parrot: same("art/sprites/parrot", 2),
-  bat: same("art/sprites/bat", 2),
-  // The villagers of Zebraville, from tools/make_villagers.py: six pictures of a run each way.
-  villagerBow: pair("art/sprites/villagers/bow_", 6),
-  villagerBlower: pair("art/sprites/villagers/blower_", 6),
-  villagerBeanie: pair("art/sprites/villagers/beanie_", 6),
-  villagerCap: pair("art/sprites/villagers/cap_", 6),
-  villagerLeaf: pair("art/sprites/villagers/leaf_", 6),
-  villagerGranny: pair("art/sprites/villagers/granny_", 6),
-  villagerShades: pair("art/sprites/villagers/shades_", 6),
-  villagerUncle: pair("art/sprites/villagers/uncle_", 6),
-  villagerMohawk: pair("art/sprites/villagers/mohawk_", 6),
-  villagerBowtie: pair("art/sprites/villagers/bowtie_", 6),
-  villagerBalloon: pair("art/sprites/villagers/balloon_", 6),
-  villagerPartyhat: pair("art/sprites/villagers/partyhat_", 6),
-  villagerPiggyback: pair("art/sprites/villagers/piggyback_", 6),
-  // Momo's mum on the balcony, and the railing she stands behind.
-  // 48 pictures of waiting for Leaf Day, then 12 of the reunion when she spots Momo.
-  mum: same("art/sprites/mum/mum", 60),
-  balconyRail: same("art/sprites/home_rail", 1)
+  bat: same("art/sprites/bat", 2)
 };
 
 // End of level screens.
 const MODALS = {
   win: { bar: "black", title: "Way to go Momo!", face: "art/faces/momo_face_grin.png?v=2", action: "Click Me to Keep Going" },
-  homecoming: { bar: "black", title: "Welcome Home, Momo!", face: "art/faces/momo_face_grin.png?v=2", action: "Click Me — Leaf Day Awaits" },
   captured: { bar: "yellow", title: "You Are Captured!", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Run Fast" },
   capturedFirst: { bar: "yellow", title: "You Are Captured!", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me to Try Again" },
   toasted: { bar: "red", title: "Ouch! Toasted Zebra", face: "art/faces/momo_face_toasty.png?v=2", action: "Click Me and Stay Cool" },
@@ -455,33 +436,10 @@ const LEVELS = {
   },
   home: {
     name: "Momo's Home",
-    art: "art/home.png",
-    collision: "momo_home_level_blockmap.png",
+    art: "art/leaf/village.webp",
     music: "sound/homelevel_music.mp3",
-    // Leaf Day: confetti and leaves come down over the whole town.
-    alive: [["confetti", { count: 70, size: [6, 11] }], ["leaves", { count: 14, size: [13, 20], front: true }]],
-    viewHeight: 1080,
-    gravity: 2,
-    air: "animate",
-    jumpSound: null,
-    player: { x: 100, y: 20, w: 100, h: 120, jump: -4, jumpGain: 0.25, jumpLimit: 0.5 },
-    // The spots, sizes, and speeds are the original's. A few of its look-alikes are now somebody else of the same size.
-    enemies: [["villagerLeaf", 150, 600], ["villagerBow", 130, 600], ["villagerPiggyback", 200, 600],
-      ["villagerBlower", 400, 600], ["villagerBowtie", 500, 600], ["villagerGranny", 600, 600],
-      ["villagerBeanie", 800, 600], ["villagerShades", 850, 600], ["villagerBow", 900, 600],
-      ["villagerBlower", 1200, 600], ["villagerCap", 1205, 600], ["villagerPartyhat", 1600, 600],
-      ["villagerBalloon", 1800, 600], ["villagerPiggyback", 2000, 600], ["villagerUncle", 2100, 600],
-      ["villagerCap", 2300, 600], ["villagerLeaf", 2400, 600], ["villagerShades", 2480, 600],
-      ["villagerBeanie", 3000, 600], ["villagerMohawk", 3600, 600], ["villagerBowtie", 3900, 600],
-      ["villagerBalloon", 4400, 600], ["villagerPartyhat", 4600, 600], ["villagerGranny", 5000, 600],
-      ["villagerUncle", 7200, 600], ["villagerMohawk", 7200, 600],
-      // Mum stands on the balcony floor (y = 602 in the painting), behind its railing.
-      ["mum", 8240, 82], ["balconyRail", 8348, 500]],
-    caught: MODALS.bumped,
-    pit: null,
-    win: MODALS.homecoming,
-    next: "ending",
-    blueNext: "ending"
+    festival: true, dust: null,
+    player: { x: 117, y: 320, w: 60, h: 60, speed: 5.25, jump: -13.5 }
   },
 
   // The side path. The blue exit in Ice World leads here.
@@ -624,37 +582,6 @@ const FIRST_LEVEL = "meadow";
 // The order the review keys ( [ and ] ) step through.
 const LEVEL_ORDER = ["meadow", "volcano", "ice", "moon", "ruby", "sun", "cloud", "falling", "jungle", "home",
   "lavaCave", "lavaRun", "underwaterCave", "sea", "beach"];
-
-// The ending, shown after Momo's Home: Leaf Day's speech, Mum's wish, and Momo coming home.
-// `bubble` places the speech bubble on the 1080 x 675 stage. Pictures live in art/ending/.
-const ENDING = [
-  {
-    art: "art/ending/1_speech.png",
-    bubble: { left: 24, top: 18, width: 520, tail: "right" },
-    lines: ["Thank you all for gathering today for our biggest holiday —",
-      "LEAF DAY!",
-      "Thank you for making this day possible,",
-      "and for this wonderful float that brings us together."]
-  },
-  {
-    art: "art/ending/2_tears.png",
-    bubble: { left: 28, top: 22, width: 360, tail: "down-left" },
-    lines: ["I only wish that my daughter", "Momo could be with us today…", "*sniff*"]
-  },
-  {
-    art: "art/ending/3_dry.png",
-    bubble: { left: 380, top: 20, width: 280, tail: "down-left" },
-    lines: ["Huh? What's that?"]
-  },
-  { art: "art/ending/4_sundrop.png", seconds: 2.6 },
-  {
-    art: "art/ending/5_oof.png",
-    // Bubble up-left so Mum and Momo on the balcony stay clear.
-    bubble: { left: 36, top: 24, width: 280, tail: "down-left" },
-    lines: ["Oof!", "Hi Mom!"]
-  },
-  { art: "art/ending/6_end.png" }
-];
 
 // The soundtrack page, in the original order.
 const SOUNDTRACK = [
