@@ -1,5 +1,5 @@
-// The game engine. Level data lives in levels.js. The soundtrack page and the
-// ending live in extras.js.
+// The game engine. Level data lives in levels.js. The soundtrack page and level
+// picker live in extras.js. Home handles Leaf Day and its ending.
 
 const ASSET_ROOT = new URL("../momos_adventure/", location.href);
 const VIEW_W = 1080;
@@ -25,6 +25,7 @@ const keys = { left: false, right: false, up: false, down: false };
 let jumpHeld = false;
 let levelId = null;
 let cameFrom = null;
+const journey = new Set(); // Completed levels on this trip, for the Leaf Day balloons.
 let level = null;
 let artImage = null;
 let collision = null;
@@ -187,7 +188,7 @@ function cellAt(x, y) {
   if (x < 0 || x >= collision.width || y < 0) return EMPTY;
   if (y >= collision.height) return PIT;
   if (level.firstSteps) return Meadow.solid(x,y) ? SOLID : EMPTY;
-  if (level.flight || level.descent) return EMPTY;
+  if (level.flight || level.descent || level.festival) return EMPTY;
   if (level.abyss) return y <= collision.roof[x] || y >= collision.bed[x] ? SOLID : EMPTY;
   if (level.sections) {
     const shaft = level.depthShaft;
@@ -750,7 +751,7 @@ function anyScripted() {
   if (level?.firstSteps) return Meadow.scripted();
   return tubeScripted() || sunScripted() || beachScripted() || (!!level?.cavern && Cavern.scripted()) ||
     (!!level?.abyss && Deep.scripted()) || (!!level?.flight && Cloud.scripted()) ||
-    (!!level?.descent && Falling.scripted());
+    (!!level?.descent && Falling.scripted()) || (!!level?.festival && Home.scripted());
 }
 
 function clearPlayerBuried() {
@@ -779,36 +780,6 @@ function drawIntroBang(view) {
   ctx.strokeText("!", x, y);
   ctx.fillText("!", x, y);
   ctx.restore();
-}
-
-// The villagers' pictures come from tools/make_villagers.py. With the box 136 units wide, as Momo's is,
-// each picture has this much room around the box for hats, tails, and balloons.
-const VILLAGER_ART = { box: 136, side: 44, top: 60, bottom: 12 };
-
-function villager(sprite, w, h, speed) {
-  return {
-    sprite: sprite, w: w, h: h,
-    setup: function (e) {
-      const unit = w / VILLAGER_ART.box;
-      e.direction = 1;
-      e.pad = { side: VILLAGER_ART.side * unit, top: VILLAGER_ART.top * unit, bottom: VILLAGER_ART.bottom * unit };
-      e.rate = Math.max(4, Math.min(12, Math.round(7 / speed)));  // quick ones gallop, slow ones amble
-      e.frame = Math.floor(Math.random() * 6);                    // out of step with each other
-    },
-    tick: function (e) {
-      e.speed = speed * e.direction;
-      if (e.x <= 100 || e.x >= collision.width - 1600) {
-        e.direction *= -1;
-        e.speed = e.direction;
-      }
-      // It is a stampede: hooves kick up dust.
-      if (level.dust && e.downwardForce === 0 && near(e, 1) && (tickCount + e.frame * 7) % 22 === 0) {
-        addEffect("puff", e.x + e.w / 2 - e.direction * e.w * 0.3, e.y + e.h - 3, -e.direction * 0.3, -0.15, e.w / 14);
-      }
-      catchMomo(e);
-      walk(e);
-    }
-  };
 }
 
 function drawSunAura(e, view) {
@@ -1696,39 +1667,7 @@ const ENEMIES = {
   batLeft: flyer("bat", -1, 1.5, false),
   guardLeft: guard(1080 * 0.06, 1080 * 0.27),
   guardRight: guard(1080 * 0.62, 1080 * 0.90),
-  guardMiddle: guard(396, 604),  // one 4-pixel step past 400 and 600, as in the original
-  // The original's eight villagers, and five more who share a size and speed with one of them.
-  villagerBow: villager("villagerBow", 90, 100, 1),
-  villagerBlower: villager("villagerBlower", 90, 100, 1),
-  villagerBeanie: villager("villagerBeanie", 90, 100, 1),
-  villagerCap: villager("villagerCap", 130, 140, 1.2),
-  villagerLeaf: villager("villagerLeaf", 130, 160, 0.8),
-  villagerGranny: villager("villagerGranny", 130, 160, 0.8),
-  villagerShades: villager("villagerShades", 130, 160, 1.5),
-  villagerUncle: villager("villagerUncle", 180, 180, 0.2),
-  villagerMohawk: villager("villagerMohawk", 100, 100, 1.4),
-  villagerBowtie: villager("villagerBowtie", 110, 110, 1.1),
-  villagerBalloon: villager("villagerBalloon", 110, 110, 1.1),
-  villagerPartyhat: villager("villagerPartyhat", 170, 170, 0.75),
-  villagerPiggyback: villager("villagerPiggyback", 170, 170, 0.75),
-  // Momo's mum, on the balcony of the hall at the end of the street, and the balcony's railing. Nothing can
-  // touch either of them. They are in this list to be drawn with everybody else: the railing after her, so
-  // that it is in front of her. Her pictures (tools/make_villagers.py): 48 of waiting for Leaf Day, then 12 of
-  // the reunion. She starts looping the wait; when Momo reaches the zebra float she spots her and the reunion
-  // plays once, then holds on her proud smile.
-  mum: {
-    sprite: "mum", w: 500, h: 540,
-    setup: function (e) { e.rate = 8; e.always = true; e.loopTo = 48; e.reunion = false; },
-    tick: function (e) {
-      if (e.reunion || player.x + player.w < 7400) return;
-      e.reunion = true;
-      e.loopTo = null;
-      e.holdAt = 56;   // a proud, joyful picture near the end of the reunion
-      e.frame = 48;    // first reunion picture (0-based)
-      e.held = false;
-    }
-  },
-  balconyRail: { sprite: "balconyRail", w: 340, h: 112, setup: function (e) { e.always = true; }, tick: function () {} }
+  guardMiddle: guard(396, 604)  // one 4-pixel step past 400 and 600, as in the original
 };
 
 function makeEnemy(spot) {
@@ -2188,6 +2127,7 @@ function hideScreens() {
 }
 
 function showTitle() {
+  journey.clear();
   running = false;
   level = null;
   hideScreens();
@@ -2219,6 +2159,11 @@ function showModal(spec, onClick) {
 function finish(state) {
   if (endState) return;
   endState = state;
+  if (state === "win" && level.festival) {
+    running = false;
+    document.getElementById("ending").classList.remove("hidden");
+    return;
+  }
   music.pause();
   if (state === "win" || state === "blue") {
     const next = state === "blue" && level.blueNext ? level.blueNext : level.next;
@@ -2226,8 +2171,8 @@ function finish(state) {
     const result = (state === "blue" && level.secretWin) || level.win || MODALS.win;
     showModal(result, function () {
       cameFrom = levelId;
-      if (next === "ending") showEnding(0);
-      else startLevel(next);
+      journey.add(levelId);
+      startLevel(next);
     });
     return;
   }
@@ -2375,6 +2320,7 @@ function slideMomo() {
 // and only their deck strip counts as a standable floor.
 function softSolidAt(x, y, passingCart) {
   if (level.cavern) return Cavern.floor(x,y);
+  if (level.festival) return Home.floor(x,y);
   if (level.sanctuary) return Jungle.floor(x, y);
   if (level.caldera) return Volcano.floor(x, y);
   if (level.rubies && shared.ruby) {
@@ -4985,6 +4931,7 @@ function tick() {
   if (level.firstSteps) return Meadow.tick();
   if (level.flight) return Cloud.tick();
   if (level.descent) return Falling.tick();
+  if (level.festival) return Home.tick();
   if (level.abyss) return Deep.tick();
   if (level.beachIntro && Beach.reunion()) return;
   if (level.rescue && Sea.story()) return;
@@ -5822,6 +5769,7 @@ function draw() {
   if (level.firstSteps) return Meadow.draw();
   if (level.flight) return Cloud.draw();
   if (level.descent) return Falling.draw();
+  if (level.festival) return Home.draw();
   if (level.abyss) return Deep.draw();
   if (level.sanctuary) return Jungle.draw();
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
@@ -6019,7 +5967,7 @@ async function startLevel(id, retry) {
   drawLabel(level.name + " is loading...");
   let loaded;
   try {
-    const customMap = level.firstSteps || level.cavern || level.lavaRun || level.abyss || level.flight || level.descent;
+    const customMap = level.firstSteps || level.cavern || level.lavaRun || level.abyss || level.flight || level.descent || level.festival;
     loaded = await Promise.all([loadImage(level.art), customMap ? null : loadImage(level.collision),
       loadImage("art/" + momoSheetPath(level.player.outfit)),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
@@ -6029,7 +5977,7 @@ async function startLevel(id, retry) {
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
         level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : level.flight ? Cloud.load() :
-        level.descent ? Falling.load() : null]);
+        level.descent ? Falling.load() : level.festival ? Home.load(journey) : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -6042,7 +5990,8 @@ async function startLevel(id, retry) {
   if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
   collision = level.firstSteps ? Meadow.map() : level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() :
-    level.abyss ? Deep.map() : level.flight ? Cloud.map() : level.descent ? Falling.map() : readCollision(loaded[1]);
+    level.abyss ? Deep.map() : level.flight ? Cloud.map() : level.descent ? Falling.map() :
+    level.festival ? Home.map() : readCollision(loaded[1]);
   if (level.sections) {
     collision.atlasWidth = collision.width;
     collision.atlasHeight = collision.height;
@@ -6072,6 +6021,7 @@ async function startLevel(id, retry) {
   if (level.abyss) Deep.begin(loaded[6]);
   if (level.flight) Cloud.begin(loaded[6]);
   if (level.descent) Falling.begin(loaded[6], retry);
+  if (level.festival) Home.begin(loaded[6]);
   if (level.sunIntro && !(retry && savedSpot?.level === id)) beginSunIntro();
   // Keep a beach checkpoint: the buried intro only plays from the true start.
   if (level.beachIntro) {

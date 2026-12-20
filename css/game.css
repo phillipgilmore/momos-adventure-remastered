@@ -171,88 +171,28 @@ canvas {
   margin: 0;
 }
 
-/* The ending: full-screen pictures with a speech bubble that types itself out. */
-
+/* Keep the family and the float visible above the last two choices. */
 #ending {
-  background: #000 center / cover no-repeat;
+  position: absolute;
+  bottom: 3.2%;
+  width: 100%;
+  text-align: center;
+}
+
+#ending button {
+  font: bold clamp(12px, min(2.1vw, 3.36vh), 23px) Georgia, serif;
+  border: 2px solid #ffdb6c;
+  background: #133f4d;
+  color: #fff6da;
+  box-shadow: 0 3px 0 #52253a;
+  border-radius: 2em;
+  padding: .44em 1em;
+  margin: 0 .24em;
   cursor: pointer;
-  transition: opacity 0.28s ease;
 }
 
-#ending.ending-fade {
-  opacity: 0;
-}
-
-#ending-bubble {
-  position: absolute;
-  box-sizing: border-box;
-  padding: 14px 18px;
-  border: 3px solid #33334A;
-  border-radius: 18px;
-  background: #FFFDF6;
-  color: #2A2438;
-  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
-  font-size: clamp(15px, 2.1vw, 22px);
-  line-height: 1.35;
-  box-shadow: 0 10px 28px rgba(20, 16, 40, 0.22);
-}
-
-#ending-bubble.hidden {
-  display: none;
-}
-
-/* A gentle "click to continue" once the words are in. */
-#ending.ending-ready::before {
-  content: "click to continue";
-  position: absolute;
-  right: 18px;
-  bottom: 14px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(20, 16, 40, 0.55);
-  color: #FFF8E8;
-  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
-  font-size: 14px;
-  letter-spacing: 0.02em;
-  pointer-events: none;
-  animation: ending-nudge 1.4s ease-in-out infinite;
-}
-
-@keyframes ending-nudge {
-  0%, 100% { opacity: 0.55; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(-2px); }
-}
-
-#ending-bubble::after {
-  content: "";
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-#ending-bubble.tail-right::after {
-  top: 50%;
-  left: 100%;
-  transform: translateY(-50%);
-  border-top: 14px solid transparent;
-  border-bottom: 14px solid transparent;
-  border-left: 16px solid #FFFDF6;
-}
-
-#ending-bubble.tail-down-left::after,
-#ending-bubble.tail-down-right::after {
-  top: 100%;
-  border-left: 14px solid transparent;
-  border-right: 14px solid transparent;
-  border-top: 16px solid #FFFDF6;
-}
-
-#ending-bubble.tail-down-left::after {
-  left: 34px;
-}
-
-#ending-bubble.tail-down-right::after {
-  right: 34px;
+#ending button:hover, #ending button:focus-visible {
+  background: #8a3151;
 }
 
 /* The music button: in the bottom left corner of every screen but the soundtrack page, which is for listening. */
