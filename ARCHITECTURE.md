@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, `js/cues.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -18,6 +18,13 @@ Principles for anyone changing this game. The original lives in the sibling fold
 - Only the winter outfit has three extra rows for gliding, rising and descending with a windswept grin. The ice under her hooves at takeoff determines which jump to show.
 - `tools/make_faces.py` builds the nine result portraits. The portrait renderer accepts `CHROMIUM_PATH` or uses Edge on Windows.
 - Run `node tools/check_momo.cjs` and `node tools/check_hidden_jungle.cjs` with Playwright against the preview. The second test follows both entrances through the change of clothes and the spirit trials.
+
+## Telling the story without reading
+
+- A child should be able to follow the story and finish the game without knowing English. Show what a character wants through poses, glances, objects and reactions. The golden leaf and the family portrait connect the opening with the reunion.
+- Give the player a chance to see the action before adding a cue. When a control needs explaining, `PictureCue.show` animates the arrow keys and a miniature Momo in her current outfit together. Keep the cue clear of the characters and remove it once the action succeeds.
+- Keep the faces and brief encouragement on the result cards. Use icons for actions and give each button an accessible name.
+- Run `node tools/check_cues.cjs` to follow the picture cues through both turtle winches and check the cart, lookout and retry button.
 
 ## Style
 
@@ -56,7 +63,7 @@ Momo follows a golden leaf too far from home. When Grabwell cages a hatchling an
 
 The First Leaf keeps the original `meadow` level ID. In `js/meadow.js`, the same banks, logs, crates and release plate define the painted route and the collision surfaces. Running and jumping lead to the first Rookie. Stop and hold Down to hide. Landing on the gold plate frees Pip, who demonstrates hiding at the searchlight. The last Rookie accepts a jump or a hide. Hold Down in the nest for the flight to Volcano.
 
-Water returns Momo to the last ledge. A capture repeats the current patrol. Both preserve the rescue. `node tools/check_meadow.cjs` plays both routes from the title, checks missed jumps and captures, and follows the win screen through the landing in Volcano. The soundtrack menu keeps the original intro alongside the new score.
+Water returns Momo to the last ledge. A capture repeats the current patrol. Both preserve the rescue. `node tools/check_meadow.cjs` plays both routes from the title, checks missed jumps, captures and the foreground grass height as the camera scrolls, and follows the win screen through the landing in Volcano. The soundtrack menu keeps the original intro alongside the new score.
 
 Volcano uses `js/volcano.js` and `LEVELS.volcano.caldera`. The game paints each bank from the collision map over the panorama in `art/volcano/`. Run `python3 tools/build_volcano_dino.py` to rebuild the ground, lava and long-neck. The gold cloud rims and leafy crowns use the same one-way floors for drawing and landing. Each vent has one clock for its warning, flight, contact and splash.
 

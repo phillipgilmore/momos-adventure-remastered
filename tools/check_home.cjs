@@ -28,8 +28,17 @@ async function check(){
       }
       function reunion(s){
         const launch=tickCount;
+        const {fillText}=ctx;
+        const captions=new Set();
+        ctx.fillText=function(text,...args){
+          captions.add(text);
+          return fillText.call(this,text,...args);
+        };
         while(!endState) step("leftdownup");
         draw();
+        ctx.fillText=fillText;
+        expect(captions.size===1 && captions.has("The End"),"Unexpected reunion captions");
+        expect(card.querySelectorAll("button[aria-label] svg").length===2,"Missing ending icons");
         expect(s.film===tickCount-launch && s.film>1000,"Interrupted reunion");
         expect(endState==="win" && !running && !card.classList.contains("hidden"),"Missing end card");
       }

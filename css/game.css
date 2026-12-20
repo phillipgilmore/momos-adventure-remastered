@@ -245,15 +245,13 @@ canvas {
   display: none;
 }
 
-.hint {
+.sr-only {
   position: absolute;
-  left: 60px;
-  bottom: 12px;
-  margin: 0;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(20, 10, 6, 0.6);
-  font-size: 15px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* End of level screens, as in the original pages. */
@@ -286,24 +284,47 @@ canvas {
   animation: zoom 0.6s;
 }
 
-.modal-card h1,
-.modal-card h2 {
-  margin: 0;
-  padding: 0.5em 0;
-}
-
 .modal-card h1 {
-  font-size: clamp(20px, 3.4vw, 34px);
+  margin: 0;
+  padding: .5em 0;
+  font-size: clamp(18px, min(3.4vw, 5vh), 34px);
 }
 
-.modal-card h2 {
-  font-size: clamp(16px, 2.6vw, 26px);
+.choice {
+  display: block;
+  width: 1.4em;
+  height: 1.4em;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3.5;
+}
+
+#modal-button {
+  padding: .44em;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  font-size: clamp(16px, min(2.6vw, 4vh), 26px);
+}
+
+#modal-button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -5px;
+}
+
+.modal.advance .retry, .modal:not(.advance) .continue {
+  display: none;
 }
 
 .modal-art img {
   display: block;
-  width: min(200px, 30vw);
-  height: min(200px, 30vw);
+  width: min(200px, 30vw, 39vh);
+  height: min(200px, 30vw, 39vh);
   margin: 0 auto;
 }
 

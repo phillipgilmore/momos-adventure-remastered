@@ -53,14 +53,14 @@ const MODALS = {
   toasted: { bar: "red", title: "Ouch! Toasted Zebra", face: "art/faces/momo_face_toasty.png?v=2", action: "Click Me and Stay Cool" },
   chilly: { bar: "ice", title: "Brrr! Chilly Momo", face: "art/faces/momo_face_chilly.png?v=2", action: "Click Me and Stay Warm" },
   bumped: { bar: "purple", title: "Oops! You bumped into someone", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Avoid the Crowd" },
-  fell: { bar: "purple", title: "Whoops! Momo Fell Out of the Sky", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Keep Flapping" },
+  fell: { bar: "purple", title: "Whoops!", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Keep Flapping" },
   dizzy: { bar: "purple", title: "Whoa! Dizzy Momo", face: "art/faces/momo_face_dizzy.png?v=2", action: "Click Me and Dodge the Swirls" },
   stung: { bar: "red", title: "Ouch! Stung Momo", face: "art/faces/momo_face_stung.png?v=2", action: "Click Me and Swim Clear" },
   netted: { bar: "yellow", title: "Oh No! Caught in a Net", face: "art/faces/momo_face_netted.png?v=2", action: "Click Me and Swim Deeper" },
   soggy: { bar: "sea", title: "Splash! Soggy Momo", face: "art/faces/momo_face_soggy.png?v=2", action: "Click Me and Dry Off" },
   pecked: { bar: "yellow", title: "Squawk! Pecked by a Gull", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Duck the Gulls" },
   pinched: { bar: "yellow", title: "Ow! Pinched by a Crab", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Hop Past the Crabs" },
-  spotted: { bar: "yellow", title: "Spotted! The Light Found You", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Freeze in the Light" },
+  spotted: { bar: "yellow", title: "Spotted!", face: "art/faces/momo_face_cry.png?v=2", action: "Click Me and Freeze in the Light" },
   zapped: { bar: "storm", title: "Zap! Shocked Momo", face: "art/faces/momo_face_shocked.png?v=2", action: "Click Me and Mind the Lasers" }
 };
 
@@ -324,9 +324,9 @@ const LEVELS = {
       ["gateWarden", 10550, 474, 10360, 10760, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
-    inspected: { ...MODALS.spotted, title: "The lookout saw you above the ore!", action: "Try Again" },
-    sorted: { ...MODALS.spotted, title: "Jump over the ore rake at the amber arrow!", action: "Try Again" },
-    scanned: { ...MODALS.spotted, title: "Hold ↓ in the ore cart to fool the scanner!", action: "Try Again" },
+    inspected: { ...MODALS.spotted, action: "Hide below the ore" },
+    sorted: { ...MODALS.spotted, title: "Ouch!", action: "Jump over the ore rake at the amber arrow!" },
+    scanned: { ...MODALS.spotted, action: "Hold ↓ in the ore cart to fool the scanner" },
     next: "beach",
     blueNext: "sun"
   },
@@ -377,7 +377,7 @@ const LEVELS = {
       ["sunMigrant", 7920, 86, 9210, 8750, 644, 265],
       ["sunGuard", 9000, 270], ["sunGuard3", 9000, 270]
     ],
-    whiteHeat: { ...MODALS.toasted, title: "White-hot plasma! Stay airborne", action: "Try Again" },
+    whiteHeat: { ...MODALS.toasted, title: "White-hot plasma!", action: "Stay airborne" },
     caught: MODALS.toasted,
     next: "cloud",
     blueNext: "cloud"

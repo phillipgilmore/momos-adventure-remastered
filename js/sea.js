@@ -31,7 +31,7 @@ const Sea = (() => {
       pipe: saved?.ready ? 1 : 0, retry, scene: null, age: 0, exposure: 0,
       cover: null, riding: false, kelp: route.kelp.concat(route.winches.map(w=>w.kelp)),
       child: {x:xMid()+115, y:yMid()+28}, mom: {x:xMid()+272, y:yMid()-2},
-      ship: route.capture+1045, hint: "", until: 0
+      ship: route.capture+1045
     };
     const s=shared.sea;
     if (s.captured) s.ship = s.freed ? route.winches[1].x+232 : Math.min(xMid()+500,route.winches[0].x+232);
@@ -44,12 +44,8 @@ const Sea = (() => {
   const bedAt = x => shared.sea.bed[clamp(Math.round(x),0,collision.width-1)];
   const active = () => level.rescue.winches[shared.sea.freed];
   // The second winch bobs on its lift. The brass rim is the actual target.
+  const ringRadius = 45;
   const ringY = w => w.ringY + (w.travel || 0)*sin(tickCount*.032);
-  function say(words, frames) {
-    shared.sea.hint=words;
-    shared.sea.until=tickCount+frames;
-  }
-
   // Down dives in open water. The kelp holds Momo still and the family's
   // bubble trail carries her along a safe curve if she holds on and swims.
   function wake(x) {
@@ -86,7 +82,6 @@ const Sea = (() => {
     }
     s.scene = name;
     s.age=0;
-    s.until=0;
     s.exposure=0;
     player.speed=player.downwardForce=0;
     player.hidden=false;
@@ -112,7 +107,6 @@ const Sea = (() => {
       if (t===115) burst(s.mom.x,s.mom.y);
       if (t===duration) {
         s.captured=true;
-        say("Help the hatchling free Mom!",155);
       }
     } else if (s.scene==="slack") {
       duration=107;
@@ -121,7 +115,6 @@ const Sea = (() => {
       s.child.y=toward(s.child.y,298,4);
       if (t===duration) {
         s.ship=last.x+232;
-        say("One rope left! Follow the little one.",156);
       }
     } else {
       duration=200;
@@ -133,7 +126,6 @@ const Sea = (() => {
       s.child.y=toward(s.child.y,s.mom.y+4,3.3);
       player.y=toward(player.y,304,2);
       if (t===87) burst(x+151,325);
-      if (t===duration) say("Hold ↓ and swim right in their bubbles!",220);
     }
     if (t===duration) {
       s.scene=null;
@@ -182,7 +174,7 @@ const Sea = (() => {
         const low=x>4520 && x<5820 ? 352 : 265;
         follow(s.child,hiding ? s.cover+48 : x+121,hiding ? bedAt(s.cover)-95 : clamp(y-26,low,462),5);
       }
-      if (s.pipe===1 && Math.hypot(x-w.x,y-ringY(w))<45) {
+      if (s.pipe===1 && Math.hypot(x-w.x,y-ringY(w))<ringRadius) {
         burst(w.x,ringY(w));
         s.freed++;
         s.pipe=0;
@@ -727,37 +719,32 @@ const Sea = (() => {
       ctx.fillRect(0,0,VIEW_W,h); ctx.fillRect(0,VIEW_H-h,VIEW_W,h);
       return;
     }
-    let words="";
-    if (!s.retry && tickCount<94) words=level.name;
-    else if (tickCount<s.until) words=s.hint;
-    else if (!s.captured && x<525) words="Hold ↑ to swim.  ↓ to dive.";
-    else if (!s.captured && x<948 && !s.cover) words="Hold ↓ in the kelp to hide.";
-    else if (w && x>w.kelp-380) {
-      if (s.pipe===1) words=w.travel ? "Catch the moving gold ring!" : "Swim through the gold ring!";
-      else if (s.cover===w.kelp) words="Stay hidden while the hatchling slips inside…";
-      else if (x>w.kelp+88) words="←  Hide in the kelp beside the pipe.";
-      else words="Hold ↓ in the kelp to help the hatchling.";
-    } else if (x>2210 && x<2810) words="Swim below the nets.";
-    else if (x>4430 && x<5000) words="Dive beneath the glowing reef.";
-    else if (s.freed===2 && x>9020) words="↑   Follow the light to the jungle!";
-    else if (s.freed===2 && !s.riding) words="Hold ↓ in their bubbles to hide.";
-    else if (s.cover) words="Hidden";
-    if (!words) return;
-    ctx.save();
-    const title=words===level.name;
-    const y=title ? 92 : s.captured ? 639 : 49;
-    ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.font=title ? "bold 40px Georgia" : "bold 19px Georgia";
-    if (title) {
+    if (!s.retry && tickCount<94) {
+      ctx.save();
       ctx.globalAlpha=ease(tickCount/20)*ease((94-tickCount)/25);
       ctx.shadowColor="#083b67";ctx.shadowBlur=7;ctx.shadowOffsetY=3;
-    } else {
-      const width=ctx.measureText(words).width+52;
-      panel((VIEW_W-width)/2,y-21,width,43,22,"#102e49ed","#ffe7a4");
+      ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.font="bold 40px Georgia";ctx.fillStyle="#fff9df";
+      ctx.fillText(level.name,VIEW_W/2,93);
+      ctx.restore();
+    } else if (!s.captured && x<525) PictureCue.show("swim");
+    else if (!s.captured && x<948 && !s.cover) PictureCue.show("dive");
+    else if (w && x>w.kelp-380) {
+      // The brass ring itself brightens once the hatchling is through.
+      if (s.pipe===1) {
+        const dx=w.x-x, dy=ringY(w)-yMid();
+        if (Math.hypot(dx,dy)>=ringRadius) {
+          if (Math.abs(dx)>30) PictureCue.show(dx>0?"run":"left");
+          else PictureCue.show(dy<0?"swim":"dive");
+        }
+      } else if (x>w.kelp+85) PictureCue.show("left");
+      else if (x>=w.kelp-85) PictureCue.show(s.cover===w.kelp?"hide":"dive",{progress:s.pipe});
+    } else if ((x>2210 && x<2810 || x>4430 && x<5000) && yMid()<350) PictureCue.show("dive");
+    else if (s.freed===2 && x>9020) PictureCue.show("swim",{y:615});
+    else if (s.freed===2 && !s.riding) {
+      const gap=yMid()-wake(x);
+      PictureCue.show(Math.abs(gap)<96?"wake":gap>0?"swim":"dive");
     }
-    ctx.fillStyle="#fff9df";
-    ctx.fillText(words,VIEW_W/2,y+1);
-    ctx.restore();
   }
   return {load,begin,creatures,swim,story,step,landscape,foreground,cues};
 })();

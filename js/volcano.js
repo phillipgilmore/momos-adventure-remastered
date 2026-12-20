@@ -605,8 +605,8 @@ const Volcano = (() => {
       box(-65,-136,130,54,"#783840",5,ink,3);
       box(-60,-130,120,42,"#914334",4,"#f8c872",2);
       drawGrabwellPlate(-36,-109,1.16);
-      word("DANGER",17,-118,14,"#fff194",ink);
-      word("LAVA",16,-100,16,"#fff1bd",ink);
+      shape("M17 -126 L35 -95 H-1 Z","#ffe565",ink,2);
+      word("!",17,-104,21,ink);
     });
   }
 
@@ -896,30 +896,13 @@ const Volcano = (() => {
   }
 
   function cues() {
-    if (player.ride || state().trip==="arrival") return;
-    const s=state(),x=cx();
-    let hint="";
-    if (s.trip==="herd") hint="Just another little three-horn…";
-    else if (s.trip==="flight") hint=tickCount-s.takeoff<93 ? "A pillow for the hatchling!" : "";
-    else if (nearHerd()) hint="Hold ↓ to hide with the calf";
-    else if (x<378 && !s.herdDone) hint="Find the little three-horn →";
-    else if (x<1330 && !s.herdDone) hint="Jump over the Catchers or hold ↓ to hide";
-    else if (x>1400 && x<1665) hint="Watch the bubbles. Jump after the splash!";
-    else if (x>2070 && x<2325) hint="Jump onto the gold-edged clouds";
-    else if (atNest()) hint="Hold ↓ in the nest for a lift";
-    else if (x>2830 && x<3040) hint="Nest ahead • Hold ↓ for a lift";
-    else if (x>3850 && x<4100 && s.flown && s.landed && tickCount-s.landed<120) hint="The little one likes you!";
-    else if (x>3850 && x<4490) hint="Hop across the treetops →";
-    else if (x>=4490 && feet()>405) hint="Jump up into the last tree";
-    else if (x>=4490) hint="Jump onto the long-neck for a slide!";
-    if (!hint || feet()<128) return;
-    g=ctx;g.save();
-    g.font="bold 17px DejaVu Sans, sans-serif";
-    const w=g.measureText(hint).width+44;
-    box(540-w/2,19,w,40,"#321e38eb",19,"#ffe2a2",1.6);
-    word(hint,540,40,17,"#fff4d5");
-    if (s.wait) box(540-w/2+15,54,(w-30)*s.wait/24,4,"#89ffe2",2);
-    g.restore();
+    const s=state(), x=cx();
+    if (player.ride || s.trip || feet()<128) return;
+    if (nearHerd() || atNest()) PictureCue.show("hide",{progress:s.wait/24});
+    else if (s.flown && s.landed && tickCount-s.landed<88) {
+      const age=tickCount-s.landed;
+      PictureCue.heart(540,96-age*.5,21,1-ease(age/88));
+    } else if ((x>2070 && x<2325) || (x>=4490 && feet()>405)) PictureCue.show("leap");
   }
 
   // The family at the meadow cliff is the one that helps at the lava vents.

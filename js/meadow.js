@@ -72,7 +72,7 @@ const Meadow=(()=>{
     };
     shared.meadow={art,scene:"lost",age:0,camera:0,ground:true,grace:0,buffer:0,
       met:false,freed:false,reunited:false,clear:0,threat:null,tucked:0,misses:0,
-      hint:"",until:0,wet:0,flowers:new Set(),pipX:0,pipY:0,pose:0,face:-1};
+      retryJump:0,wet:0,flowers:new Set(),pipX:0,pipY:0,pose:0,face:-1};
     jumpHeld=false;
   }
   function place(x,y) {
@@ -81,7 +81,7 @@ const Meadow=(()=>{
   }
   function scene(name) {
     const s=state();
-    s.start=cx();s.base=feet();s.scene=name;s.age=s.buffer=s.grace=s.until=0;
+    s.start=cx();s.base=feet();s.scene=name;s.age=s.buffer=s.grace=s.retryJump=0;
     player.hidden=false;
     player.speed=player.downwardForce=0;
     jumpHeld=keys.up;
@@ -92,11 +92,6 @@ const Meadow=(()=>{
       addEffect("sparkle",x,y,cos(a)*(2+i%5),sin(a)*3-1,3+i%6,color);
     }
   }
-  function hint(text,duration=105) {
-    const s=state();
-    s.hint=text;s.until=tickCount+duration;
-  }
-
   // Each missed stream jump has its own nearby bank. Only reaching
   // water costs the jump, so she can still steer to a late landing.
   function move(s) {
@@ -188,13 +183,12 @@ const Meadow=(()=>{
       e.x+=clamp(cx()-e.x,-5,5);
     } else {
       e.alarm=0;
-      // Give a new player a beat to read the first hide prompt.
+      // Give the first pillow demonstration time to play.
       if(i!==0 || e.age>52) e.x-=dx>555?7:l.pace;
       if(dx< -reach-4) {
         e.passed=true;e.age=0;
         burst(cx(),feet()-39,15,"#84ffcc");
         sound("answer");
-        hint(["I have to get home and warn the village!","We did it, Pip!","Almost there!"][i],i===0?145:81);
       }
     }
   }
@@ -259,6 +253,7 @@ const Meadow=(()=>{
           s.ground=true;
           scene("run");
           patrol(s);
+          s.threat.retry=true;
         }
         break;
       }
@@ -267,7 +262,7 @@ const Meadow=(()=>{
         place(mix(s.start,s.back,p),mix(water,s.height,p)-135*sin(p*PI));
         if(t>=55) {
           scene("run");s.ground=true;
-          hint("Run to the edge, then jump!",98);
+          s.retryJump=tickCount+98;
         }
         break;
       }
@@ -275,7 +270,7 @@ const Meadow=(()=>{
         place(s.start,mix(468,536,ease(t,0,18)));
         if(t===19) {s.freed=true;sound("answer");burst(cage,451);}
         if(t===70) sound("pip");
-        if(t===138) {s.pipX=s.start+92;s.pipY=536;scene("run");hint("Let’s find your mom, too.",126);}
+        if(t===138) {s.pipX=s.start+92;s.pipY=536;scene("run");}
         break;
       case "family":
         if(t===68) wind("caw");
@@ -468,7 +463,7 @@ const Meadow=(()=>{
       const n=Math.ceil((right-left)/897), span=(right-left)/n;
       for(let i=0;i<n;i++) {
         const x=left+span*i;
-        if(!visible(x+span/2,span/2)) continue;
+        if(!visible(x+span/2,span/2+140)) continue;
         const overlap=i?40:0;
         ctx.drawImage(ground[0],x-2-overlap,y-40,span+4+overlap,Math.max(249,722-y));
         if(i)foot(trees[2],x,y+14,146,i%2?-1:1);
@@ -503,9 +498,11 @@ const Meadow=(()=>{
     }
   }
   function front(s) {
-    for(let i=0;i<4;i++) {
-      const u=i*562-wrap(s.camera*1.16,562);
-      ctx.drawImage(s.art.ground[2],u-15,621+26*sin(i+s.camera/630),604,105);
+    // Only the horizontal offset wraps. Keep the trailing overlap on
+    // the left so the last blades of a strip scroll all the way offstage.
+    const offset=wrap(s.camera*1.16,562);
+    for(let i=-1;i<3;i++) {
+      ctx.drawImage(s.art.ground[2],i*562-offset-15,621,604,105);
     }
   }
   function pip(s,x,y,pose,size=1,dir=1) {
@@ -554,6 +551,19 @@ const Meadow=(()=>{
     if(t>=119) {
       wire(u,v-10,u,y-195,ink,6);
       cargo(s,u,y,186,t>=191);
+    }
+    // Once Pip is aboard, the ship turns its lamp on Momo. The same
+    // faces we saw in the meadow appear in the collector's sights.
+    if(t>198 && t<323) {
+      const a=ease(t,198,222)*(1-ease(t,265,323));
+      const target=mix(x,cx(),ease(t,198,234));
+      ctx.save();ctx.globalAlpha=a;
+      ctx.fillStyle="#ff603346";
+      ctx.beginPath();ctx.moveTo(u-106,v-29);
+      ctx.lineTo(target-61,536);ctx.lineTo(target+61,536);ctx.fill();
+      oval(target,536,61,7,"#ff945779",cream);
+      ctx.restore();
+      if(t>227 && t<265) PictureCue.rays(cx()-26,456,-2.1,ease(t,227,236));
     }
     ship(s,u,v,380);
     if(t>=191 && t<217) {
@@ -606,12 +616,7 @@ const Meadow=(()=>{
     }
   }
   function heart(x,y,t) {
-    ctx.save();ctx.translate(x,y-t*.61);
-    ctx.scale(1+.16*sin(t/4),1+.16*sin(t/4));
-    ctx.globalAlpha=1-ease(t,39,74);
-    const p=new Path2D("M0 15 C-42 -9 -10 -30 0 -11 C10 -30 42 -9 0 15Z");
-    ctx.fillStyle="#f64d6b";ctx.strokeStyle="#fff0ac";ctx.lineWidth=2.5;
-    ctx.fill(p);ctx.stroke(p);ctx.restore();
+    PictureCue.heart(x,y-t*.61,19+3*sin(t/4),1-ease(t,39,74));
   }
 
   function threat(s) {
@@ -693,6 +698,7 @@ const Meadow=(()=>{
       const w=481+32*ease(t,0,157);
       foot(s.art.family,540,524,w);
       token(444,326-18*ease(t,0,118),23);
+      if(t>35 && t<110) heart(478,196,t-35);
       for(let i=0;i<52;i++) {
         const f=wrap(i*41+t*.6,460)/460;
         star(540+sin(i*772)*345,526-f*445,5+3*sin(i+t/17),sin(PI*f));
@@ -707,6 +713,7 @@ const Meadow=(()=>{
       const w=mix(r===2?117:145,76,recover);
       foot(s.art.foal[r],x,y,w,1,r===1?2*PI*q:.06*sin(t/8));
       token(173+p*273+q*123,332+63*sin(t/29),26);
+      if(t>267 && t<329) text("?",x+48,393-7*sin(t/9),41);
     }
   }
   function friends(s) {
@@ -733,85 +740,46 @@ const Meadow=(()=>{
       foot(s.art.foal[1],cx(),feet()-78*sin(p*PI),90,1,PI*2*p);
     }
   }
-  function panel(str,y,scale=1) {
-    ctx.save();
-    ctx.font="bold "+(25*scale)+"px DejaVu Sans, sans-serif";
-    const w=ctx.measureText(str).width+58;
-    rect(540-w/2,y-30,w,60,28,"#301830ea","#ffde91",2.5);
-    text(str,540,y+1,25*scale,cream,null);
-    ctx.restore();
-  }
-  // Let one control stay up until it works. A small demonstration on
-  // each key cap shows the difference between a tap and a hold.
-  function keysFor(caps,label,hold=false,alternate=false,y=55) {
-    ctx.save();
-    ctx.font="bold 23px DejaVu Sans, sans-serif";
-    const textWidth=ctx.measureText(label).width;
-    const widths=caps.map(key=>key.length===1?49:104);
-    const width=widths.reduce((a,b)=>a+b+9,0)+textWidth+60+(alternate?35:0);
-    let x=540-width/2;
-    rect(x,y-35,width,70,34,"#143535ee","#fff0bd",2.6);
-    x+=20;
-    caps.forEach((key,i)=>{
-      const w=widths[i],f=wrap(tickCount/72+(alternate?i*.5:0),1);
-      const pressed=f<(hold ? .83 : .25);
-      const v=y+(pressed?2:-3);
-      rect(x,y-19,w,44,10,"#bc6c20");
-      rect(x,v-21,w,41,10,pressed?"#ffe678":"#fff8d6","#fffaba");
-      text(key,x+w/2,v+2,w===49?32:21,ink,null);
-      x+=w+9;
-      if(!i && alternate) {text("or",x+13,y,21,cream,null);x+=35;}
-    });
-    text(label,x+textWidth/2+6,y+1,23,cream,null);
-    ctx.restore();
-  }
   function cues(s) {
-    const x=cx(),t=s.age;
-    switch(s.scene) {
-      case "lost":
-        if(t<144) panel("Every Leaf Day, I give Mom the first golden leaf.",588);
-        else if(t<270) panel("This year, I chased one a little too far.",69);
-        else panel("Mom? Where am I?",69);
-        return;
-      case "splash": return;
-      case "snag": panel("Oops! Try again.",74);return;
-      case "capture":
-        if(t<68)panel("Oh! You found it!",84);
-        if(t>=122 && t<241)panel("“Grabwell’s rule is simple. See it? Take it!”",601);
-        if(t>=241)panel("“A zebra! Follow her. I want the whole herd!”",601);
-        return;
-      case "unlock":
-        if(t>28)panel("“Pip? Pip!”",99);
-        return;
-      case "family":
-        if(t>=79) panel("You found your mom!",92);
-        return;
-      case "flight":
-        if(t>=4 && t<128) panel("Here, Pip. For your mom.",571);
-        if(t>=134)panel("Hang on, Mom. I’m coming home.",569);
-        return;
+    const x=cx(), t=s.age, px=x-s.camera;
+    if(s.scene==="capture" && t>262) {
+      const a=ease(t,262,279)*(1-ease(t,339,368));
+      const u=px+116, v=276;
+      PictureCue.memory(s.art.family,u,v,87,-1,a);
+      ctx.save();ctx.globalAlpha=a*ease(t,278,296);
+      const r=111-25*ease(t,278,314);
+      oval(u,v,r,r,null,"#ce3443",3);
+      for(let i=0;i<4;i++) {
+        const h=i*PI/2;
+        wire(u+(r-13)*cos(h),v+(r-13)*sin(h),u+(r+13)*cos(h),v+(r+13)*sin(h),"#ce3443",5);
+      }
+      ctx.restore();
     }
+    if(s.scene==="flight" && t>117 && t<218) {
+      const a=ease(t,117,139)*(1-ease(t,185,218));
+      PictureCue.memory(s.art.family,px+138,137,73,-1,a);
+    }
+    if(s.scene!=="run") return;
+
+    const teach=(action,y=59,progress=0)=>PictureCue.show(action,{y,progress,scale:1.06});
     if(s.threat && !s.threat.passed) {
-      if(player.hidden) {
-        keysFor(["↓"],"Stay flat until it’s clear",true,false,s.clear===1?596:55);
-      } else if(s.clear===0) keysFor(["↓"],"Stand still and hold to hide",true);
-      else if(s.clear===1) keysFor(["↓"],"Hide together",true,false,596);
-      else keysFor(["↑","↓"],"Jump over the net or hide",false,true);
+      // Pip demonstrates first at the ship. A miss always brings the
+      // demonstration back. A jump also works at the last low net.
+      if(s.clear!==1 || s.pose===5 || player.hidden || s.threat.alarm) {
+        const jump=s.clear===2 && !s.threat.retry && !player.hidden && !s.threat.alarm;
+        teach(jump ? "leap" : "hide",s.clear===1?611:59);
+      }
       return;
     }
-    if(tickCount<s.until) {panel(s.hint,61);return;}
-    if(x<465 && !s.met)keysFor(["→"],"Run after the leaf",true);
-    else if(x<744 && !s.met) keysFor(["↑","Space"],"Jump onto the log",false,true);
-    else if(!s.met && x<1420)keysFor(["→","↑"],"Run and jump across");
-    else if(!s.met && x<2020) keysFor(["→","↑"],"Try another jump");
-    else if(s.met && !s.freed) {
-      if(x<3090)panel("I have to get home and warn the village!",60);
-      else if(x<3730)panel("But I can’t leave that little one here.",60);
-      else keysFor(["↑"],"Land on the gold button");
+    if(tickCount<s.retryJump) teach("leap");
+    else if(!s.met && x<465) teach("run");
+    else if(!s.met && x<2020 && s.ground) teach("leap");
+    else if(s.met && !s.freed && x>2950 && s.ground) {
+      if(x<3200 || x>3410 && x<3630 || x>3820) teach("leap",76);
     } else if(s.reunited) {
-      if(abs(x-roost)>87) keysFor([x<roost?"→":"←"],"Step into the nest");
-      else keysFor(["↓"],"Hold to make a pillow",true);
-    } else if(s.freed && x>6700 && x<7250) panel("Ready, Pip?",64);
+      if(abs(x-roost)>87) teach(x<roost?"run":"left");
+      else teach("hide",59,s.tucked/29);
+    }
   }
   function draw() {
     const s=state(),t=s.age;

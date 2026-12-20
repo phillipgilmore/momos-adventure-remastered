@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Momo's Adventure Remastered</title>
-  <link rel="stylesheet" href="css/game.css?v=79">
+  <link rel="stylesheet" href="css/game.css?v=80">
 </head>
 <body>
   <div id="stage">
@@ -21,7 +21,7 @@
         <img src="../momos_adventure/graphics/momo_dad_face_grin.png" alt="">
         <span>Levels</span>
       </button>
-      <p class="hint">Arrows or WASD to run. Up or space to jump. Hold down to hide. M turns the music off or on. [ and ] skip between levels.</p>
+      <p class="sr-only">Arrows or WASD to run. Up or space to jump. Stop and hold down to hide. M turns the music off or on. [ and ] skip between levels.</p>
     </section>
     <section id="soundtrack" class="overlay hidden">
       <h1>Momo's Adventure Soundtrack</h1>
@@ -41,14 +41,30 @@
       <ul id="level-list" class="tracks level-grid"></ul>
     </section>
     <section id="ending" class="hidden" aria-label="The End">
-      <button id="ending-replay" type="button">Replay reunion</button>
-      <button id="ending-back" type="button">Back to title</button>
+      <button id="ending-replay" type="button" aria-label="Replay reunion" title="Replay reunion">
+        <svg class="choice" viewBox="0 0 32 32" aria-hidden="true">
+          <path id="replay-icon" d="M5 5v9h9M6 13a11 11 0 1 1 1 10"/>
+        </svg>
+      </button>
+      <button id="ending-back" type="button" aria-label="Back to title" title="Back to title">
+        <svg class="choice" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M3 15L16 4l13 11M7 13v15h6v-9h6v9h6V13"/>
+        </svg>
+      </button>
     </section>
     <section id="modal" class="modal hidden">
       <div class="modal-card">
         <header><h1 id="modal-title"></h1></header>
         <div class="modal-art"><img id="modal-face" alt=""></div>
-        <footer><h2 id="modal-action"></h2></footer>
+        <footer>
+          <button id="modal-button" type="button">
+            <svg class="choice" viewBox="0 0 32 32" aria-hidden="true">
+              <path class="continue" d="M4 16h23M17 5l11 11-11 11"/>
+              <use class="retry" href="#replay-icon"/>
+            </svg>
+            <span id="modal-action" class="sr-only"></span>
+          </button>
+        </footer>
       </div>
     </section>
     <section id="banner" class="overlay notice hidden">
@@ -66,19 +82,20 @@
     </button>
   </div>
   <script src="js/levels.js?v=151"></script>
-  <script src="js/volcano.js?v=2"></script>
-  <script src="js/meadow.js?v=1"></script>
-  <script src="js/ice.js?v=3"></script>
+  <script src="js/cues.js?v=1"></script>
+  <script src="js/volcano.js?v=3"></script>
+  <script src="js/meadow.js?v=2"></script>
+  <script src="js/ice.js?v=4"></script>
   <script src="js/magma.js?v=1"></script>
   <script src="js/cavern.js?v=6"></script>
   <script src="js/lavarun.js?v=3"></script>
   <script src="js/deep.js?v=1"></script>
-  <script src="js/beach.js?v=3"></script>
-  <script src="js/sea.js?v=1"></script>
-  <script src="js/jungle.js?v=4"></script>
+  <script src="js/beach.js?v=4"></script>
+  <script src="js/sea.js?v=2"></script>
+  <script src="js/jungle.js?v=5"></script>
   <script src="js/cloud.js?v=2"></script>
   <script src="js/falling.js?v=3"></script>
-  <script src="js/home.js?v=1"></script>
+  <script src="js/home.js?v=2"></script>
   <script src="js/game.js?v=151"></script>
   <script src="js/scenery.js?v=95"></script>
   <script src="js/extras.js?v=96"></script>

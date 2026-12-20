@@ -976,7 +976,7 @@ function tickGrabwellTraverse(e) {
       e.phase = "patrol";
       e.ledgeRest = arc.up ? 36 : 24;
       e.ledgeStumble = !arc.up;
-      e.ledgeRestText = arc.up ? "HUFF..." : "WHOA!";
+      e.ledgeRestText = arc.up ? "…" : "!";
     }
   }
   return true;
@@ -1328,7 +1328,7 @@ function drawGuardNet(net, view) {
 
 function drawGrabwellCall(text, e, view) {
   ctx.save();
-  ctx.font = "bold 13px sans-serif";
+  ctx.font = "bold 21px sans-serif";
   ctx.textAlign = "center";
   ctx.lineWidth = 4;
   ctx.strokeStyle = "#252b23";
@@ -1473,7 +1473,7 @@ const ENEMIES = {
     draw: function (e, view) {
       const call = e.call;
       if (call && (tickCount - call.since) % 95 < 62) {
-        drawGrabwellCall(call === e.rubyAlarm ? "WHO'S THERE?" : "OVER THERE!", e, view);
+        drawGrabwellCall(call === e.rubyAlarm ? "?" : "!", e, view);
       }
     }
   },
@@ -1543,8 +1543,20 @@ const ENEMIES = {
         glint(x, y, 4 + (age % 7), "#ffda97", 1 - age / 32);
         ctx.restore();
       }
-      if (e.burnout) drawGrabwellCall(e.solar ? "THRUSTER FAULT!" : "RECHARGING", e, view);
-      else if (e.windup > 0) drawGrabwellCall(e.solar ? "LASER NET!" : "NET!", e, view);
+      if (e.burnout) {
+        const x=e.x+e.w/2-view.x, y=e.y-view.y-22;
+        ctx.save();
+        ctx.fillStyle="#292036";ctx.fillRect(x-17,y-9,34,18);
+        ctx.fillStyle="#ffdd9e";ctx.fillRect(x+17,y-4,4,8);
+        const charge=1-e.burnout/(e.solar?106:121);
+        ctx.fillStyle=charge<.33?"#fa6744":"#99ffbd";
+        ctx.fillRect(x-14,y-6,28*charge,12);
+        ctx.restore();
+      } else if (e.windup > 0) {
+        const x=e.x+e.w/2-view.x, y=e.y-view.y-21;
+        PictureCue.rays(x,y,-Math.PI/2,.77);
+        drawGrabwellCall("!",e,view);
+      }
       if (e.net) drawGuardNet(e.net, view);
     }
   },
@@ -2147,6 +2159,7 @@ function showBanner(title, text, label, action) {
 function showModal(spec, onClick) {
   running = false;
   modalEl.className = "modal bar-" + spec.bar;
+  modalEl.classList.toggle("advance", endState === "win" || endState === "blue");
   modalTitle.textContent = spec.title;
   modalFace.src = asset(spec.face);
   modalAction.textContent = spec.action;
@@ -2655,28 +2668,11 @@ function tickSunIntro() {
 }
 
 function drawSunHint() {
-  const intro = shared.sunIntro;
-  if (!intro || intro.phase === "run") {
-    if (intro && intro.bangUntil > tickCount && tickCount < intro.bangUntil) {
-      // brief tip after handover
-      ctx.font = "16px Georgia";
-      ctx.fillStyle = "rgba(20, 8, 0, 0.55)";
-      const tip = "Ride the sun creatures to cool off";
-      const tw = ctx.measureText(tip).width;
-      ctx.fillRect(VIEW_W / 2 - tw / 2 - 14, 58, tw + 28, 32);
-      ctx.fillStyle = "#fff6e4";
-      ctx.fillText(tip, VIEW_W / 2 - tw / 2, 80);
-    }
-    return;
-  }
-  let tip = "Ouch! Hot feet!";
-  if (intro.phase === "point") tip = "Aim for the bright backs";
-  ctx.font = "18px Georgia";
-  ctx.fillStyle = "rgba(20, 8, 0, 0.6)";
-  const tw = ctx.measureText(tip).width;
-  ctx.fillRect(VIEW_W / 2 - tw / 2 - 16, 58, tw + 32, 34);
-  ctx.fillStyle = "#ffe45c";
-  ctx.fillText(tip, VIEW_W / 2 - tw / 2, 82);
+  const intro=shared.sunIntro;
+  if (!intro) return;
+  if (intro.phase==="point" || intro.bangUntil>tickCount) PictureCue.show("leap");
+  else if (shared.heat>level.heat.max*.72 && !sunWingCover() && onGround(player))
+    PictureCue.show("jump",{x:940,y:100,scale:.72});
 }
 
 function drawHeat() {
@@ -2689,15 +2685,19 @@ function drawHeat() {
   const y = 14;
   ctx.fillStyle = "rgba(20, 8, 0, 0.55)";
   ctx.fillRect(x, y, 184, 40);
-  ctx.font = "13px Georgia";
-  ctx.fillStyle = t > 0.72 ? "#ffd0a0" : "#fff6e4";
-  ctx.fillText(t > 0.72 ? "Too hot — jump!" : "Surface heat", x + 10, y + 16);
+  ctx.save();
+  ctx.translate(x+20,y+20);
+  ctx.fillStyle="#ff7338";
+  ctx.fill(new Path2D("M0 15 Q-16 12 -10 -6 L-6 0 Q0 -5 -3 -16 Q10 -10 8 1 L12 -4 Q16 11 0 15"));
+  ctx.fillStyle="#fff172";
+  ctx.fill(new Path2D("M0 14 Q-7 12 -4 5 L1 -3 Q11 12 0 14"));
+  ctx.restore();
   ctx.fillStyle = "#3a1808";
-  ctx.fillRect(x + 10, y + 22, 164, 10);
+  ctx.fillRect(x+42,y+13,132,14);
   ctx.fillStyle = "rgb(255," + Math.floor(210 - 160 * t) + "," + Math.floor(40 * (1 - t)) + ")";
-  ctx.fillRect(x + 10, y + 22, 164 * t, 10);
+  ctx.fillRect(x+42,y+13,132*t,14);
   ctx.strokeStyle = "rgba(255,240,200,0.7)";
-  ctx.strokeRect(x + 10, y + 22, 164, 10);
+  ctx.strokeRect(x+42,y+13,132,14);
 }
 
 // ---------------------------------------------------------------- beach: sun, tide, and the sandy landing
@@ -2808,17 +2808,6 @@ function poseBeachIntro() {
     player.y = surf - player.h;
     player.x += Math.sin(intro.t * 1.6) * 2.1;
   }
-}
-
-function drawTip(tip, plate, ink) {
-  ctx.font = "16px Georgia";
-  ctx.fillStyle = plate;
-  ctx.globalAlpha = 0.72;
-  const tw = ctx.measureText(tip).width;
-  ctx.fillRect(VIEW_W / 2 - tw / 2 - 14, 58, tw + 28, 32);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = ink;
-  ctx.fillText(tip, VIEW_W / 2 - tw / 2, 80);
 }
 
 function liftFloor(L) {
@@ -5735,19 +5724,8 @@ function drawSunBellyMomo(view) {
 function drawSunShadeCue(view) {
   const age = tickCount - (shared.sunShadeCoach || -999);
   if (age > 125 || age < 10 || sunWingCover()) return;
-  const x = player.x + player.w / 2 - view.x, y = player.y - view.y - 36;
-  ctx.save();
-  ctx.globalAlpha = clamp(Math.min((age - 10) / 12, (125 - age) / 20), 0, 1);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = "bold 13px system-ui, sans-serif";
-  const label = "↓ Hold to hang beneath • Release to cool";
-  const w = ctx.measureText(label).width + 22;
-  ctx.fillStyle = "#492a43";
-  ctx.fillRect(x - w / 2, y - 11, w, 22);
-  ctx.fillStyle = "#fff0c9";
-  ctx.fillText(label, x, y);
-  ctx.restore();
+  PictureCue.show("hang",{x:clamp(player.x-view.x+player.w/2,90,990),
+    y:Math.max(46,player.y-view.y-59),scale:.72});
 }
 
 function drawSunGreeting(view) {
@@ -5918,7 +5896,17 @@ function draw() {
   else if (level.caldera) Volcano.cues();
   else if (level.glacier) IceWorld.cues();
   else if (level.cavern) Cavern.cues();
-  else drawLabel(level.name);
+  else if (shuttle) {
+    const x=player.x+player.w/2;
+    // The rake's amber arrow marks the instant to jump. Stay tucked
+    // through a scanner or a lookout's inspection, even if the cart stops.
+    if (shuttle.speed>0 && level.oreSorters.some(rake=>rake.x-x<=95 && rake.x-x>20))
+      PictureCue.show("jump");
+    else if (level.mineScanners.some(lamp=>lamp.x>x-player.w/2 && lamp.x-x<282) ||
+      shared.mineInspections.some(i=>i.cart===shuttle && i.x-x<185 && i.x-x>-64))
+      PictureCue.show("hide");
+  }
+  else if (tickCount<110) drawLabel(level.name);
   drawHeat();
   drawSunHint();
 }
@@ -5964,7 +5952,7 @@ async function startLevel(id, retry) {
   hideScreens();
   ctx.fillStyle = "#140e0a";
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  drawLabel(level.name + " is loading...");
+  drawLabel(level.name);
   let loaded;
   try {
     const customMap = level.firstSteps || level.cavern || level.lavaRun || level.abyss || level.flight || level.descent || level.festival;
@@ -6061,6 +6049,7 @@ window.addEventListener("keydown", function (event) {
     startLevel(LEVEL_ORDER[(at + step + LEVEL_ORDER.length) % LEVEL_ORDER.length]);
     return;
   }
+  if (endState && event.target instanceof HTMLButtonElement) return;
   const name = keyMap[event.code];
   if (!name) return;
   keys[name] = true;

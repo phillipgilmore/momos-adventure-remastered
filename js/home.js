@@ -535,45 +535,31 @@ const Home = (() => {
     ctx.fillStyle=fill;ctx.fillText(text,x,y);
     ctx.restore();
   }
-  // Anchor the tail towards the speaker. Short lines leave faces clear.
-  function say(t,from,to,x,y,lines,tail,size=30) {
-    if(t<from || t>=to) return;
-    ctx.save();
-    ctx.globalAlpha=ease(t,from,from+7)*(1-ease(t,to-9,to));
-    ctx.font="bold "+size+"px Georgia,serif";ctx.textAlign="center";
-    const w=Math.max(...lines.map(l=>ctx.measureText(l).width))+53, h=lines.length*(size+6)+32;
-    ctx.translate(x,y);
-    ctx.fillStyle="#fffbe9";ctx.strokeStyle="#632642";ctx.lineWidth=4;
-    ctx.beginPath();ctx.roundRect(-w/2,-h/2,w,h,28);ctx.fill();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(w*.18*tail,h/2-3);
-    ctx.quadraticCurveTo(w*.28*tail,h/2+18,(w*.35+12)*tail,h/2+24);
-    ctx.lineTo(w*.31*tail,h/2-3);ctx.stroke();ctx.fill();
-    ctx.fillStyle="#442038";
-    lines.forEach((l,i)=>ctx.fillText(l,0,size*.34+(i-(lines.length-1)*.5)*(size+6)));
-    ctx.restore();
-  }
-  function speech(t) {
-    say(t,98,225,308,158,["Happy Leaf Day,","everyone!"],1,33);
-    say(t,228,407,292,153,["Momo always gave me","the first leaf of the day."],1);
-    say(t,414,565,298,177,["This year, I saved","the first one for her."],1);
-    if (t>566 && t<626) {
-      ctx.save();ctx.translate(254,188);ctx.rotate(-.14);
-      title("Mom!",0,0,49+12*ease(t,570,606));ctx.restore();
+  // The first leaf recalls the very same nuzzle that opens the game.
+  // The memory fades before she bows her head. Look up with her as the
+  // star answers, then give both of them a beat to recognise each other.
+  function reunion(s,t) {
+    if(t>203 && t<427) {
+      const a=ease(t,203,253)*(1-ease(t,362,427));
+      PictureCue.memory(s.pair[1],284,174,104+8*a,1,a);
     }
-    if(t>=impact && t<impact+61) {
-      ctx.save();ctx.translate(358,274);ctx.rotate(-.15);
-      title("Oof!",0,0,64+9*sin((t-impact)*.22));ctx.restore();
+    if(t>570 && t<616) {
+      PictureCue.rays(466,167,-2.1,1.22*sin(PI*(t-570)/46));
     }
-    say(t,728,822,298,143,["Hi, Mom."],1,34);
-    say(t,832,927,786,112,["Momo!"],-1,37);
-    say(t,947,1062,246,186,["You’re home."],1,31);
+    const j=t-impact;
+    if(j>=0 && j<32) {
+      for(const d of [-1,1]) PictureCue.rays(540+d*(149+j),393,d===1?-.31:PI+.31,1.5*(1-j/32));
+    }
+    for(const [from,x,y,r] of [[736,418,314,17],[832,470,135,23],[hug,355,183,30]]) {
+      const age=t-from;
+      if(age>0 && age<94) {
+        const a=ease(age,0,13)*(1-ease(age,58,94));
+        PictureCue.heart(x+4*sin(age/9),y-age*.43,r*(1+.1*sin(age/5)),a);
+      }
+    }
     if(t>cheer+78) {
       ctx.save();ctx.globalAlpha=ease(t,cheer+78,cheer+139);
-      title("The End",540,102,76);
-      ctx.font="bold 25px Georgia,serif";ctx.textAlign="center";
-      ctx.lineWidth=5;ctx.strokeStyle="#4e254c";ctx.fillStyle="#fff5ca";
-      const words="Thanks for playing Momo’s Adventure";
-      ctx.strokeText(words,540,143);ctx.fillText(words,540,143);
+      title("The End",540,105,76);
       ctx.restore();
     }
   }
@@ -726,7 +712,7 @@ const Home = (() => {
       }
     } else {
       flight(s);
-      speech(t);
+      reunion(s,t);
     }
     ctx.restore();
   }

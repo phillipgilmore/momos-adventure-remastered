@@ -53,14 +53,14 @@ const Beach = (() => {
   }
   function begin(art, retry) {
     shared.beach = { art, retry, age: 0, arc: null, shade: 0, dive: 0, seen: false,
-      hint: "", until: 0, taught: false };
+      cue: "", until: 0, taught: false };
     shared.heat = 0;
     shared.beachFloating = false;
   }
 
-  function hint(words, frames, low = false) {
+  function hint(action, frames, low = false) {
     const b = shared.beach;
-    b.hint = words;
+    b.cue = action;
     b.lowHint = low;
     b.until = tickCount+frames;
   }
@@ -124,25 +124,24 @@ const Beach = (() => {
     b.age++;
     b.shade = ease((sin((tickCount-312)*0.011)-0.66)*3);
     floatOnTide();
-    if (b.age === 1 && x < 400) hint("Cool off under the parasols.",145);
     if (!b.taught && x > 404 && x < 685) {
       b.taught = true;
-      hint("Hold \u2193 in the shade to hide.",165);
+      hint("hide",165);
     }
     if (player.hidden && x < 685) b.until = tickCount;
     if (b.taught && x > 680 && x < 720) b.until = tickCount;
     if (!b.castle && x >= level.beachPhases.castle && x < 1770) {
       b.castle = true;
-      hint("Cross when the bridge settles.",136);
+      hint("bridge",136);
     }
     const [firstPool, secondPool] = level.tide.pools;
     if (!b.reef && x >= level.beachPhases.tide && x < firstPool[0]+230) {
       b.reef = true;
-      hint("High tide lifts you over the spines.",180);
+      hint("tide",180);
     }
     if (!b.dip && x >= firstPool[1]-40 && x < secondPool[0]+270) {
       b.dip = true;
-      hint("Hold \u2193 to duck under a diving gull.",170);
+      hint("hide",170);
     }
     if (x >= level.cliff.edge-200 && onGround(player) && !b.seen) {
       b.seen = true;
@@ -170,7 +169,7 @@ const Beach = (() => {
     if (b.arc >= 152) {
       b.arc = null;
       b.depart = tickCount;
-      hint("\u2191   Jump in after them!",165);
+      hint("leap",165);
       jumpHeld = false;
     }
     return true;
@@ -322,7 +321,7 @@ const Beach = (() => {
     if (!near(e,1.2)) return;
     if (e.phase === "sleep") {
       if (center() < e.wake || center() > e.max+e.w) return;
-      hint(e.leaps ? "Run under when it leaps!" : "Bounce on the tower!", 112, true);
+      hint(e.leaps ? "run" : "leap", 112, true);
       for (let i=-3; i<=3; i++) addEffect("grit", e.x+e.w/2+i*9, e.floor, i*.64, -2-i%2, 4, "#ffcc6a");
       e.phase = "warn";
     }
@@ -784,17 +783,24 @@ const Beach = (() => {
       ctx.shadowColor="#25486899"; ctx.shadowBlur=6; ctx.shadowOffsetY=3;
       ctx.fillStyle="#fff9e0";
       ctx.fillText(level.name,VIEW_W/2,85);
-    } else if (tickCount<b.until && b.hint) {
+    } else if (tickCount<b.until && b.cue) {
       ctx.globalAlpha=ease((b.until-tickCount)/15);
-      ctx.font="bold 19px Georgia";
-      const w=ctx.measureText(b.hint).width+54;
-      const left=(VIEW_W-w)/2;
-      if (b.lowHint) ctx.translate(0,VIEW_H-100);
-      ctx.beginPath(); ctx.roundRect(left,28,w,43,22);
-      ctx.fillStyle="#163850e8"; ctx.fill();
-      ctx.lineWidth=2; ctx.strokeStyle="#ffebae"; ctx.stroke();
-      ctx.fillStyle="#fff7db";
-      ctx.fillText(b.hint,VIEW_W/2,51);
+      const tideCue=b.cue==="tide", bridge=b.cue==="bridge";
+      if (bridge || tideCue) {
+        const safe=bridge ? bridgeDown() : tide()>=.6;
+        if (safe) PictureCue.show("run");
+        else {
+          // The rising water and a filling ring show when the way opens.
+          const d=level.drawbridge;
+          const progress=bridge ? (bridgeCycle()-d.down)/(d.raised+2*d.swing) : tide()/.6;
+          oval(540,53,30,30,"#ffdf9b");
+          oval(540,53,28,28,"#24334c");
+          ctx.beginPath();ctx.arc(540,53,24,-pi/2,2*pi*progress-pi/2);
+          ctx.strokeStyle="#a1ffda";ctx.lineWidth=4;ctx.stroke();
+          ctx.fillStyle="#fff3ac";
+          for(const x of [530,544]) ctx.fillRect(x,43,6,20);
+        }
+      } else PictureCue.show(b.cue,{y:b.lowHint?619:52});
     }
     ctx.restore();
   }

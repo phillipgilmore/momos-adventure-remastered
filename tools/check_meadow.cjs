@@ -21,6 +21,21 @@ async function check() {
         const expect=(ok,msg)=>{
           if(!ok)throw Error(msg+" at "+s.scene+" tick "+tickCount+" x="+x());
         };
+        // Watch the real foreground strips through multiple wraps and
+        // camera zooms, and catch text panels creeping back into the story.
+        const offsets=new Set(), heights=new Set();
+        const {drawImage,fillText}=ctx;
+        ctx.drawImage=function(sheet,...args) {
+          if(sheet===s.art.ground[2]) {
+            offsets.add(args[0]);
+            heights.add(args[1]);
+          }
+          return drawImage.call(this,sheet,...args);
+        };
+        ctx.fillText=function(text,...args) {
+          expect(text==="GRABWELL CORP." || !/[a-z]/i.test(text),"Caption: "+text);
+          return fillText.call(this,text,...args);
+        };
         function step(input="") {
           for(const k in keys)keys[k]=input.includes(k);
           const before=s.scene;
@@ -76,7 +91,15 @@ async function check() {
         expect(practice ? failures.size===3 && s.wet===2 && s.misses===3 :
           leapt && !s.wet && !s.misses,"Unexpected crossing result");
         expect(endState==="win" && modalEl.textContent.includes("Pip"),"Lost win screen");
-        modalEl.click();
+        ctx.drawImage=drawImage;
+        ctx.fillText=fillText;
+        expect(offsets.size>20 && heights.size===1,"Foreground grass drift");
+        // The card starts its entrance animation at scale zero. Check the
+        // SVG itself before the next animation frame, in local coordinates.
+        const arrow=modalEl.querySelector(".continue");
+        expect(getComputedStyle(arrow).display!=="none" && arrow.getBBox().width>0 &&
+          getComputedStyle(modalEl.querySelector(".retry")).display==="none","Wrong advance icon");
+        document.getElementById("modal-button").click();
         return {practice,leapt,patrolRetries:s.misses,splashes:s.wet};
       },practice));
       await page.waitForFunction(()=>running && levelId==="volcano",null,{polling:50});
