@@ -1,4 +1,4 @@
-// The soundtrack page, the dev-mode level picker, and the ending. All are reached from the game in game.js.
+// The soundtrack page and the dev-mode level picker. All are reached from the game in game.js.
 
 // ---------------------------------------------------------------- soundtrack page
 
@@ -90,6 +90,7 @@ const DEV_MODE = ["localhost", "127.0.0.1"].includes(location.hostname) ||
 const levelsEl = document.getElementById("levels");
 
 function showLevels() {
+  journey.clear();
   running = false;
   level = null;
   hideScreens();
@@ -116,92 +117,8 @@ if (DEV_MODE) {
   });
 }
 
-// ---------------------------------------------------------------- ending
-// The Leaf Day reunion after Momo's Home. Pictures tell the story; the bubble speaks for Mum and Momo.
-// Click once to finish the words, click again to go on. Silent beats advance on their own, or on a click.
-
-const endingEl = document.getElementById("ending");
-const bubbleEl = document.getElementById("ending-bubble");
-let endingId = 0;
-
-function showEnding(index) {
-  const scene = ENDING[index];
-  const id = ++endingId;
-  running = false;
-  level = null;
-  hideScreens();
-  endingEl.classList.remove("hidden");
-  endingEl.classList.remove("ending-ready");
-  // A soft fade between pictures.
-  endingEl.classList.add("ending-fade");
-  endingEl.style.backgroundImage = 'url("' + asset(scene.art) + '")';
-  requestAnimationFrame(function () { endingEl.classList.remove("ending-fade"); });
-  if (index === 0) playMusic("sound/homelevel_music.mp3");
-
-  let ready = !scene.lines;   // silent beats are ready to leave at once
-  let timer = 0;
-
-  function fillBubble() {
-    bubbleEl.textContent = "";
-    scene.lines.forEach(function (line, i) {
-      if (i) bubbleEl.append(document.createElement("br"));
-      bubbleEl.append(line);
-    });
-  }
-
-  function proceed() {
-    if (id !== endingId) return;
-    clearTimeout(timer);
-    if (index + 1 < ENDING.length) showEnding(index + 1);
-    else showTitle();
-  }
-
-  endingEl.onclick = function () {
-    if (id !== endingId) return;
-    if (!ready && scene.lines) {
-      // First click finishes the words; the next click goes on.
-      ready = true;
-      clearTimeout(timer);
-      fillBubble();
-      endingEl.classList.add("ending-ready");
-      return;
-    }
-    proceed();
-  };
-
-  bubbleEl.textContent = "";
-  bubbleEl.className = scene.bubble ? "tail-" + scene.bubble.tail : "hidden";
-  if (scene.seconds) timer = setTimeout(proceed, scene.seconds * 1000);
-  if (!scene.bubble) return;
-
-  bubbleEl.style.left = (scene.bubble.left / VIEW_W) * 100 + "%";
-  bubbleEl.style.top = (scene.bubble.top / VIEW_H) * 100 + "%";
-  bubbleEl.style.width = (scene.bubble.width / VIEW_W) * 100 + "%";
-
-  // Words appear quickly. Punctuation takes a short breath; a new line takes a beat.
-  let line = 0;
-  let letter = 0;
-  (function reveal() {
-    if (id !== endingId || ready) return;
-    if (line >= scene.lines.length) {
-      ready = true;
-      endingEl.classList.add("ending-ready");
-      return;
-    }
-    const text = scene.lines[line];
-    if (letter < text.length) {
-      const ch = text[letter];
-      bubbleEl.append(ch);
-      letter += 1;
-      const wait = /[,;:]/.test(ch) ? 90 : /[.!?]/.test(ch) ? 140 : 28;
-      timer = setTimeout(reveal, wait);
-    } else {
-      bubbleEl.append(document.createElement("br"));
-      line += 1;
-      letter = 0;
-      timer = setTimeout(reveal, 160);
-    }
-  })();
-}
+// The last frame stays up until the player chooses to leave.
+document.getElementById("ending-replay").addEventListener("click", Home.replay);
+document.getElementById("ending-back").addEventListener("click", showTitle);
 
 showTitle();

@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling and Lunar scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, `js/cues.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling, Lunar and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -18,6 +18,13 @@ Principles for anyone changing this game. The original lives in the sibling fold
 - Only the winter outfit has three extra rows for gliding, rising and descending with a windswept grin. The ice under her hooves at takeoff determines which jump to show.
 - `tools/make_faces.py` builds the nine result portraits. The portrait renderer accepts `CHROMIUM_PATH` or uses Edge on Windows.
 - Run `node tools/check_momo.cjs` and `node tools/check_hidden_jungle.cjs` with Playwright against the preview. The second test follows both entrances through the change of clothes and the spirit trials.
+
+## Telling the story without reading
+
+- A child should be able to follow the story and finish the game without knowing English. Show what a character wants through poses, glances, objects and reactions. The golden leaf and the family portrait connect the opening with the reunion.
+- Give the player a chance to see the action before adding a cue. When a control needs explaining, `PictureCue.show` animates the arrow keys and a miniature Momo in her current outfit together. Keep the cue clear of the characters and remove it once the action succeeds.
+- Keep the faces and brief encouragement on the result cards. Use icons for actions and give each button an accessible name.
+- Run `node tools/check_cues.cjs` to follow the picture cues through both turtle winches and check the cart, lookout and retry button.
 
 ## Style
 
@@ -43,7 +50,7 @@ Each level is a sequence of stages with different verbs, not one mechanic stretc
 
 ## Story
 
-Momo is going home. Zebra Corp is the obstacle, not the mystery.
+Momo follows a golden leaf too far from home. When Grabwell cages a hatchling and orders the Catchers to follow her to the herd, she decides to warn the village. She stops to bring the hatchling home first.
 
 - The mine is Corp's dig. They broke into an older site while they were mining the moon. The gallery under the works is older than Corp: crystalline carvings of something like a proto-zebra. That is why the Catchers are zebra-mad. The sign says ancient relics. Momo looks down from a catwalk; she does not walk through the sculptures. A service lift takes her up.
 - The site ends in ruby stairs cut before the mine. Down is the Earth gate, and it opens on the beach. Up is the Sun gate, which Corp tried to secure (a gap, cycling beams, a warden). The Sun gate leads to the Sun level. There is no locked door and no missing key.
@@ -53,6 +60,10 @@ Momo is going home. Zebra Corp is the obstacle, not the mystery.
 - Heat on the Sun is the stage's rule. The crust burns, air and high ground cool her, and riding a sun carpet cools her fastest. Sparks and the guardians at the tear are the things that toast on touch.
 
 ## Stage notes already in the game
+
+The First Leaf keeps the original `meadow` level ID. In `js/meadow.js`, the same banks, logs, crates and release plate define the painted route and the collision surfaces. Running and jumping lead to the first Rookie. Stop and hold Down to hide. Landing on the gold plate frees Pip, who demonstrates hiding at the searchlight. The last Rookie accepts a jump or a hide. Hold Down in the nest for the flight to Volcano.
+
+Water returns Momo to the last ledge. A capture repeats the current patrol. Both preserve the rescue. `node tools/check_meadow.cjs` plays both routes from the title, checks missed jumps, captures and the foreground grass height as the camera scrolls, and follows the win screen through the landing in Volcano. The soundtrack menu keeps the original intro alongside the new score.
 
 Volcano uses `js/volcano.js` and `LEVELS.volcano.caldera`. The game paints each bank from the collision map over the panorama in `art/volcano/`. Run `python3 tools/build_volcano_dino.py` to rebuild the ground, lava and long-neck. The gold cloud rims and leafy crowns use the same one-way floors for drawing and landing. Each vent has one clock for its warning, flight, contact and splash.
 
@@ -95,6 +106,14 @@ Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build
 Hidden Jungle uses `js/jungle.js` and `LEVELS.jungle.sanctuary`. The three panoramas and sprite sheets live in `art/jungle/`. Run `python3 tools/build_hidden_jungle.py` for the two solid banks and the village exit. The moving openings, one-way branches and hidden bough share their coordinates with the drawing code. Each landing records a safe return point. The old static jungle painting is unused.
 
 With the game served and Playwright available, run `node tools/check_hidden_jungle.cjs http://127.0.0.1:8765/remaster/` to play both routes through to Home. Set `CHROMIUM_PATH` to use a system Chromium. The Falling route deliberately misses a bow, a wave and a jump to check recovery.
+
+### Leaf Day
+
+`js/home.js` draws the rooftops, spring balloons and parade from the same coordinates it uses for landing. Jump near the gold lip of a roof and keep running to follow a chain. The neighbours carry Momo in pillow mode and toss her up if she misses. The last leaf balloon launches her into the reunion. The end card can replay that scene on the same game clock.
+
+`journey` records the levels completed on this trip until the player returns to the title or level picker. The eight memories depend on whether Momo came through Falling, Deep Sea or the turtle rescue. A direct start shows a mix. Only the memories she touched come back for the celebration. The village and Mum in `art/leaf/` also appear in the Jungle doorway and vision.
+
+Run `node tools/check_home.cjs` to check the three approaches, a perfect chain, crowd saves, the reunion, replay and return to title.
 
 - Moonrise opens on a quiet stretch of rock and starlight. Keep the domes out of the landing shot. The first red vein signals the start of Grabwell’s dig.
 - Ruby: working mine, then the restricted lift, then the gallery over the relics, then the chamber of two gates.

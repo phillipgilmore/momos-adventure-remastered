@@ -19,7 +19,7 @@ const Jungle = (() => {
     const paths = {
       kelp:"jungle/kelp.webp", dawn:"jungle/dawn.webp", plants:"jungle/plants.webp",
       tiger:"jungle/tiger.webp", giant:"jungle/guardian.webp", door:"jungle/arch.webp",
-      village:"home.png", ancestor:"ruby_mine/ancestor-seated.png", mum:"sprites/mum/mum.16.png",
+      village:"leaf/village.webp", ancestor:"ruby_mine/ancestor-seated.png", mum:"leaf/mother.webp",
       turtles:"beach/turtles.webp", weed:"sea/reef.webp", scuba:momoSheetPath("scuba")
     };
     if (cameFrom==="falling") paths.skimmer="fall/momo.webp";
@@ -35,7 +35,7 @@ const Jungle = (() => {
       art, plain:momoSheet, phase:save ? "walk" : fall ? "fall" : "swim",
       age:0, leaves:0, bow:0, pulse:0, slipped:false, waveMet:false, greeted:false,
       guardPassed:false, memories:0, revealed:false, rest:-1, flight:false, echo:0,
-      path:false, release:0, word:"", until:0, x:0, y:0, grace:0, jumpBuffer:0, ...save
+      path:false, release:0, remind:0, x:0, y:0, grace:0, jumpBuffer:0, ...save
     };
     if (fall) {
       s.pads=[320,695,route().lotus];
@@ -61,11 +61,6 @@ const Jungle = (() => {
     return route().boughs.some(([left,top,w],i)=>x>=left && x<left+w &&
       y>=top && y<top+2 && (i!==route().hiddenBough || state().path));
   }
-  function hint(word,duration=100) {
-    const s=state();
-    s.word=word;
-    s.until=tickCount+duration;
-  }
   function place(x,y) {
     player.x=x-player.w/2;
     player.y=y-player.h;
@@ -76,7 +71,7 @@ const Jungle = (() => {
     s.phase=name;
     s.startX=cx();
     s.startY=feet();
-    s.age=s.bow=s.until=s.grace=s.jumpBuffer=0;
+    s.age=s.bow=s.remind=s.grace=s.jumpBuffer=0;
     player.hidden=false;
     player.speed=player.jumpHeight=player.downwardForce=0;
     jumpHeld=keys.up;
@@ -170,19 +165,18 @@ const Jungle = (() => {
 
   // The watcher's call ripples out from its paws. Bow through the light.
   const waveX = () => route().watch[1]-Math.max(0,state().pulse-47)*7.6;
-  function turnBack(x,words) {
+  function turnBack(x) {
     const s=state();
     phase("wind");
     s.back=x;
     s.pulse=0;
-    s.rebuke=words;
     burst(cx(),feet()-28,"#96fffc");
     sing(2,0);
   }
   function clearing() {
     const r=route(), s=state(), x=cx();
     if (!s.greeted) {
-      if (x>r.greeting+109) return turnBack(r.greeting-80,"A bow, little one. Try again.");
+      if (x>r.greeting+109) return turnBack(r.greeting-80);
       s.bow=player.hidden && Math.abs(x-r.greeting)<86 ? s.bow+1 : 0;
       if (s.bow>=46) {
         phase("greet");
@@ -196,13 +190,13 @@ const Jungle = (() => {
     if (x<left) { s.pulse=0; s.slipped=false; return; }
     if (++s.pulse>178) { s.pulse=1; s.slipped=false; }
     if (!s.slipped && s.pulse>47 && Math.abs(x-waveX())<54) {
-      if (!player.hidden) return turnBack(Math.max(left-42,x-210),"Hold ↓ until the light has passed.");
+      if (!player.hidden) return turnBack(Math.max(left-42,x-210));
       s.slipped=s.waveMet=true;
       burst(x,feet()-12,"#b6fffe");
       sing(1,2);
     }
     if (x>=right-48) {
-      if (!s.waveMet) return turnBack(right-274,"Bow as the wave passes over you.");
+      if (!s.waveMet) return turnBack(right-274);
       if (onGround(player)) {
         phase("escort");
         sing(0,1,2,3);
@@ -327,14 +321,12 @@ const Jungle = (() => {
           s.greeted=true;
           phase("walk");
           remember(r.greeting,r.water);
-          hint("The spirit returns your bow.",103);
         }
         break;
       case "wind":
         arc(s.back,r.water,51,68);
         if (t>=51) {
           phase("walk");
-          hint(s.rebuke,98);
         }
         break;
       case "escort":
@@ -342,7 +334,6 @@ const Jungle = (() => {
           s.guardPassed=true;
           phase("walk");
           remember(cx(),r.water);
-          hint("Follow the guardian into the trees.",134);
         }
         break;
       case "catch": {
@@ -351,7 +342,7 @@ const Jungle = (() => {
         if (t===54) {
           phase("walk");
           s.flight=false;
-          hint(s.memories ? "Tap ↑ again in midair." : "Jump from the edge of each bough.",100);
+          s.remind=100;
         }
         break;
       }
@@ -363,8 +354,7 @@ const Jungle = (() => {
           remember(boughX(s.rest),feet(),s.rest);
           burst(cx(),feet()-36);
           sing(1,2,3,4);
-          hint(s.memories===1 ? "Tap ↑ again in midair to leap with the tiger." :
-            "Leap again to bring the hidden branches to life.",170);
+          s.remind=170;
         }
         break;
       case "known":
@@ -811,7 +801,7 @@ const Jungle = (() => {
       ctx.save();
       ctx.beginPath(); ctx.moveTo(-105,0); ctx.lineTo(-105,-237);
       ctx.bezierCurveTo(-108,-404,108,-404,105,-237); ctx.lineTo(105,0); ctx.closePath(); ctx.clip();
-      ctx.drawImage(s.art.village,500,0,610,1080,-108,-364,216,378);
+      ctx.drawImage(s.art.village,734,21,508,866,-108,-364,216,378);
       ctx.fillStyle="#ffda7a4d"; ctx.fillRect(-108,-370,216,370);
       for (let i=0;i<18;i++) star(sin(i*64)*95,-wrap(i*39-tickCount*.67,373),i%4+3);
       ctx.restore();
@@ -848,7 +838,7 @@ const Jungle = (() => {
     if (second) {
       ctx.translate(x-186,y-54+shift);
       ctx.scale(-1,1);
-      ctx.drawImage(older,-112,-121,224,242);
+      ctx.drawImage(older,89,0,482,612,-103,-127,201,255);
     } else ctx.drawImage(older,x-318,y-168+shift,237,251);
     ctx.restore();
     // In the old promise the foal takes a ride. In Momo's own memory the
@@ -875,24 +865,10 @@ const Jungle = (() => {
     ctx.restore();
   }
 
-  function caption(words,story=false) {
-    if (!words) return;
-    ctx.save();
-    ctx.font=story ? "bold 23px Georgia" : "bold 20px Georgia";
-    ctx.textBaseline="middle"; ctx.textAlign="center";
-    const w=ctx.measureText(words).width+81;
-    const y=story ? 589 : 625;
-    ctx.beginPath(); ctx.roundRect(540-w/2,y-23,w,46,24);
-    ctx.fillStyle="#111835ed"; ctx.fill();
-    ctx.strokeStyle=story ? "#ffd889" : "#98e5c3"; ctx.lineWidth=1.8; ctx.stroke();
-    star(560-w/2,y,6); star(520+w/2,y,6);
-    ctx.fillStyle="#fff7d7"; ctx.fillText(words,540,y+1);
-    ctx.restore();
-  }
-
+  // The tiger acts out the bow and the visions tell their own stories.
+  // Keep help near its target. A second tap matters only after a memory.
   function cues() {
-    const s=state(), r=route(), t=s.age, x=cx();
-    const poem=words=>caption(words,true);
+    const s=state(), r=route(), x=cx();
     if (tickCount<123) {
       ctx.save();
       ctx.globalAlpha=ease(tickCount/24)*(1-ease((tickCount-90)/33));
@@ -901,31 +877,31 @@ const Jungle = (() => {
       ctx.fillStyle="#fff6d4"; ctx.fillText(level.name,540,105);
       ctx.restore();
     }
-    if (s.phase==="swim") {
-      if (s.leaves===2) caption("Swim up to the pink lotus on the right.");
-      else if (tickCount>66) caption("Swim ↑ through the light between the flowers.");
-    } else if (s.phase==="warning") {
-      if (t<101) poem("A Grabwell Catcher has found the trail.");
-      else poem("The forest sends him back.");
-    } else if (s.phase==="vision") {
-      if (s.memories===0) poem(t<122 ? "Long ago, the first foal strayed into the dark." :
-        "A tiger carried her home. His cubs still guard the way.");
-      else poem(t<122 ? "Mum brought you here when you were small." :
-        "The great guardian was just a cub then, too.");
-    } else if (s.phase==="known") {
-      poem(t<89 ? "“I remember you, little one.”" : "“Let go. Stand still. Let me see your stripes.”");
-    } else if (s.phase==="bless") {
-      poem(t<100 ? "“You carry our promise, too.”" : "“Welcome home, Momo.”");
+    const coach=(action,progress=0,at=540)=>PictureCue.show(action,{x:at,y:615,progress});
+    if (s.phase==="swim" && tickCount>125) {
+      const target=s.leaves===2 ? r.lotus : opening(r.currents[s.leaves]);
+      if (Math.abs(target-x)<95) coach("swim");
+      else coach(target<x?"left":"run");
+    } else if (s.phase==="known" && s.age>80) {
+      // The gesture reverses here. Let go and let her stripes show.
+      if(keys.down || !still()) coach("release");
     } else if (s.phase==="walk") {
-      if (tickCount<s.until) caption(s.word);
-      else if (!s.greeted) caption("Stand on the lotus and hold ↓ to bow.");
-      else if (!s.guardPassed) caption(s.slipped ? "The light passed. Run!" : "Hold ↓ as the wave reaches you. Run between waves.");
-      else if (x<4870) caption("Jump ↑ from branch to branch.");
-      else if (s.memories<2 && x>boughX(r.memories[s.memories])-250)
-        caption("Bow on the lotus to hear a memory.  Hold ↓");
-      else if (x<r.shrine) caption("Tap ↑ again in midair to leap with the tiger.");
-      else if (!s.revealed) caption("Greet the ancient guardian. Hold ↓ on the lotus.");
-      else caption("Through the flowering arch  →");
+      const bow=(at,duration)=>{
+        const near=Math.abs(x-at)<86;
+        coach(near?"hide":x<at?"run":"left",s.bow/duration,clamp(at-s.x,119,961));
+      };
+      if (!s.greeted) bow(r.greeting,46);
+      else if (!s.guardPassed) {
+        if (s.slipped || !s.pulse) coach("run");
+        else if (waveX()-x<352 || player.hidden) coach("hide");
+      } else if (s.memories<2 && s.rest===r.memories[s.memories]) {
+        bow(boughX(s.rest),31);
+      } else if (x>=r.shrine) {
+        if (!s.revealed) bow(r.altar,50);
+        else if (x<r.doorway) coach("run");
+      } else if (s.age<s.remind || (s.memories===2 && !s.path && x>boughX(r.memories[1]))) {
+        coach(s.memories?"double":"leap");
+      }
     }
   }
 
