@@ -114,17 +114,12 @@ function spots(kind, list) {
 
 const LEVELS = {
   meadow: {
-    name: "Level 1",
-    art: "art/level1.png",
-    collision: "block_map2_1080_675.png",
-    music: "sound/Momosadventuresoundtrack - 5_1_21, 4.13 PM.mp3",
-    standOffset: 10,
-    dust: "#f4f1c9",
-    alive: ["pollen", ["beacon", { spots: [[685, 74, 150]] }], ["shimmer", { per: 4 }]],
-    player: { x: 48, y: 80, speed: 7, jumpGain: 1, jumpLimit: 6 },
-    enemies: [["rookie", 700, 100, 695, 780]],
-    caught: MODALS.capturedFirst,
-    pit: null,
+    name: "The First Leaf",
+    art: "art/meadow/meadowsky.webp",
+    music: "art/meadow/first-leaf.mp3",
+    firstSteps: true, dust: "#ffedb0",
+    player: { x: 227, y: 480, w: 56, h: 56, speed: 4.3, jump: -13.2 },
+    win: { ...MODALS.win, title: "You brought Pip home!", action: "Fly on to Volcano" },
     next: "volcano"
   },
   volcano: {
@@ -659,6 +654,7 @@ const ENDING = [
 // The soundtrack page, in the original order.
 const SOUNDTRACK = [
   ["Momo Title", "sound/Momo title.m4a"],
+  ["The First Leaf", "art/meadow/first-leaf.mp3"],
   ["Level 1 - Intro", "sound/Momosadventuresoundtrack - 5_1_21, 4.13 PM.mp3"],
   ["Volcano Level", "sound/volcanolvl_music.mp3"],
   ["Ice World", "sound/Ice world.m4a"],

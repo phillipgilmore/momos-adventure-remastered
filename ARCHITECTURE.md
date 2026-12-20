@@ -43,7 +43,7 @@ Each level is a sequence of stages with different verbs, not one mechanic stretc
 
 ## Story
 
-Momo is going home. Zebra Corp is the obstacle, not the mystery.
+Momo follows a golden leaf too far from home. When Grabwell cages a hatchling and orders the Catchers to follow her to the herd, she decides to warn the village. She stops to bring the hatchling home first.
 
 - The mine is Corp's dig. They broke into an older site while they were mining the moon. The gallery under the works is older than Corp: crystalline carvings of something like a proto-zebra. That is why the Catchers are zebra-mad. The sign says ancient relics. Momo looks down from a catwalk; she does not walk through the sculptures. A service lift takes her up.
 - The site ends in ruby stairs cut before the mine. Down is the Earth gate, and it opens on the beach. Up is the Sun gate, which Corp tried to secure (a gap, cycling beams, a warden). The Sun gate leads to the Sun level. There is no locked door and no missing key.
@@ -53,6 +53,10 @@ Momo is going home. Zebra Corp is the obstacle, not the mystery.
 - Heat on the Sun is the stage's rule. The crust burns, air and high ground cool her, and riding a sun carpet cools her fastest. Sparks and the guardians at the tear are the things that toast on touch.
 
 ## Stage notes already in the game
+
+The First Leaf keeps the original `meadow` level ID. In `js/meadow.js`, the same banks, logs, crates and release plate define the painted route and the collision surfaces. Running and jumping lead to the first Rookie. Stop and hold Down to hide. Landing on the gold plate frees Pip, who demonstrates hiding at the searchlight. The last Rookie accepts a jump or a hide. Hold Down in the nest for the flight to Volcano.
+
+Water returns Momo to the last ledge. A capture repeats the current patrol. Both preserve the rescue. `node tools/check_meadow.cjs` plays both routes from the title, checks missed jumps and captures, and follows the win screen through the landing in Volcano. The soundtrack menu keeps the original intro alongside the new score.
 
 Volcano uses `js/volcano.js` and `LEVELS.volcano.caldera`. The game paints each bank from the collision map over the panorama in `art/volcano/`. Run `python3 tools/build_volcano_dino.py` to rebuild the ground, lava and long-neck. The gold cloud rims and leafy crowns use the same one-way floors for drawing and landing. Each vent has one clock for its warning, flight, contact and splash.
 

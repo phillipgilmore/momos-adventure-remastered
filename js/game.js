@@ -186,6 +186,7 @@ function cellAt(x, y) {
   if (upsideDown) y = collision.height - 1 - y;   // while a lift beam has Momo: see turnOver
   if (x < 0 || x >= collision.width || y < 0) return EMPTY;
   if (y >= collision.height) return PIT;
+  if (level.firstSteps) return Meadow.solid(x,y) ? SOLID : EMPTY;
   if (level.flight || level.descent) return EMPTY;
   if (level.abyss) return y <= collision.roof[x] || y >= collision.bed[x] ? SOLID : EMPTY;
   if (level.sections) {
@@ -746,6 +747,7 @@ function sunScripted() {
 }
 
 function anyScripted() {
+  if (level?.firstSteps) return Meadow.scripted();
   return tubeScripted() || sunScripted() || beachScripted() || (!!level?.cavern && Cavern.scripted()) ||
     (!!level?.abyss && Deep.scripted()) || (!!level?.flight && Cloud.scripted()) ||
     (!!level?.descent && Falling.scripted());
@@ -2167,7 +2169,8 @@ function drawMomo(view, sheet = momoSheet) {
   ctx.scale((m.roll > 0.5 && !level.lavaRun ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
   const row = (MOMO.rows[m.action] ?? MOMO.winterRows[m.action]) * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
-  if (m.hidden && !(level.caldera && Volcano.carrying())) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
+  const passenger = (level.caldera && Volcano.carrying()) || (level.firstSteps && shared.meadow.scene === "flight");
+  if (m.hidden && !passenger) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
   drawMomoFrame(sheet, m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {
     ctx.globalAlpha = 1;
@@ -4979,6 +4982,7 @@ function saveSpot() {
 function tick() {
   if (!player || endState) return;
   tickCount += 1;
+  if (level.firstSteps) return Meadow.tick();
   if (level.flight) return Cloud.tick();
   if (level.descent) return Falling.tick();
   if (level.abyss) return Deep.tick();
@@ -5815,6 +5819,7 @@ function drawSunGreeting(view) {
 
 function draw() {
   if (!artImage || !player) return;
+  if (level.firstSteps) return Meadow.draw();
   if (level.flight) return Cloud.draw();
   if (level.descent) return Falling.draw();
   if (level.abyss) return Deep.draw();
@@ -6000,6 +6005,7 @@ function startLoop() {
 // `retry` is for starting again after a fall: it keeps the checkpoint she had reached.
 async function startLevel(id, retry) {
   const myLoad = ++loadId;
+  const fromMeadow = level?.firstSteps && cameFrom === "meadow" && !retry;
   levelId = id;
   level = Object.assign({}, LEVEL_DEFAULTS, LEVELS[id]);
   if (id === "ruby") level = deepRubyMine(level);
@@ -6013,12 +6019,13 @@ async function startLevel(id, retry) {
   drawLabel(level.name + " is loading...");
   let loaded;
   try {
-    const customMap = level.cavern || level.lavaRun || level.abyss || level.flight || level.descent;
+    const customMap = level.firstSteps || level.cavern || level.lavaRun || level.abyss || level.flight || level.descent;
     loaded = await Promise.all([loadImage(level.art), customMap ? null : loadImage(level.collision),
       loadImage("art/" + momoSheetPath(level.player.outfit)),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
+      level.firstSteps ? Meadow.load() :
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
         level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : level.flight ? Cloud.load() :
@@ -6034,7 +6041,7 @@ async function startLevel(id, retry) {
   if (myLoad !== loadId) return;
   if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
-  collision = level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() :
+  collision = level.firstSteps ? Meadow.map() : level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() :
     level.abyss ? Deep.map() : level.flight ? Cloud.map() : level.descent ? Falling.map() : readCollision(loaded[1]);
   if (level.sections) {
     collision.atlasWidth = collision.width;
@@ -6060,6 +6067,7 @@ async function startLevel(id, retry) {
   }
   enemies = level.enemies.map(makeEnemy);
   tickCount = 0;
+  if (level.firstSteps) Meadow.begin(loaded[6]);
   if (level.lavaRun) LavaRun.begin(loaded[6], retry);
   if (level.abyss) Deep.begin(loaded[6]);
   if (level.flight) Cloud.begin(loaded[6]);
@@ -6073,7 +6081,7 @@ async function startLevel(id, retry) {
   }
   if (level.sanctuary) Jungle.begin(loaded[6], retry);
   if (level.rescue) Sea.begin(loaded[6], retry);
-  if (level.caldera) Volcano.begin(loaded[6]);
+  if (level.caldera) Volcano.begin(loaded[6], fromMeadow);
   if (level.glacier) IceWorld.begin(loaded[6]);
   if (level.cavern) Cavern.begin(loaded[6], retry);
   startLoop();
