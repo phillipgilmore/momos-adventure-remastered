@@ -282,17 +282,33 @@ const IceWorld = (() => {
     }
   }
 
-  function sign(x,y,label,sub,width) {
+  function sign(x,y,kind,width) {
     local(x,y,()=>{
       const w=width/2;
       box(-7,-71,14,73,3,"#995342","#4b2843",3);
       box(-4,-52,4,48,2,"#efaa57");
       box(-w,-109,width,61,8,"#502941",ink,3);
       box(3-w,-106,width-6,53,6,shade(-104,-53,"#ffec9d","#f7ae55","#dc7840"),"#ffcb67",2);
-      line("M"+(7-w)+" -77 h"+(width-14),"#9d513766",1.8);
       for (const side of [-1,1]) oval((w-10)*side,-80,2.5,2.5,"#663a40");
-      word(label,0,-90,17,"#552747");
-      word(sub,0,-65,14,"#502347");
+      local(0,-78,()=>{
+        const paint="#522443";
+        if (kind==="moon") {
+          path("M-23 -18 A18 18 0 1 0 -12 11 Q-36 11 -23 -18Z","#fff5b5",paint,2);
+          line("M5 0 H36 M25 -11 L36 0 L25 11",paint,5);
+        } else if(kind==="falls" || kind==="jump") {
+          line(kind==="falls" ? "M-47 16 h32 v-11 h23 v-12 h23 v-11 h17" :
+            "M-45 16 Q-18 17 -9 5 M13 8 H44",paint,4);
+          line("M-29 4 Q-23 -14 7 -14 M-3 -20 L7 -14 L-2 -6",paint,3);
+        } else if(kind==="quiet") {
+          line("M-32 12 H19 Q27 12 31 6 M-30 2 H22",paint,3);
+          word("z",0,-9,17,paint);
+          word("Z",15,-15,19,paint);
+        } else {
+          line("M-43 -2 h22 m-17 8 h17 m-9 8 h9",paint,3);
+          line("M-9 -17 V7 M-19 -3 L-9 8 L1 -3 M-19 15 H2",paint,4);
+          box(20,-10,6,23,1,paint); box(32,-10,6,23,1,paint);
+        }
+      });
       snow(-w+2,-109,width-4);
     });
   }
@@ -372,11 +388,11 @@ const IceWorld = (() => {
       [2,8189,745,165],[2,8699,740,161],[2,9363,750,169],[2,10907,755,203],
       [2,11625,734,172]]) prop(id,x,y,w,x%2===1);
 
-    sign(245,220,"Slippery!","↓ to brake",155);
-    sign(4232,120,"Shhh!","Glide →",107);
-    sign(6706,250,"Ski jump","→ → →",132);
-    sign(8095,520,"To the Moon?","→ → →",168);
-    sign(9257,530,"Frozen falls","Climb up ↗",163);
+    sign(245,220,"brake",136);
+    sign(4232,120,"quiet",107);
+    sign(6706,250,"jump",132);
+    sign(8095,520,"moon",124);
+    sign(9257,530,"falls",137);
     // Small hoofprints become a pair of uninterrupted, polished lines.
     for (let i=0;i<6;i++) local(4248+i*11,127+5*(i%2),()=>{
       g.rotate(1.24);
@@ -836,15 +852,16 @@ const IceWorld = (() => {
     }
     const glide=s.glideAt!==null && tickCount-s.glideAt<155 && middle()<4790 && player.y<325;
     const reached=s.flagAt!==null && tickCount-s.flagAt<72;
-    const message=glide?"Let go to glide":reached?"Checkpoint":tickCount<100 && !s.flag?"Ice World":null;
-    if (!message) return;
-    g=ctx;
-    g.save();
-    const w=glide?190:150;
-    const y=glide?365:42;
-    box(540-w/2,y-20,w,40,18,"#122048ed","#98ffed",2);
-    word(message,540,y,18,"#faffff");
-    g.restore();
+    if (glide) PictureCue.show("glide",{y:365});
+    else if (reached) {
+      g=ctx;
+      local(540,43,()=>{
+        oval(0,0,26,26,"#122048ed","#98ffed",2);
+        line("M-9 15 V-15","#fff5ba",3);
+        path("M-8 -14 H14 L7 -6 L14 2 H-8Z",brass);
+      });
+    } else if (tickCount<100 && !s.flag) drawLabel(level.name);
+    else if (middle()<495 && player.speed>3) PictureCue.show("brake",{y:365});
   }
 
   return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch,secretExit,zoom};

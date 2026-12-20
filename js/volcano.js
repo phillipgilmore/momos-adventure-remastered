@@ -20,7 +20,7 @@ const Volcano = (() => {
     return route().clouds.some(top) || route().crowns.some(top);
   }
 
-  function begin(ferns) {
+  function begin(ferns,fromMeadow) {
     const s=shared.volcano={
       height:[], banks:[], pools:[], trip:null, wait:0,
       herdDone:cx()>1400, flown:cx()>3860, landed:0, takeoff:0, startX:0
@@ -43,6 +43,13 @@ const Volcano = (() => {
     s.vents=route().vents.map(([x,rise,period,offset])=>({x,rise,period,offset,base:poolAt(x).top}));
     s.leaves=foliage(ferns);
     s.basin=paintBanks();
+    if (fromMeadow) {
+      s.trip="arrival";
+      player.x=-76;
+      player.y=84;
+      player.hidden=true;
+      animateMomo();
+    }
   }
 
   // A vent swells for half a second before throwing one glob. Animation
@@ -117,7 +124,12 @@ const Volcano = (() => {
   function ride() {
     const s=state(), t=tickCount-s.takeoff;
     let x,y,last;
-    if (s.trip==="herd") {
+    if (s.trip==="arrival") {
+      const p=ease(t/94);
+      x=mix(-56,147,p);
+      y=mix(124,ground(147),p)-25*sin(p*PI);
+      last=t>=94;
+    } else if (s.trip==="herd") {
       const h=herd(t), climb=ease((t-10)/33), off=ease((t-205)/31);
       x=mix(mix(s.startX,h.x-9,climb),1490,off);
       y=mix(mix(536,h.back,climb)-64*sin(PI*climb),ground(1490),off)-65*sin(PI*off);
@@ -135,6 +147,7 @@ const Volcano = (() => {
     jumpHeld=keys.up;
     if (last) {
       s.landed=tickCount;
+      if (s.trip==="arrival") s.arrived=tickCount;
       s.trip=null;
       player.squash=.8;
       for (let i=-2;i<=2;i++) addEffect("sparkle",x+i*9,y-24,i*.8,-1.7,5,"#ffdb5c");
@@ -592,8 +605,8 @@ const Volcano = (() => {
       box(-65,-136,130,54,"#783840",5,ink,3);
       box(-60,-130,120,42,"#914334",4,"#f8c872",2);
       drawGrabwellPlate(-36,-109,1.16);
-      word("DANGER",17,-118,14,"#fff194",ink);
-      word("LAVA",16,-100,16,"#fff1bd",ink);
+      shape("M17 -126 L35 -95 H-1 Z","#ffe565",ink,2);
+      word("!",17,-104,21,ink);
     });
   }
 
@@ -866,6 +879,11 @@ const Volcano = (() => {
 
   function wildlife(view) {
     g=ctx;g.save();g.translate(-view.x,0);g.lineJoin=g.lineCap="round";
+    if (state().trip==="arrival") pterosaur(cx(),feet()-41,.18,1);
+    if (state().arrived && tickCount-state().arrived<163) {
+      const t=tickCount-state().arrived;
+      pterosaur(147+t*6,ground(147)-41-t*3.5,-.32,1-ease(t/29));
+    }
     if (view.x<1500 && !state().herdDone) family();
     if (view.x+view.w>2950 && view.x<4110) rookery(false);
     g.restore();
@@ -878,31 +896,23 @@ const Volcano = (() => {
   }
 
   function cues() {
-    if (player.ride) return;
-    const s=state(),x=cx();
-    let hint="";
-    if (s.trip==="herd") hint="Just another little three-horn…";
-    else if (s.trip==="flight") hint=tickCount-s.takeoff<93 ? "A pillow for the hatchling!" : "";
-    else if (nearHerd()) hint="Hold ↓ to hide with the calf";
-    else if (x<378 && !s.herdDone) hint="Find the little three-horn →";
-    else if (x<1330 && !s.herdDone) hint="Jump over the Catchers or hold ↓ to hide";
-    else if (x>1400 && x<1665) hint="Watch the bubbles. Jump after the splash!";
-    else if (x>2070 && x<2325) hint="Jump onto the gold-edged clouds";
-    else if (atNest()) hint="Hold ↓ in the nest for a lift";
-    else if (x>2830 && x<3040) hint="Nest ahead • Hold ↓ for a lift";
-    else if (x>3850 && x<4100 && s.flown && s.landed && tickCount-s.landed<120) hint="The little one likes you!";
-    else if (x>3850 && x<4490) hint="Hop across the treetops →";
-    else if (x>=4490 && feet()>405) hint="Jump up into the last tree";
-    else if (x>=4490) hint="Jump onto the long-neck for a slide!";
-    if (!hint || feet()<128) return;
-    g=ctx;g.save();
-    g.font="bold 17px DejaVu Sans, sans-serif";
-    const w=g.measureText(hint).width+44;
-    box(540-w/2,19,w,40,"#321e38eb",19,"#ffe2a2",1.6);
-    word(hint,540,40,17,"#fff4d5");
-    if (s.wait) box(540-w/2+15,54,(w-30)*s.wait/24,4,"#89ffe2",2);
-    g.restore();
+    const s=state(), x=cx();
+    if (player.ride || s.trip || feet()<128) return;
+    if (nearHerd() || atNest()) PictureCue.show("hide",{progress:s.wait/24});
+    else if (s.flown && s.landed && tickCount-s.landed<88) {
+      const age=tickCount-s.landed;
+      PictureCue.heart(540,96-age*.5,21,1-ease(age/88));
+    } else if ((x>2070 && x<2325) || (x>=4490 && feet()>405)) PictureCue.show("leap");
   }
 
-  return {load,begin,floor,carrying,step,ride,scatter,landscape,wildlife,foreground,cues};
+  // The family at the meadow cliff is the one that helps at the lava vents.
+  function visitor(x,y,turn,grip,scale=1) {
+    g=ctx;
+    local(x,y,()=>pterosaur(0,0,turn,grip),scale);
+  }
+  function cradle(x,y,front) {
+    g=ctx;
+    nest(x,y,front);
+  }
+  return {load,begin,floor,carrying,step,ride,scatter,landscape,wildlife,foreground,cues,visitor,cradle};
 })();
