@@ -1,0 +1,4 @@
+# Generated print deliverables. Preserve PDF byte offsets and diff the template
+# instead of multi-megabyte data URIs in the standalone HTML file.
+*.pdf binary
+momo_art_builder.html binary

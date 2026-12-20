@@ -1,0 +1,122 @@
+{
+  "meadow": {
+    "title":"The First Leaf", "chapter":"Outward bound", "to":["volcano"],
+    "line":"How far would you go for a gift?",
+    "paint":"Carry the gold of Mom’s crown into the drifting leaf and the cage switch. Let the airship’s shadow arrive first.",
+    "play":"Pip peeks out from under one wing. Momo can show him how to hide, then give him the leaf for his mom.",
+    "cast":{"dash":"The chase","pip":"Pip","cage":"Capture cage","peek":"A first lesson"},
+    "palette":"35213D 397647 5CBFEB F59AB0 FFB722 FFF3CD"
+  },
+  "volcano": {
+    "title":"Volcano", "chapter":"Outward bound", "to":["ice"],
+    "line":"The herd has room for one more.",
+    "paint":"Frame the herd in giant fronds. Keep the grazing backs broad and low. A gold rim picks out clouds that can take her weight.",
+    "play":"The calf makes room for a pillow. A nest offers another ride. Save the longest sweep for the dinosaur’s tail.",
+    "cast":{"fern":"Cycad leaves","plain":"The smallest rider","dino":"The launch"},
+    "palette":"34253E 137770 94BA47 EA4434 FF9F28 FFE7A5"
+  },
+  "ice": {
+    "title":"Ice World", "chapter":"Outward bound", "to":["moon","lavaCave"],
+    "line":"One loud landing could wake the pass.",
+    "paint":"Move the aurora slowly above the sharp ice. A scarf and a pair of shut eyes should carry all the delight of a ski jump.",
+    "play":"Let the bundled Sleeper listen before he lunges. Give the player a quiet stretch to enjoy the sky before the rocket guards.",
+    "cast":{"winter":"Ski jump","sleep":"Glacier Sleeper","rocket":"Launch pad"},
+    "palette":"11224F 364BB5 8568CE 32D9CC 92DEFF FFE7A4"
+  },
+  "moon": {
+    "title":"Moon Base", "chapter":"The lunar route", "to":["ruby"],
+    "line":"Home fits inside a single blue marble.",
+    "paint":"Leave a black gulf around Earth. Tiny suit reflections echo that blue. Inside the base, repeat square bays and amber lamps.",
+    "play":"Let the first long jump hang in silence. Moving searchlights break the rhythm before gravity turns Momo upside down.",
+    "cast":{"space":"Bubble helmet","warden":"Jetpack Warden","gem":"Ore lift cargo"},
+    "palette":"101331 343369 8178B8 BDBCE5 4BBAFF FFB650"
+  },
+  "ruby": {
+    "title":"Ruby Mine", "chapter":"The lunar route", "to":["beach","sun"],
+    "line":"Someone knew those stripes long ago.",
+    "paint":"Trade straight timber braces for the curves of a carved mane. Keep crisp facets on the gems and worn edges on the statues.",
+    "play":"Clear the sightline below the catwalk. Let Momo recognize a familiar shape in the stone before she chooses a gate.",
+    "cast":{"miner":"Lamp and hard hat","mine":"Grabwell cart","statue":"The ancestor"},
+    "palette":"251535 663769 B52461 F74D83 FFAC62 FFEACA"
+  },
+  "beach": {
+    "title":"Beach", "chapter":"The shore", "to":["sea"],
+    "line":"A fortress built for a very small king.",
+    "paint":"Use one continuous curve for the sand. Break it with striped parasols. Save the brightest red for claws over the battlements.",
+    "play":"Give the landing a sandy poof. Let the crabs pop out one beat after the player sees their eyes. Follow the turtles to the surf.",
+    "cast":{"shades":"Summer shades","sand":"Sandcastle","crab":"Rampart guard","turtle":"Little guide"},
+    "palette":"174175 049CD4 3DE4D7 FFD18B EE483A FFF3D2"
+  },
+  "sun": {
+    "title":"Sun", "chapter":"The high road", "to":["cloud"],
+    "line":"Even a sunbeam can give you a lift.",
+    "paint":"Separate broad, slow fins from thin, darting sparks. Set a cool plum frame around the eyes against the white heat.",
+    "play":"Give the rider time to learn the rise and dip. Up on a back, she can cool down. Clinging underneath buys cover at a cost.",
+    "cast":{"shades":"Flare glasses","ray":"Sun ferry","spark":"Solar spark"},
+    "palette":"5E1746 A92734 F34E20 FF9424 FFCF39 FFF8D7"
+  },
+  "cloud": {
+    "title":"Cloud", "chapter":"The high road", "to":["falling"],
+    "line":"What shape do you see?",
+    "paint":"Let the rabbit emerge from soft edges and warm reflected light. Give each swallow a sharp forked tail against the clouds.",
+    "play":"Turn a good glide into a rainbow and a little tune. When the storm scatters the flock, one bird needs Momo to turn back.",
+    "cast":{"wings":"First wings","swallow":"Blue swallow","rabbit":"Cloud rabbit"},
+    "palette":"494680 658BE4 A4CEFC E6B9E7 FF977F FFF0CC"
+  },
+  "falling": {
+    "title":"Falling", "chapter":"The high road", "to":["jungle"],
+    "line":"Four hooves out. One very long way down.",
+    "paint":"Pull the gorge into long verticals. Rising petals show the updraft. Give the rotor pilot a frantic kick as he loses his aim.",
+    "play":"Spread flat to float, tuck in to drop. The last landing asks for a soft touch as the guardian cub shows the way down.",
+    "cast":{"fall":"Free fall","pillow":"Pillow glide","pilot":"Rotor scout","bird":"Hornbill"},
+    "palette":"192948 235778 127D72 86C454 EE4945 F9B435"
+  },
+  "lavaCave": {
+    "title":"Lava Cave", "chapter":"Below the ice", "to":["lavaRun"],
+    "line":"The safest thing to do is say hello.",
+    "paint":"Light the cave from below. Leave dark space between warm pools. A fluttering moth can reveal a ledge before the rock comes into view.",
+    "play":"A net frightens the salamander. A quiet bow earns a crossing. Let the moths panic just before the ground gives way.",
+    "cast":{"miner":"Lamp glow","moth":"Glow moth","shroom":"Mushroom steps"},
+    "palette":"21182D 46233F 813246 D94B29 FF8A22 FFD879"
+  },
+  "lavaRun": {
+    "title":"Lava Run", "chapter":"Below the ice", "to":["underwaterCave"],
+    "line":"What if the thing chasing you is a baby?",
+    "paint":"Leave black shell between the orange spots so the rolling egg reads against the lava. Let blue water cut across the last bend.",
+    "play":"Start the chase on impact. After the last leap, hold for one breath. The shell bursts and the hatchling smiles at Momo.",
+    "cast":{"egg":"Magma egg","moth":"Moth silhouette","baby":"A first smile"},
+    "palette":"241525 742532 D43A1D FF7924 FFD449 4CCFF6"
+  },
+  "underwaterCave": {
+    "title":"Deep Sea", "chapter":"Below the ice", "to":["sea"],
+    "line":"Three small notes wake something vast.",
+    "paint":"Let the dark take up half the picture. Repeat the lights on the smallest drifting creature across the whale’s immense flank.",
+    "play":"Give the chase a long, quiet afterglow. Hiding dims the light. Coming into view again lets Momo sing with the shells.",
+    "cast":{"jelly":"Drifting bell","shell":"Shell note","whale":"Sleeping singer"},
+    "palette":"080F35 102766 3052CD 45DCF7 E176EF F6E9FF"
+  },
+  "sea": {
+    "title":"Under the Sea", "chapter":"The reef", "to":["jungle"],
+    "line":"Another child is looking for Mom.",
+    "paint":"Keep sunlight on the hatchling’s face. Let the straight metal hull interrupt the swaying kelp. A loose rope shows each small victory.",
+    "play":"The hatchling knows the winches. Momo knows how to hide. Give them a shared pause before they free the mother together.",
+    "cast":{"scuba":"Reef gear","turtle":"The hatchling","trawler":"Capture vessel"},
+    "palette":"10385A 027A9D 25CBC2 93B642 FF6F62 FFE69D"
+  },
+  "jungle": {
+    "title":"Hidden Jungle", "chapter":"The way home", "to":["home"],
+    "line":"The forest remembers who she is.",
+    "paint":"Echo the cub’s markings in the ancient guardian. Let flowering branches form a crown. Warm light beyond the roots belongs to home.",
+    "play":"The spirits turn the Catchers away. Momo bows and waits. At the last threshold she has to come out of hiding to be known.",
+    "cast":{"lotus":"Lotus landing","cub":"The cub","guardian":"Village guardian"},
+    "palette":"142143 07535B 1B9681 5CBEE0 F9A647 FFE7A8"
+  },
+  "home": {
+    "title":"Leaf Day", "chapter":"The way home", "to":[],
+    "line":"A whole village. One familiar face.",
+    "paint":"Bring back the first meadow’s gold. Let the crowd fill the street, then make a little pocket of stillness around Mom’s face.",
+    "play":"Balloons recall the friends who got her here. Land on Mom with a soft oof. Hold the hug before the village starts to cheer.",
+    "cast":{"balloon":"Last balloon","mum":"The speech","oof":"Oof!","hug":"Home at last"},
+    "palette":"4B1F48 157C56 EE6557 F3933D FFC836 FFF1B7"
+  }
+}

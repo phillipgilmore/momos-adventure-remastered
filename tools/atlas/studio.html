@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Momo’s Adventure · Art builder</title>
+<!-- @@LICENSE@@ -->
+<style>
+@font-face{font-family:Fraunces;src:url("@@FONT@@")}
+:root{--ink:#2e2334;--green:#175653;--cream:#fffcf3;--gold:#f6b737;--border:#d7cbb6}
+*{box-sizing:border-box}
+body{background:#f6f1e5;color:var(--ink);margin:0;font:16px/1.4 system-ui,sans-serif}
+main, .row{max-width:1470px;margin:auto;padding-inline:4%}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:normal;line-height:1.08;margin:0}
+header{background:var(--green);color:var(--cream);padding:17px 0}
+.brand{display:flex;align-items:center;gap:13px;letter-spacing:2px;text-transform:uppercase;font-weight:750;font-size:13px}
+.brand svg{width:27px;fill:var(--gold)}
+.brand small{border-left:1px solid #fff7;padding-left:13px;color:#ffdaa0}
+.intro{margin:32px 0 24px}
+h1{font-size:clamp(33px,4vw,52px)}
+.intro p{max-width:72ch;margin:12px 0 0}
+button,a,select,input{font:inherit;color:inherit}
+button,select,.export{border:1px solid #c3b59f;border-radius:7px;padding:9px 14px;cursor:pointer;background:var(--cream);font-weight:600;font-size:14px}
+button:hover,select:hover,a:hover{background:#f8dfab}
+:focus-visible{outline:3px solid #ba5121;outline-offset:3px}
+.toolbar{background:#f6f1e5f5;border-block:1px solid var(--border);position:sticky;top:0;z-index:3;padding:13px 0;display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+#count{margin-left:auto;font-size:15px}
+#print{background:var(--green);color:white;padding-inline:21px}
+#print:hover{background:#236d67}
+button:disabled{opacity:.5;cursor:default}
+#levels{display:grid;grid-template-columns:repeat(3,1fr);gap:24px 20px;margin:24px 0 50px}
+article{min-width:0;background:var(--cream);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+article.on{box-shadow:0 0 0 2px var(--green);border-color:var(--cream)}
+.pick{display:block;position:relative;border:0;border-radius:0;padding:0;text-align:left;width:100%}
+.pick:focus-visible{outline-offset:-4px}
+.pick img{display:block;width:100%;aspect-ratio:1254/415}
+.pick .title{display:block;font:24px/1.1 Fraunces,serif;padding:17px 16px 7px}
+.badge{display:grid;place-items:center;position:absolute;top:9px;right:9px;background:var(--cream);border:2px solid #fff;border-radius:50%;color:var(--ink);font-weight:750;height:31px;width:31px;box-shadow:0 2px 4px #3212}
+.on .badge{background:var(--green);color:white}
+.palette{display:flex}
+.palette span{height:8px;flex:1;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.controls{padding:5px 15px 15px}
+.actions{display:flex;gap:5px;align-items:center}
+.actions button{padding:4px 10px;font-size:16px}
+.actions a{margin-left:auto;font-size:13px;font-weight:650;color:var(--green);text-underline-offset:3px}
+input{display:block;width:100%;margin:1px 0 14px;padding:7px 0;font-size:14px;border:0;border-bottom:1px solid var(--border);background:none}
+input::placeholder{color:#63585c}
+#paper{display:none}
+@media(max-width:1030px){#levels{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){#levels{grid-template-columns:1fr}.toolbar{position:static}.brand small{font-size:10px}#count{margin-left:0;margin-right:auto}select{width:100%}}
+@page{size:letter portrait;margin:0}
+@media print{
+  header,main{display:none}
+  #paper{display:block}
+  body{background:white}
+  section{box-sizing:border-box;width:8.5in;height:10.98in;padding:.39in .48in;break-after:page}
+  section:last-of-type{break-after:auto}
+  section .brand{font: bold 9pt sans-serif;color:var(--green);padding-bottom:.12in;border-bottom:1px solid #bca788;margin-bottom:.14in}
+  section .brand span{margin-left:auto;letter-spacing:1px}
+  figure{margin:0;height:3.23in;break-inside:avoid}
+  figure img{width:100%;display:block}
+  figure .palette span{height:5pt}
+  figcaption{padding-top:7pt;display:flex;align-items:baseline;gap:12pt}
+  figcaption h2{font-size:15pt;white-space:nowrap}
+  figcaption div{font:10.5pt/1.12 sans-serif;overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<header><div class="row brand">
+<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M2 20 Q1 5 28 1 Q27 20 6 20 L23 5 Z"/></svg>
+Momo’s Adventure <small>Art builder</small></div></header>
+<main>
+<div class="intro"><h1>Build a vision board</h1>
+<p>Pick a path or click paintings to choose them in order. Move scenes with the arrows and type your own captions. Save a copy to reopen your board offline.</p></div>
+<div class="toolbar">
+<select id="route" aria-label="Choose a route"><option value="all">All 15 worlds</option>
+<option value="beach">Moon to Beach</option><option value="sun">Moon to Sun</option>
+<option value="lavaCave">Ice to Lava Cave</option>
+<option value="custom" disabled>Custom selection</option></select>
+<button id="clear">Clear</button>
+<button id="sort">Show print order</button>
+<span id="count" aria-live="polite"></span>
+<button id="save">Save a copy</button>
+<button id="print">Print selection</button>
+</div><div id="levels"></div></main>
+<div id="paper"></div>
+<script type="application/json" id="initial">{}</script>
+<script>
+'use strict';
+const boards=@@BOARDS@@, routes=@@ROUTES@@, art=@@ART@@;
+const byId=id=>document.getElementById(id), keys=Object.keys(boards);
+const nodes={}, notes={}, grid=byId('levels');
+const initial=JSON.parse(byId('initial').textContent);
+let selection=initial.selection||keys.slice(), sorted=initial.sorted||false;
+byId('route').value=initial.route||'all';
+function el(type,cls,text){
+  const node=document.createElement(type);
+  if(cls) node.className=cls;
+  if(text!==undefined)node.textContent=text;
+  return node;
+}
+function palette(key){
+  const bar=el('div','palette');
+  for(const col of boards[key].palette.split(' ')){
+    const bit=el('span');bit.style.backgroundColor=bit.title='#'+col;bar.append(bit);
+  }
+  return bar;
+}
+function picture(key){
+  const img=el('img');img.alt='';img.src=art[key];return img;
+}
+function reorder(key,d){
+  const i=selection.indexOf(key);
+  if(i<0||i+d<0||i+d>=selection.length)return;
+  selection.splice(i,1);selection.splice(i+d,0,key);sorted=true;
+  byId('route').value='custom';update();
+}
+for(const key of keys){
+  const b=boards[key],wrap=el('article'),pick=el('button','pick');
+  const badge=el('span','badge');
+  pick.append(picture(key),palette(key),badge,el('span','title',b.title));
+  pick.onclick=()=>{
+    const i=selection.indexOf(key);
+    if(i<0)selection.push(key);else selection.splice(i,1);
+    byId('route').value='custom';update();
+  };
+  const controls=el('div','controls'),actions=el('div','actions');
+  const note=el('input');note.maxLength=80;note.value=initial.notes?.[key]||'';note.placeholder=b.line;
+  note.setAttribute('aria-label','Print caption for '+b.title);notes[key]=note;
+  const earlier=el('button',null,'←'),later=el('button',null,'→');
+  earlier.title='Move '+b.title+' earlier';later.title='Move '+b.title+' later';
+  for(const btn of [earlier,later])btn.setAttribute('aria-label',btn.title);
+  earlier.onclick=()=>reorder(key,-1);later.onclick=()=>reorder(key,1);
+  const save=el('a',null,'Save painting');save.href=art[key];save.download='Momo - '+b.title+'.jpg';
+  actions.append(earlier,later,save);controls.append(note,actions);wrap.append(pick,controls);
+  nodes[key]={wrap,pick,badge,earlier,later};grid.append(wrap);
+}
+function update(){
+  for(const key of keys){
+    const i=selection.indexOf(key),{wrap,pick,badge,earlier,later}=nodes[key];
+    wrap.classList.toggle('on',i>=0);badge.textContent=i<0?'+':String(i+1);
+    pick.setAttribute('aria-pressed',String(i>=0));
+    pick.setAttribute('aria-label',boards[key].title+(i<0?'':', position '+(i+1)));
+    earlier.disabled=i<=0;later.disabled=i<0||i===selection.length-1;
+    wrap.style.order=sorted&&i>=0?i:keys.length;
+  }
+  const pages=Math.ceil(selection.length/3);
+  byId('count').textContent=selection.length+' selected · '+pages+(pages===1?' sheet':' sheets');
+  byId('print').disabled=!selection.length;
+  byId('sort').textContent=sorted?'Show original order':'Show print order';
+}
+byId('sort').onclick=()=>{sorted=!sorted;update()};
+byId('route').onchange=e=>{
+  const id=e.target.value;
+  selection=(id==='all'?keys:routes.find(r=>r.includes(id))).slice();sorted=true;update();
+};
+byId('clear').onclick=()=>{selection=[];byId('route').value='custom';sorted=false;update()};
+function layout(){
+  const paper=byId('paper');paper.replaceChildren();
+  let page;
+  selection.forEach((key,i)=>{
+    if(i%3===0){
+      page=el('section');const head=el('div','brand','Momo’s Adventure');
+      head.append(el('span',null,'Concept art   /   '+(i/3+1)+' of '+Math.ceil(selection.length/3)));
+      page.append(head);paper.append(page);
+    }
+    const fig=el('figure'),caption=el('figcaption');
+    caption.append(el('h2',null,boards[key].title),el('div',null,notes[key].value.trim()||boards[key].line));
+    fig.append(picture(key),palette(key),caption);page.append(fig);
+  });
+}
+byId('save').onclick=()=>{
+  const copy=document.documentElement.cloneNode(true);
+  for(const id of ['levels','paper'])copy.querySelector('#'+id).replaceChildren();
+  const data={selection,sorted,route:byId('route').value,
+    notes:Object.fromEntries(keys.map(k=>[k,notes[k].value]))};
+  copy.querySelector('#initial').textContent=JSON.stringify(data).replaceAll('<','\\u003c');
+  const blob=new Blob(['<!doctype html>\\n',copy.outerHTML],{type:'text/html;charset=utf-8'});
+  const link=el('a');
+  link.download='Momo - my board.html';
+  link.href=URL.createObjectURL(blob);link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+window.addEventListener('beforeprint',layout);
+byId('print').onclick=()=>{if(selection.length)window.print()};
+update();
+</script></body></html>
