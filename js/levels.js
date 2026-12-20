@@ -225,65 +225,30 @@ const LEVELS = {
     blueNext: "lavaCave"
   },
   moon: {
-    name: "Moon Base",
-    art: "art/moon.png?6",
-    collision: "maps/moon_block.png?2",      // from tools/build_moon_base.py, which sets out the shape of the level
+    name: "Moonrise",
+    lunar: "surface",
+    art: "art/lunar/sky.webp",
     music: "sound/moonlevel_music.mp3",
-    // Stars over the short lunar approach, the spout and the crack, Earthlight, and the glow of the ore lift.
-    alive: [["stars", { box: [0, 0, 2200, 430] }], ["spout", { wide: [39, 100] }],
-      ["magma", { wide: [101, 400], swell: null, crest: null, pops: null }],
-      ["beacon", { spots: [[470, 60, 100], [1480, 80, 110]], color: "#e8e0ff", every: 170 }],
-      ["beacon", { spots: [[8210, 560, 130]], color: "#ff5a78", alpha: 0.25, every: 140 }]],
-    gravity: 2,
-    dust: "#dfe2ee",
-    player: { x: 110, y: 540, outfit: "space", jump: -2 },
-    // Mr. Catcher on his beat: see runPatrol in game.js.
-    patrol: { walk: 1.3, pause: 50, sight: 260, wide: 70, keeps: 560, forget: 150, chase: { speed: 3.3, hop: 400 },
-      jumpGain: 1, jumpLimit: 3 },
-    lights: [
-      { x: 1280, y: 150, sweep: [[1120, 592], [1440, 592]], wide: 75, period: 400, offset: 0 },
-      { x: 1580, y: 150, sweep: [[1440, 592], [1760, 592]], wide: 75, period: 400, offset: 200 }
-    ],
-    lightGrace: 30,
-    fields: [
-      { box: [3100, 150, 3260, 600], pull: -4 },
-      { box: [3260, 150, 3520, 240], pull: -4 },
-      { box: [3775, 330, 3855, 600], pull: -4 },
-      { box: [3855, 330, 4105, 410], pull: -4 },
-      { box: [4275, 330, 4355, 600], pull: -4 },
-      { box: [4355, 330, 4960, 410], pull: -4 },
-      { box: [6190, 150, 7190, 600], pull: -4, every: [180, 180, 180], other: 4, carries: "ore" },
-      { box: [7290, 150, 7410, 600], pull: -4 },
-      { box: [7430, 150, 7545, 600], pull: 4 },
-      { box: [7565, 150, 7685, 600], pull: -4 },
-      { box: [7705, 150, 7820, 600], pull: 4 },
-      { box: [7840, 150, 7940, 600], pull: -4 },
-      { box: [7960, 150, 8030, 600], pull: 4 },
-      { box: [8030, 150, 8150, 600], pull: -4 },
-      { box: [8150, 150, 8270, 675], pull: -4, name: "lift", carries: "rubies" }
-    ],
-    core: { x: 6530, y: 250, r: 46, field: 6 },
-    lever: { box: [8060, 150, 8100, 215], off: "lift" },
-    lasers: [
-      [5300, 470, 5300, 600, 220, 120, 0], [5500, 470, 5500, 600, 220, 120, 73], [5700, 470, 5700, 600, 220, 120, 146], [6500, 160, 6640, 160, 0, 0, 0], [6770, 590, 6890, 590, 0, 0, 0], [7550, 150, 7550, 280, 200, 110, 0], [7800, 150, 7800, 280, 200, 110, 100]
-    ],
-    belt: [5150, 5850, 600, -2],
-    checkpoints: [[2350, 2350, 255], [2800, 2800, 555], [3670, 3580, 555], [5000, 4990, 555], [6000, 6000, 555], [7210, 7205, 555]],
-    enemies: [
-      // Warden spots end with kit, then the top and bottom of the flight patrol.
-      ["gateWarden", 1060, 540, 985, 1190, "earth", 497, 549],
-      ["patrol", 2060, 540, 2060, 2060, 0, -1],
-      ["patrol", 2130, 540, 2130, 2130, 0, -1],
-      ["patrol", 2260, 550, 2260, 2440, 0],
-      ["patrol", 3880, 550, 3880, 4140, 0],
-      ["gateWarden", 4540, 491, 4290, 4800, "earth", 383, 535],
-      ["gateWarden", 5960, 488, 5860, 6050, "earth", 335, 535],
-      ["gateWarden", 7520, 285, 7370, 7660, "earth", 174, 525],
-      ["gateWarden", 7920, 385, 7750, 8090, "earth", 174, 525]
-    ],
-    spotted: MODALS.spotted,
-    zapped: MODALS.zapped,
-    netted: { ...MODALS.netted, action: "Try Again" },
+    dust: "#efe4ff",
+    player: { x: 374, y: 507, w: 56, h: 56, speed: 5.6, outfit: "space" },
+    pit: { ...MODALS.fell, title: "One Giant Leap…", action: "Jump again in midair" },
+    caught: { ...MODALS.dizzy, action: "Watch the drill lights" },
+    spotted: { ...MODALS.spotted, action: "Hold ↓ to hide" },
+    netted: { ...MODALS.netted, action: "Jump or hide" },
+    win: { ...MODALS.win, title: "Special Delivery!", action: "Sneak into Moon Base" },
+    next: "moonBase"
+  },
+  moonBase: {
+    name: "Moon Base",
+    lunar: "base",
+    art: "art/lunar/walls.webp",
+    music: "art/lunar/after-hours.mp3",
+    dust: null,
+    player: { x: 486, y: 524, w: 56, h: 56, speed: 4.6, outfit: "space" },
+    spotted: { ...MODALS.spotted, action: "Hold ↓ to hide" },
+    netted: { ...MODALS.netted, action: "Stay flat when they pass" },
+    zapped: { ...MODALS.zapped, action: "Watch the beams" },
+    win: { ...MODALS.win, title: "The Ruby Chose You!", action: "Ride down to Ruby Mine" },
     next: "ruby"
   },
   ruby: {
@@ -622,7 +587,7 @@ const LEVELS = {
 const FIRST_LEVEL = "meadow";
 
 // The order the review keys ( [ and ] ) step through.
-const LEVEL_ORDER = ["meadow", "volcano", "ice", "moon", "ruby", "sun", "cloud", "falling", "jungle", "home",
+const LEVEL_ORDER = ["meadow", "volcano", "ice", "moon", "moonBase", "ruby", "sun", "cloud", "falling", "jungle", "home",
   "lavaCave", "lavaRun", "underwaterCave", "sea", "beach"];
 
 // The ending, shown after Momo's Home: Leaf Day's speech, Mum's wish, and Momo coming home.
@@ -662,7 +627,8 @@ const SOUNDTRACK = [
   ["Level 1 - Intro", "sound/Momosadventuresoundtrack - 5_1_21, 4.13 PM.mp3"],
   ["Volcano Level", "sound/volcanolvl_music.mp3"],
   ["Ice World", "sound/Ice world.m4a"],
-  ["Moon Base", "sound/moonlevel_music.mp3"],
+  ["Moonrise", "sound/moonlevel_music.mp3"],
+  ["Moon Base", "art/lunar/after-hours.mp3"],
   ["Ruby Cave", "sound/rubycave_music.mp3"],
   ["Sun", "sound/sunlevel_music.mp3"],
   ["Cloud", "sound/cloudmusic.mp3"],

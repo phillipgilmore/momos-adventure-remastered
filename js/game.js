@@ -186,6 +186,7 @@ function cellAt(x, y) {
   if (upsideDown) y = collision.height - 1 - y;   // while a lift beam has Momo: see turnOver
   if (x < 0 || x >= collision.width || y < 0) return EMPTY;
   if (y >= collision.height) return PIT;
+  if (level.lunar) return Lunar.solid(x, y) ? SOLID : EMPTY;
   if (level.flight || level.descent) return EMPTY;
   if (level.abyss) return y <= collision.roof[x] || y >= collision.bed[x] ? SOLID : EMPTY;
   if (level.sections) {
@@ -746,6 +747,7 @@ function sunScripted() {
 }
 
 function anyScripted() {
+  if (level?.lunar) return Lunar.scripted();
   return tubeScripted() || sunScripted() || beachScripted() || (!!level?.cavern && Cavern.scripted()) ||
     (!!level?.abyss && Deep.scripted()) || (!!level?.flight && Cloud.scripted()) ||
     (!!level?.descent && Falling.scripted());
@@ -4979,6 +4981,7 @@ function saveSpot() {
 function tick() {
   if (!player || endState) return;
   tickCount += 1;
+  if (level.lunar) return Lunar.tick();
   if (level.flight) return Cloud.tick();
   if (level.descent) return Falling.tick();
   if (level.abyss) return Deep.tick();
@@ -5815,6 +5818,7 @@ function drawSunGreeting(view) {
 
 function draw() {
   if (!artImage || !player) return;
+  if (level.lunar) return LunarArt.draw();
   if (level.flight) return Cloud.draw();
   if (level.descent) return Falling.draw();
   if (level.abyss) return Deep.draw();
@@ -6013,13 +6017,13 @@ async function startLevel(id, retry) {
   drawLabel(level.name + " is loading...");
   let loaded;
   try {
-    const customMap = level.cavern || level.lavaRun || level.abyss || level.flight || level.descent;
+    const customMap = level.lunar || level.cavern || level.lavaRun || level.abyss || level.flight || level.descent;
     loaded = await Promise.all([loadImage(level.art), customMap ? null : loadImage(level.collision),
       loadImage("art/" + momoSheetPath(level.player.outfit)),
       level.dinoRide ? loadImage(level.dinoRide.sheet) : null,
       level.rocket ? loadImage(level.rocket.sheet) : null,
       level.rubies ? preloadRubyArt() : null,
-      level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
+      level.lunar ? LunarArt.load() : level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
         level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : level.flight ? Cloud.load() :
         level.descent ? Falling.load() : null]);
@@ -6034,7 +6038,7 @@ async function startLevel(id, retry) {
   if (myLoad !== loadId) return;
   if (id === "ruby" && !retry) rubyStorySeen = {};
   artImage = loaded[0];
-  collision = level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() :
+  collision = level.lunar ? Lunar.map() : level.cavern ? Cavern.map() : level.lavaRun ? LavaRun.map() :
     level.abyss ? Deep.map() : level.flight ? Cloud.map() : level.descent ? Falling.map() : readCollision(loaded[1]);
   if (level.sections) {
     collision.atlasWidth = collision.width;
@@ -6060,6 +6064,7 @@ async function startLevel(id, retry) {
   }
   enemies = level.enemies.map(makeEnemy);
   tickCount = 0;
+  if (level.lunar) Lunar.begin(loaded[6], retry);
   if (level.lavaRun) LavaRun.begin(loaded[6], retry);
   if (level.abyss) Deep.begin(loaded[6]);
   if (level.flight) Cloud.begin(loaded[6]);

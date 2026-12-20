@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud and Falling scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, the Volcano, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling and Lunar scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -38,7 +38,7 @@ Each level is a sequence of stages with different verbs, not one mechanic stretc
 - Rideable things are safe to stand on (sun carpets, lifts, gem tops until they fall). Hazards are a different creature or a different surface, and they look it. Touching the belly of a carpet can still hurt. Standing on its back cannot.
 - Teach a new body mechanic with a short beat before the player has control. The sun opens with Momo hopping on burning feet, then hands over with a hint to ride the carpets.
 - Catchers are part of the scene. Put them where they change how you cross a stage. Do not sprinkle them on a path the player is not meant to walk.
-- Ice's secret shaft leads to Lava Cave, then Lava Run. The rocket in the ice hideout leads to the moon.
+- Ice's secret shaft leads to Lava Cave, then Lava Run. The rocket in the ice hideout leads to Moonrise, then Moon Base and Ruby Mine.
 - The exit should make the next level feel like the answer. Ruby's Earth stair leads to the beach. The Sun stair is the harder climb and leads to the Sun.
 
 ## Story
@@ -63,6 +63,10 @@ Ice World uses `js/ice.js` and `LEVELS.ice.glacier`. The renderer traces the sno
 Glacier Sleepers are Grabwell’s cold-weather specialists. In `tickSleeper`, only an audible `player.loud` updates the target and the time of the last sound. Each Sleeper accelerates towards that spot, skids to a stop and goes back to sleep where he stopped. `LEVELS.ice.sleeper` sets hearing, grip and timing in ticks. Each direction of `art/sprites/sleeper_` has six poses. The first three show sleep, listening and surprise. The last three form the chase cycle.
 
 The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket use the shared Grabwell patrol logic until boarding. The launch doors and the guards’ reactions follow the rocket clock. Run `node tools/check_ice_world.cjs` against the preview to test the Sleepers, aurora, both exits, all three checkpoints and the patrol. See the [Ice World review and captures](docs/ice-world/README.md).
+
+Moonrise (`moon`) and Moon Base (`moonBase`) use `js/lunar.js` and `js/lunar-art.js`. The terrain, moving shelves, inverted corridors and scanner endpoints in `shared.lunar` drive both collision and drawing. The old `art/moon.png` and `maps/moon_block.png` are unused. Keep the two levels together when editing the ore cart handoff.
+
+Run `node tools/check_lunar.cjs` against the preview to play both stages through to Ruby Mine and check retries. See the [lunar playtest notes](docs/lunar/README.md) for controls and in-game frames.
 
 Lava Cave uses `js/cavern.js` and the three painted sheets in `art/cave/`. Edit the ledges in `js/cavern.js`. The cave also uses `js/magma.js` and three assets in `art/run/` for the egg, the vent rocks and the moth alarm. `Cavern.map()` builds basalt and magma collision directly from the coordinates used for drawing. `Cavern.floor()` handles the moving and one-way surfaces. Each waterfall and jet shares one clock between its warning, drawing and contact test. The old cave painting and drop-in map are unused.
 
@@ -92,7 +96,7 @@ Hidden Jungle uses `js/jungle.js` and `LEVELS.jungle.sanctuary`. The three panor
 
 With the game served and Playwright available, run `node tools/check_hidden_jungle.cjs http://127.0.0.1:8765/remaster/` to play both routes through to Home. Set `CHROMIUM_PATH` to use a system Chromium. The Falling route deliberately misses a bow, a wave and a jump to check recovery.
 
-- Moon: the annex roof is open to the stars. The space above that building is sky, not an indoor black box. The vent hatch has to read as a way through.
+- Moonrise opens on a quiet stretch of rock and starlight. Keep the domes out of the landing shot. The first red vein signals the start of Grabwell’s dig.
 - Ruby: working mine, then the restricted lift, then the gallery over the relics, then the chamber of two gates.
 - Sun: hot-foot intro, rideable carpets (gold), ribbons (pink), sails (blue), sparks that burn (red), guardians around the tear.
 
