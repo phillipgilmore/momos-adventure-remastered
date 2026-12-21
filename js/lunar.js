@@ -40,8 +40,9 @@ const Lunar = (() => {
     [4420, 4540, 460], [6340, 6480, 454], [6600, 6840, 318],
     [8410, 8540, 456], [10420, 10550, 462], [10730, 10920, 348], [11150, 11260, 460]
   ];
-  const stones = [[1810, 233], [4260, 181], [6320, 155], [8530, 174],
-    [9300, 281], [9870, 182], [12700, 305], [13250, 208], [15100, 285], [15380, 243]];
+  // Each high detour takes a second burst. The direct jumps and all three
+  // linked crater launches are possible without collecting any stones.
+  const stones = [[2640, 144], [9450, 145], [14590, 145]];
   // A curtain leaves just enough room for the pillow. The solid strips on the
   // far wall of a gravity bridge do not leave any clearance.
   const lasers = [
@@ -87,7 +88,9 @@ const Lunar = (() => {
       art, base, finds: retry ? savedSpot?.finds || 0 : ore, time: 0, scene: retry ? null : base ? "arrival" : "landing", age: 0,
       land: (base ? shelves : ridges).map(([left, right, y, tide]) =>
         ({left, right, y, top:y, tide, bottom:base || tide ? y + 40 : 675})),
-      stones: stones.map(([x, y]) => ({x, y, rest: 0})),
+      stones: base ? [] : stones.map(([x,y],i)=>({x,y,bit:1<<i})),
+      collected:retry ? savedSpot?.collected || 0 : 0,
+      shields:retry ? savedSpot?.shields || 0 : 0, guard:0, bloom:0,
       staff: (base ? staff : miners).map(([role, home, range, ground, period, phase]) =>
         ({role, home, range, ground, period, phase})),
       drills: base ? [] : [{x:11745, y:555, offset:0}, {x:15830, y:515, offset:92}],
@@ -102,7 +105,7 @@ const Lunar = (() => {
       s.land.push(...s.basins);
       s.explorers=s.basins.map((p,i)=>{
         const site=bowls[i].at(-3)[0];
-        return {p,site,home:site+174,age:-1,found:!!(s.finds & (1<<i))};
+        return {p,site,home:site+174,x:site+174,dir:-1,chase:0,age:-1,found:!!(s.finds & (1<<i))};
       });
       s.sled=s.coast=false;
       s.tilt=0;
@@ -158,10 +161,9 @@ const Lunar = (() => {
       return {left, top, bottom, right:left + (width || 0), on:!period || phase < period * .49,
         warning:period && phase > period - 32};
     }) : [];
-    for (const g of s.stones) {
-      if (g.rest) g.rest--;
-      g.cy = g.y + 14 * Math.sin(g.x + t / 36);
-    }
+    if(s.guard) s.guard--;
+    if(s.bloom) s.bloom--;
+    for (const g of s.stones) g.cy = g.y + 14 * Math.sin(g.x + t / 36);
   }
 
   function burst(cx, cy, color, count = 12) {
@@ -193,8 +195,10 @@ const Lunar = (() => {
       m.downwardForce = Math.min(13, Math.max(m.downwardForce + 1.42, 1.8));
     }
     for (const g of s.stones) {
-      if (g.rest || Math.hypot(g.x - x(), g.cy - m.y - 24) > 59) continue;
-      g.rest = 112;
+      if ((s.collected & g.bit) || Math.hypot(g.x - x(), g.cy - m.y - 24) > 51) continue;
+      s.collected |= g.bit;
+      s.shields++;
+      s.bloom=48;
       s.boost = true;
       burst(g.x, g.cy, "#70ffff", 19);
       sound("charge");
@@ -329,24 +333,49 @@ const Lunar = (() => {
     if (m.y > VIEW_H) finish("pit");
   }
 
-  // The survey team is outside the security system. A flat landing
-  // or a slide on a rose seam sends a sample into the waiting gloves.
+  // The surveyors only look up if Momo passes the ore intact. Give her
+  // time to clear the waiting explorer before the pursuit becomes lethal.
   function prospect(s) {
+    const px=x();
     for (const e of s.explorers) {
       if (e.age>=0) e.age++;
-      if (!e.found && s.support===e.p && player.hidden && Math.abs(x()-e.site)<84) {
+      if (!e.found && s.support===e.p && player.hidden && Math.abs(px-e.site)<72) {
         e.age=0;
         e.found=true;
+        e.chase=0;
         s.finds |= 1<<e.p.index;
         if (savedSpot) savedSpot.finds=s.finds;
         burst(e.site,height(e.p,e.site)-10,"#ffa3db");
+        sound("pop");
         sound("charge");
       }
       if (e.age===35) {
-        burst(e.home-37,height(e.p,e.home)-121,"#ffca7e");
+        burst(e.x-37,height(e.p,e.x)-121,"#ffca7e");
         sound("echo");
       }
+      if (e.found || !under(e.p,px)) continue;
+      if (!e.chase && px<e.site+72) continue;
+      if (++e.chase===1) sound("scan");
+      if (px!==e.x) e.dir=Math.sign(px-e.x);
+      if (e.chase<=34) continue;
+      const speed=Math.min(7.6,(e.chase-34)*.68);
+      const next=toward(e.x,clamp(px,e.site+110,e.p.right),speed);
+      Stride.advance(e,next-e.x);
+      e.x=next;
+      if (Math.abs(px-e.x)<44 && feet()>height(e.p,e.x)-105) return hit(s,"pursued");
     }
+  }
+
+  // One burst buys enough time to clear a drill or run past the patrol.
+  // The field never catches a fall, and stays outside the pressure hull.
+  function hit(s,reason) {
+    if (s.guard) return;
+    if (!s.shields) return finish(reason);
+    s.shields--;
+    s.guard=103;
+    s.alarm=s.flash=0;
+    burst(x(),player.y+28,"#93faff",23);
+    sound("echo");
   }
 
   const limit = 29;
@@ -354,7 +383,7 @@ const Lunar = (() => {
     const px = x(), py = player.y + 28;
     for (const d of s.drills) {
       const dx = Math.abs(d.x - px);
-      if (dx < 45 && player.y + (player.hidden ? 26 : 4) < d.tip - dx * .74) return finish("caught");
+      if (dx < 45 && player.y + (player.hidden ? 26 : 4) < d.tip - dx * .74) return hit(s,"caught");
     }
     const y1 = player.y + (player.hidden && !player.lifted ? 24 : 2);
     const y2 = feet() - (player.hidden && player.lifted ? 24 : 2);
@@ -373,24 +402,30 @@ const Lunar = (() => {
         dx < (e.role === "scientist" ? 156 : 81);
       if (e.sees) risk = "netted";
     }
+    if(s.guard) return;
     if (risk && !s.alarm && !s.flash) {
       sound("scan");
       s.flash = 46;
     }
     if (s.flash) s.flash--;
     s.alarm = clamp(s.alarm + (risk ? 1 : player.hidden ? -3 : -1), 0, limit);
-    if (s.alarm >= limit) finish(risk);
+    if (s.alarm >= limit) hit(s,risk);
   }
 
   // Only safe, stationary ground can be a return point. Passing a locked door
   // also commits its state so the next retry keeps a route back open.
+  function saveSpot(s,at,y) {
+    if (at > (savedSpot?.spot[0] || 0))
+      savedSpot = {level:levelId, spot:[at, at - player.w / 2, y - player.h],
+        finds:s.finds,collected:s.collected,shields:s.shields};
+  }
   function checkpoint(s) {
     if (player.downwardForce || player.lifted || s.alarm || endState) return;
     const stops = s.base ? [590, 3175, 3320, 4735, 6160, 8145, 8260, 8850, 10200, 12595, 12730] : [1280, 2350, 4700, 7000, 8870, 10740, 12490, 14060, 15700];
     for (const at of stops) {
       if (x() < at || at <= (savedSpot?.spot[0] || 0)) continue;
       const y = s.base ? floor : height(s.land.find(p => under(p, at)),at);
-      savedSpot = {level:levelId, spot:[at, at - player.w / 2, y - player.h],finds:s.finds};
+      saveSpot(s,at,y);
     }
   }
 
@@ -476,7 +511,9 @@ const Lunar = (() => {
       jumpHeld = keys.up;
     } else {
       move(s);
+      if (endState) return;
       if (!s.base) prospect(s);
+      if (endState) return;
       security(s);
       if (endState) return;
       checkpoint(s);
@@ -487,7 +524,7 @@ const Lunar = (() => {
         player.hidden=false;
         startScene(s, "discovery");
       } else if (s.base && x() >= 12820 && feet() === floor) startScene(s, "resonance");
-      else Pneumatics.approach(s,x(),feet(),startScene);
+      else Pneumatics.approach(s,x(),feet(),startScene,saveSpot);
     }
     animateMomo();
   }

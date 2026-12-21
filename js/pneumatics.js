@@ -5,14 +5,14 @@ const Pneumatics = (() => {
   const {floor,ease}=Lunar;
   const mix=(a,b,u)=>a+(b-a)*u;
   const sound=id=>playEffect("art/lunar/"+id+".mp3");
-  const ports=[145,284,423], jars=[717,859], outlet=995;
+  const jars=[717,859], outlet=995;
   const ventX=16630, outside=16120;
-  const dwell=232, change=32;
+  const change=36;
   const arrivalEnd=213;
   const roomStarts=[2180,7150,11600];
 
   // Sample once by arc length. Close joints, loose paper, the running lights
-  // and even the return trip out of a jar use the same positions.
+  // and Momo inside the tube use the same positions.
   function pipe(d,exit) {
     const guide=document.createElementNS("http://www.w3.org/2000/svg","path");
     guide.setAttribute("d",d);
@@ -25,30 +25,34 @@ const Pneumatics = (() => {
     }
     return {shape:new Path2D(d),length,at,exit,inlet:points[0].x};
   }
-  // The first fork is legible end to end. The second has a flyover.
-  // In the last room the scientist throws a three-way exchange.
+  // A single bridge, a three-way plait, then a double-back and a switch.
+  // Each bridge lists the upper pipe at that crossing, in local coordinates.
   function layouts() {
-    const tail="H911 Q995 154 995 238 V427";
+    const out="H911 Q995 150 995 234 V427";
+    const far="H805 Q859 232 859 286 V355";
+    const near="H676 Q717 314 717 355";
     const simple=[
-      pipe("M210 427 V243 Q210 154 299 154 "+tail,outlet),
-      pipe("M407 427 V350 Q407 278 479 278 H663 Q717 278 717 332 V355",jars[0])
+      pipe("M210 427 V232 Q210 150 292 150 H481 C584 150 553 277 655 277 Q717 277 717 339 V355",jars[0]),
+      pipe("M407 427 V339 Q407 277 469 277 H481 C584 277 553 150 655 150 "+out,outlet)
     ];
     const crossing=[
-      pipe("M145 427 V306 Q145 229 222 229 H789 Q859 229 859 299 V355",jars[1]),
-      pipe("M284 427 V310 C284 245 382 252 382 202 Q382 154 434 154 "+tail,outlet),
-      pipe("M423 427 V366 Q423 308 481 308 H670 Q717 308 717 355",jars[0])
+      pipe("M145 427 V301 Q145 232 214 232 H454 C520 232 497 314 563 314 "+near,jars[0]),
+      pipe("M284 427 V368 Q284 314 338 314 H454 C520 314 497 232 563 232 H594 C675 232 644 150 725 150 "+out,outlet),
+      pipe("M423 427 V213 Q423 150 486 150 H594 C675 150 644 232 725 232 "+far,jars[1])
     ];
-    const ends=[
-      [outlet,tail],
-      [jars[1],"H783 Q859 233 859 309 V355"],
-      [jars[0],"H674 Q717 312 717 355"]
+    const braid=thrown=>[
+      pipe("M115 427 V289 Q115 232 172 232 H414 C476 232 453 314 515 314 H607 C670 314 647 232 710 232 "+
+        (thrown ? "C794 232 759 150 843 150 "+out : far),thrown?outlet:jars[1]),
+      pipe("M244 427 V195 Q244 150 283 150 C361 150 290 314 368 314 H414 C476 314 453 232 515 232 C577 232 554 150 616 150 H710 "+
+        (thrown ? "C794 150 759 232 843 232 Q859 232 859 265 V355" : out),thrown?jars[1]:outlet),
+      pipe("M390 427 V204 Q390 150 444 150 H515 C577 150 554 232 616 232 C676 232 638 314 682 314 Q717 314 717 355",jars[0])
     ];
-    const valve=[0,1,2].map(turn=>ports.map((x,i)=>{
-      const row=(i+turn+1)%3, y=154+i*79, z=154+row*79;
-      const [exit,end]=ends[row];
-      return pipe("M"+x+" 427 V"+(y+52)+" q0 -52 52 -52 H482 C563 "+y+" 552 "+z+" 639 "+z+" "+end,exit);
-    }));
-    return [[[simple],[crossing],valve],
+    const maps=[
+      {routes:simple,bridges:[[569,214,0]]},
+      {routes:crossing,bridges:[[423,314,1],[509,273,0],[660,191,1]]},
+      {routes:braid(true),before:braid(false),bridges:[[244,232,0],[390,314,1],[465,273,0],[566,191,1],[655,271,2]]}
+    ];
+    return [maps,
       pipe("M510 365 V240 Q510 155 595 155 H752 Q840 155 840 243 V324",840),
       pipe("M-70 169 H545 C710 169 710 326 564 326 H265 C124 326 124 453 265 453 H364",364)];
   }
@@ -57,14 +61,16 @@ const Pneumatics = (() => {
     plans ||= layouts();
     const [maps,hatch,arrival]=plans;
     s.rooms=roomStarts.map((left,i)=>({
-      left,gate:left+523,done:s.base && px>left+523,stage:i,layouts:maps[i],
-      routes:maps[i][0],clock:0,turn:0,misses:0,charge:0,selected:-1
+      left,gate:left+523,done:s.base && px>left+523,stage:i,
+      routes:maps[i].routes,bridges:maps[i].bridges,clock:0,charge:0,selected:-1,
+      chase:0,scientist:{x:37,dir:1,travel:0},delay:[107,78,66][i]
     }));
-    // On approach the last operator makes a conspicuous first switch.
-    const last=s.rooms[2];
-    last.turn=2;
-    last.routes=last.layouts[2];
-    last.clock=147;
+    for(const r of s.rooms) {
+      if (s.base && px>=r.left) {
+        r.clock=change;
+        if (!r.done) s.camera=r.left+10;
+      } else if (r.stage===2) r.routes=maps[2].before;
+    }
     s.hatch=hatch;
     s.reveal=0;
     s.travelling=false;
@@ -82,6 +88,10 @@ const Pneumatics = (() => {
       m.speed=0;
     }
     const gate=s.rooms.find(r=>!r.done);
+    if(gate?.chase && m.x<gate.left+42) {
+      m.x=gate.left+42;
+      m.speed=0;
+    }
     if(gate && m.x+m.w>gate.gate-19) {
       m.x=gate.gate-19-m.w;
       m.speed=0;
@@ -92,7 +102,7 @@ const Pneumatics = (() => {
     const room=s.rooms.find(r=>!r.done && x>r.left-125 && x<r.gate);
     return room ? mix(normal,room.left+10,ease((x-room.left+125)/222)) : normal;
   }
-  function approach(s,x,y,start) {
+  function approach(s,x,y,start,saveSpot) {
     if(!s.base) {
       if(s.reveal || x>16295 && s.discovered) s.reveal++;
       if(s.reveal===15) sound("vent");
@@ -103,30 +113,38 @@ const Pneumatics = (() => {
       return;
     }
     const r=s.rooms.find(room=>!room.done);
-    if(!r || x<r.left-220) return;
-    if(r.stage===2 && !r.charge) {
-      r.clock++;
-      if(r.clock===dwell) sound("lock");
-      if(r.clock===dwell+change/2) {
-        r.turn=(r.turn+1)%3;
-        r.routes=r.layouts[r.turn];
-        r.misses=0;
-      }
-      if(r.clock===dwell+change) r.clock=0;
+    if(!r || x<r.left-157) return;
+    // The operator gets one switch as the last room comes into view.
+    // Once the pads open, the wiring stays fixed, including on retry.
+    if(r.stage===2 && x>=r.left+70 && r.clock<change) {
+      if(++r.clock===1) sound("lock");
+      if(r.clock===change/2) r.routes=plans[0][2].routes;
     }
-    if(!keys.down) r.release=false;
-    const i=r.routes.findIndex(p=>Math.abs(r.left+p.inlet-x)<48);
+    const local=x-r.left;
+    if(local<70) return;
+    if(++r.chase===1) {
+      saveSpot(s,r.left+90,floor);
+      sound("scan");
+    }
+    const a=r.scientist;
+    if(r.chase>r.delay) {
+      const next=toward(a.x,local,1.55+r.stage*.17);
+      if(next!==a.x) a.dir=Math.sign(next-a.x);
+      Stride.advance(a,next-a.x);
+      a.x=next;
+      if(Math.abs(a.x-local)<41 && y>floor-100) return finish("pursued");
+    }
+    const i=r.routes.findIndex(p=>Math.abs(p.inlet-local)<48);
     if(r.selected!==i) r.charge=0;
-    if(i>=0 && keys.down && r.clock>=dwell) r.release=true;
     r.selected=i;
-    if(i<0 || y!==floor || !player.hidden || r.release || r.clock>=dwell) {
+    if((r.stage===2 && r.clock<change) || i<0 || y!==floor || !player.hidden || !keys.down) {
       r.charge=0;
       return;
     }
     // A short hold avoids accidental entry when ducking at an intake.
     if(++r.charge<13) return;
     start(s,"tube");
-    s.ride={room:r,path:r.routes[i],port:i};
+    s.ride={room:r,path:r.routes[i]};
     r.charge=0;
     sound("vent");
   }
@@ -191,7 +209,6 @@ const Pneumatics = (() => {
         carry(f(24,duration),room.left);
       } else if(path.exit!==outlet) {
         s.scene="vat"; s.age=0;
-        room.misses|=1<<ride.port;
         sound("bubble");
       } else {
         const age=t-24-duration, q=ease(age/30);
@@ -205,32 +222,11 @@ const Pneumatics = (() => {
         }
       }
     } else if(s.scene==="vat") {
-      // Her flat pillow pose fits back through the neck. Pressure also
-      // releases on its own if a child waits to see what happens.
-      ride.squeeze=t>44 && keys.down ? (ride.squeeze||0)+1 : 0;
       place(room.left+path.exit,382+118*f(0,23)+sin(t/9)*7);
-      if(ride.squeeze>=13 || t>=143) {
-        sound("vent");
-        s.scene="reverse";s.age=0;
-      }
-    } else if(s.scene==="reverse") {
-      const duration=Math.ceil(path.length/17);
-      if(t<20) place(room.left+path.exit,500-117*f(0,20));
-      else if(t<=20+duration) carry(1-f(20,duration),room.left);
-      else {
-        const q=f(20+duration,28);
-        s.travelling=false;
-        place(room.left+path.inlet,455+125*q);
-        player.hidden=true;
-        s.spin=(q-1)*PI/2;
-        if(q>=1) {
-          room.release=true;
-          finishRide();
-        }
-      }
+      if(t===26) sound("lock");
+      if(t>=105) finish("bottled");
     }
   }
-
 
   // Brass collars and enamel housings against the cold blue glass.
   const ink="#150e27",gold="#ffcb67",aqua="#95fffb",mint="#74ffb5",red="#ff524f";
@@ -329,31 +325,21 @@ const Pneumatics = (() => {
       oval(7,side,1.5,1.5,"#f9ffff");ctx.restore();
     }
   }
-  function parcel(p,f,safe,gems=0,unmarked=false) {
+  // The courier only carries samples through the airlock. All tubes
+  // inside the sorting bays have identical airflow and inlet hardware.
+  function parcel(p,f,gems) {
     if(f<0 || f>1) return;
     const a=p.at(f);
     ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
-    if(unmarked) {
-      glow(0,0,31,"99,220,255",.6);
-      box(-18,-10,36,20,9,shade(0,-10,0,20,["#6e4162","#fffad0","#d39358","#562743"]),3);
-      for(const x of [-12,7]) box(x,-10,5,20,2,ink);
-    } else if(safe) {
-      glow(0,0,39,"57,255,146",.68);
-      box(-23,-12,46,24,10,shade(0,-12,0,24,["#5e2e42","#ffb041","#fffad8","#ffad37","#a43828"]),4);
-      for(const x of [-17,12]) box(x,-12,5,24,2,ink);
-      box(-11,-9,22,18,5,"#113145");
-      if(!gems) arrow(0,0,0,mint);
-      if(gems) glow(0,0,28,"255,43,116",.72);
-      for(let i=0;i<3;i++) if(gems & (1<<i)) {
-        ctx.save();ctx.translate((i-1)*7,0);ctx.rotate(PI/4);
-        const r=gems===2?6:3;
-        box(-r,-r,r*2,r*2,1,"#ff4a9d");oval(-1,-1,1.5,1.5,"#fff");ctx.restore();
-      }
-    } else {
-      glow(0,0,33,"239,53,121",.55);
-      oval(0,0,14,14,ink);oval(0,0,12,12,"#e04f8e");
-      oval(0,0,9,9,"#632b58");oval(4,-3,4,4,"#ffcad5");
-      for(const i of [-1,1]) line(i*5,-5,-i*5,5,3,"#fff6c1");
+    glow(0,0,39,"57,255,146",.68);
+    box(-23,-12,46,24,10,shade(0,-12,0,24,["#5e2e42","#ffb041","#fffad8","#ffad37","#a43828"]),4);
+    for(const x of [-17,12]) box(x,-12,5,24,2,ink);
+    box(-11,-9,22,18,5,"#113145");
+    if(!gems) arrow(0,0,0,mint);
+    else glow(0,0,28,"255,43,116",.72);
+    for(let i=0;i<3;i++) if(gems & (1<<i)) {
+      ctx.save();ctx.translate((i-1)*7,0);ctx.rotate(PI/4);
+      box(-3,-3,6,6,1,"#ff4a9d");oval(-1,-1,1.5,1.5,"#fff");ctx.restore();
     }
     ctx.restore();
   }
@@ -382,8 +368,8 @@ const Pneumatics = (() => {
       }
     }
   }
-  function pad(x,y,charge,marked=false) {
-    const color=marked?red:charge?mint:aqua;
+  function pad(x,y,charge) {
+    const color=charge?mint:aqua;
     oval(x,y-2,51,11,ink);oval(x,y-3,48,9,color,2);
     oval(x,y-3,39,6,color+"66");
     if(charge) {
@@ -391,11 +377,8 @@ const Pneumatics = (() => {
       ctx.strokeStyle=mint;ctx.lineWidth=5;
       ctx.beginPath();ctx.arc(x,y-40,41,-PI/2,-PI/2+tau*charge);ctx.stroke();
     }
-    if(marked) for(const d of [-1,1]) line(x-d*10,y-89,x+d*10,y-69,5,red);
-    else {
-      const dy=y-97+3*sin(tickCount/10);
-      arrow(x,dy,PI/2,gold);arrow(x,dy+13,PI/2,"#fff9be");
-    }
+    const dy=y-97+3*sin(tickCount/10);
+    arrow(x,dy,PI/2,gold);arrow(x,dy+13,PI/2,"#fff9be");
   }
   function waste(s) {
     const t=s.reveal;
@@ -451,7 +434,7 @@ const Pneumatics = (() => {
       mouth(v,panelY,t>49);
       if(t>76 && !riding) pad(v,515,0);
       if(riding) {
-        parcel(p,(s.age-5)/60,true,s.finds);
+        parcel(p,(s.age-5)/60,s.finds);
         if(s.travelling && s.age<116) passenger(p,s.ride.u);
       }
     }
@@ -462,9 +445,9 @@ const Pneumatics = (() => {
     shell(p);air(p,s.time);
     for(const j of [.14,.33,.52,.67,.88]) joint(p,j);
     if(riding) {
-      parcel(p,ease((s.age+18)/115),true,s.finds);
+      parcel(p,ease((s.age+18)/115),s.finds);
       if(s.travelling) passenger(p,s.ride.u);
-    } else parcel(p,((s.time+7)%270)/177,true,s.finds);
+    } else parcel(p,((s.time+7)%270)/177,s.finds);
     collar(365,453,0,true);
     for(let i=0;i<2;i++) arrow(409+17*i,453,0,i===(s.time>>4)%2?aqua:"#557eb2");
     drawGrabwellPlate(436,241,2.4);
@@ -477,8 +460,7 @@ const Pneumatics = (() => {
     [[10,1042,491,337],[578,934,342,588]]
   ];
   function tank(s,r,x,i) {
-    const full=s.ride?.room===r && s.ride.path.exit===x &&
-      (s.scene==="vat" || (s.scene==="reverse" && s.age<20));
+    const full=s.ride?.room===r && s.ride.path.exit===x && s.scene==="vat";
     const t=s.age, color=full?"255,65,125":"72,209,254";
     const front=full?"#ff9ec7":"#78fdff";
     ctx.save();ctx.translate(x,0);
@@ -502,20 +484,11 @@ const Pneumatics = (() => {
     if(full) {
       ctx.save();
       ctx.translate(3,player.y+28);
-      const flat=s.scene==="reverse" || s.ride.squeeze;
-      ctx.rotate(flat ? (s.scene==="reverse" ? -PI/2*ease(t/20) : 0) : .18*sin(t/7));
+      ctx.rotate(.18*sin(t/7));
       ctx.scale(-1,1);
-      if(flat) {
-        for(let j=0;j<2;j++) ctx.drawImage(momoSheet,224*j,896,224,224,-49,-70,98,98);
-      } else {
-        const frame=t<18 || (t>48 && t<55)?0:3;
-        ctx.drawImage(s.art.reaction,frame*448,0,448,448,-63,-76,126,126);
-      }
+      const frame=t<18 || (t>48 && t<55)?0:3;
+      ctx.drawImage(s.art.reaction,frame*448,0,448,448,-63,-76,126,126);
       ctx.restore();
-      if(s.scene==="vat" && t>45) {
-        arrow(37,427+4*sin(t/6),PI/2,gold);
-        arrow(37,441+4*sin(t/6),PI/2,"#fff8c7");
-      }
     }
     for(let j=0;j<22;j++) {
       const a=(tickCount*(.58+j%5*.18)+(full?t*1.45:0)+j*73)%157;
@@ -536,21 +509,22 @@ const Pneumatics = (() => {
     }
     if(full) {
       glow(0,354,67,"255,25,61",.52+.25*sin(t/4));
-      // Show the pressure building up to pop her back out.
-      const pressure=s.scene==="reverse" ? 1 : Math.max(t/143,(s.ride.squeeze||0)/13);
-      box(-45,551,90,13,6,ink);
-      for(let j=0;j<10;j++) box(-42+8.5*j,553,6,9,2,j<pressure*10?(j<7?gold:mint):"#594553");
+      const lock=ease((t-16)/10);
+      for(const d of [-1,1]) {
+        box(-19+d*42*(1-lock),346,38,23,5,"#92213a",3);
+      }
+      if(lock===1) for(const d of [-1,1]) line(-7*d,351,7*d,364,4,"#fff1cb");
     }
     ctx.restore();
   }
 
   function operator(s,r) {
-    const switching=r.clock>=dwell;
+    const switching=r.stage===2 && r.clock>0 && r.clock<change;
     const caught=s.scene==="vat" && s.ride.room===r;
-    const surprise=r.done || switching || s.scene==="reverse" && s.ride.room===r;
+    const surprise=r.done || switching;
     const frame=surprise?[1038,529,456,492]:[1045,23,485,474];
     const jump=surprise && !r.done ? 11*Math.abs(sin(tickCount/6)) : 0;
-    const lever=r.stage===2 ? sin(PI*ease((r.clock-dwell)/change)) : 0;
+    const lever=r.stage===2 ? ease(r.clock/change) : 0;
     ctx.save();
     ctx.translate(578,floor-9-jump);
     ctx.scale(caught?1:-1,1);
@@ -570,31 +544,72 @@ const Pneumatics = (() => {
     if(caught) PictureCue.rays(631,435,-.91,.47);
   }
   function exchange(r) {
-    const f=clamp((r.clock-dwell)/change,0,1);
-    const lifting=sin(PI*f);
-    // The shutter closes during the exchange. It never moves under Momo.
-    const x=561;
+    const w=78*sin(PI*r.clock/change);
+    if(w<1) return;
     for(const d of [-1,1]) {
-      const w=14+68*lifting;
-      box(d<0?x-81:x+81-w,109,w,251,6,shade(0,109,0,251,steel),4);
-      for(let j=0;j<10;j++) box(d<0?x-79:x+83-w,121+j*24,w-4,4,2,"#fbb054");
+      const x=d<0?698:854-w;
+      box(x,111,w,160,5,shade(0,111,0,160,steel),4);
+      for(let j=0;j<6;j++) box(x+1,124+j*24,w-2,4,2,"#fbb054");
     }
-    const y=381;
-    oval(x,y,39,39,ink);oval(x,y,34,34,"#925345",4);
-    ctx.beginPath();ctx.arc(x,y,31,-PI/2,-PI/2+tau*(1-Math.min(1,r.clock/dwell)));
-    ctx.lineWidth=6;ctx.strokeStyle=r.clock>dwell-64?red:gold;ctx.stroke();
-    for(let i=0;i<3;i++) {
-      const a=i*tau/3-PI/2;
-      oval(x+16*cos(a),y+16*sin(a),4,4,i===r.turn?mint:"#815760");
+  }
+  function pursuit(s,r) {
+    if(!r.chase || r.done) return;
+    const a=r.scientist;
+    const progress=clamp(r.chase/r.delay,0,1);
+    const riding=s.ride?.room===r;
+    // A strobing emergency shutter seals the bay, then the assistant
+    // springs from the hatch. Jumping still buys time to double back.
+    const y=424+156*ease(r.chase/18);
+    box(15,398,27,y-398,6,shade(15,0,27,0,steel),4);
+    for(let i=405;i<y-14;i+=25) line(22,i+10,35,i,7,gold);
+    oval(29,392,14,14,ink);oval(29,392,10,10,red);
+    glow(29,392,56,"255,38,26",.7+.28*sin(s.time/4));
+    ctx.save();
+    ctx.beginPath();ctx.rect(-70,401,660,179);ctx.clip();
+    const lift=1-ease(progress);
+    const ground=floor+lift*120-11*sin(progress*PI);
+    oval(a.x,floor-3,34,5,"#0e092a99");
+    Stride.draw("alarm",s.art.crew,a.x,ground,116,125,a.dir,a.travel,true,[1038,529,456,492]);
+    if(!riding) {
+      glow(a.x,ground-139,39,"255,39,25",.7);
+      box(a.x-3,ground-155,7,17,3,gold,4);
+      oval(a.x,ground-132,4,4,gold);
     }
-    const a=(r.turn+ease(f)-(f>=.5?1:0))*tau/3-PI/2;
-    line(x,y,x+19*cos(a),y+19*sin(a),4,"#fff4b7");
-    oval(x,y,5,5,red);
+    ctx.restore();
+  }
+  function plumbing(r) {
+    // Repaint only the upper glass at alternate flyovers. A dark backing
+    // separates its bright edges from the pipe disappearing underneath.
+    for(const p of r.routes) {
+      ctx.lineWidth=64;ctx.strokeStyle="#050b23ab";ctx.stroke(p.shape);
+      shell(p);
+    }
+    for(const [x,y,upper] of r.bridges) {
+      const p=r.routes[upper];
+      ctx.save();ctx.beginPath();ctx.arc(x,y,48,0,tau);ctx.clip();
+      ctx.lineWidth=64;ctx.strokeStyle="#050b23e3";ctx.stroke(p.shape);
+      shell(p);ctx.restore();
+    }
+  }
+  // Expose the wiring as Momo trips the alarm. Stopping just outside
+  // the bay still gives a view of the inlets and where she needs to go.
+  function blind(r) {
+    const h=244*(1-ease(r.chase/28));
+    if(h<2) return;
+    ctx.save();
+    ctx.beginPath();ctx.rect(64,107,966,h+5);ctx.clip();
+    for(let i=0;i<10;i++) {
+      const y=107+h-(i+1)*26;
+      box(67,y,960,25,4,shade(0,y,0,25,steel),3);
+      for(const x of [80,1011]) oval(x,y+12,4,4,gold);
+    }
+    for(let x=84;x<1020;x+=41) line(x,99+h,x+10,85+h,12,gold);
+    drawGrabwellPlate(550,h-22,5);
+    ctx.restore();
   }
   function chamber(s,r) {
     ctx.save();ctx.translate(r.left,0);
     const active=r===s.ride?.room;
-    const shifting=r.clock>=dwell;
     // A sealed wall below the pipes. An upper rail keeps the crossings
     // legible against the lights of the experiments behind this bay.
     box(29,98,1042,479,19,"#0a0825ad");
@@ -613,36 +628,23 @@ const Pneumatics = (() => {
       box(506,104+i*39,34,33,4,shade(0,104+i*39,0,33,steel),2);
       box(511,112+i*39,24,5,2,r.done?mint:red);
     }
-    for(const p of r.routes) shell(p);
-    if(!r.done) {
-      for(const [i,p] of r.routes.entries()) {
-        const selected=r.selected===i;
-        const good=p.exit===outlet;
-        air(p,s.time,active && s.scene==="reverse" && s.ride.path===p);
-        if(!active && !shifting) {
-          const f=((r.stage===2?r.clock:s.time)+i*7)%112/96;
-          // Only the familiar sample from the corresponding crater
-          // singles out the safe way in the more tangled machines.
-          const sample=good && (s.finds & (1<<r.stage));
-          parcel(p,f,good,sample?2:0,r.stage>0 && !sample);
-        }
-        if(active && s.travelling && s.ride.path===p &&
-           (s.scene==="tube" || s.scene==="reverse" && s.age>=20)) passenger(p,s.ride.u);
-        joint(p,60/p.length);
-        joint(p,1-(good?97:57)/p.length);
-        mouth(p.inlet,427,!shifting && selected);
-        if(shifting || (r.release && selected)) {
-          for(const x of [-6,6]) box(p.inlet+x-3,474,6,19,2,gold,3);
-        } else pad(p.inlet,floor,selected?r.charge/13:0,!!(r.misses & (1<<i)));
-      }
-    } else {
-      for(const p of r.routes) {
-        joint(p,60/p.length);collar(p.inlet,427,PI/2,true);
-      }
+    plumbing(r);
+    for(const [i,p] of r.routes.entries()) {
+      const selected=r.selected===i;
+      if(!r.done) {
+        air(p,s.time);
+        if(active && s.travelling && s.ride.path===p && s.scene==="tube") passenger(p,s.ride.u);
+        if(p.exit===outlet) joint(p,1-97/p.length);
+        mouth(p.inlet,427,selected && (r.stage!==2 || r.clock===change));
+        pad(p.inlet,floor,selected?r.charge/13:0);
+      } else collar(p.inlet,427,PI/2,true);
+      joint(p,47/p.length);
     }
     if(r.stage===2) exchange(r);
+    blind(r);
     for(let i=0;i<2;i++) tank(s,r,jars[i],i);
     operator(s,r);
+    pursuit(s,r);
     mouth(outlet,427,r.done || active && s.ride.path.exit===outlet);
     for(let i=0;i<3;i++) arrow(outlet-18+i*17,484,0,i===Math.floor(s.time/10)%3?"#ffffbc":mint);
     glow(outlet,483,67,"47,255,131",.45);

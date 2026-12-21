@@ -38,6 +38,11 @@ const Stride = (() => {
       mask:"M0 0H264V171H165L157 192L113 197L104 187H0Z",
       pants:"#ff982b", shin:"#fff5ed", boot:"#ae6235", sole:"#52293a"
     },
+    explorer: {
+      w:219, h:250, hip:[99,159], width:27, cuff:true,
+      mask:"M0 0H219V155H138L116 151L98 166L82 163L73 153H0Z",
+      pants:"#176375", shin:"#e88a27", boot:"#963235", sole:"#531a2a"
+    },
     alarm: {
       w:232, h:250, hip:[109,184], width:23, coat:true,
       mask:"M0 0H232V167H160L128 181L117 176L99 227L62 215L20 188H0Z",
@@ -160,6 +165,18 @@ const Stride = (() => {
     ctx.clip(r.clip);
     if (crop) ctx.drawImage(image,...crop,0,0,r.w,r.h);
     else ctx.drawImage(image,0,0,r.w,r.h);
+    if (name==="explorer") {
+      // Paint the scowl inside the visor so it follows the head bob.
+      segment(118,49,140,58,6,ink);
+      segment(153,56,162,49,5,ink);
+      ctx.fillStyle="#853622";
+      ctx.beginPath();ctx.ellipse(146,90,15,10,0,0,turn);ctx.fill();
+      segment(138,92,145,87,7,ink);
+      segment(145,87,156,88,7,ink);
+      segment(144,88,155,88,2.5,"#fff2be");
+      segment(126,10,133,10,12,"#ff3535");
+      segment(127,8,131,8,4,"#ffedb3");
+    }
     ctx.restore();
   }
 

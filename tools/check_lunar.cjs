@@ -42,37 +42,23 @@ async function check() {
         // light, then travel flat on the X-ray belt, even when upside down.
         const taps = base ?
           [985,1260,1730,4400,5270,5600,6290,6445,8330,8620,10340,10540,10960,11070] :
-          [813,1505,1772,9165,9635,10160,11180,11960,12400,12900,13580,14260,14670,15030,15310];
+          [813,1505,1772,9165,9635,10160,11180,11960,12400,12900,13580,14260,14670,15220];
         const pauses = base ?
-          [[695,85],[1610,172],[6270,1],[8144,45],[10205,81]] :
+          [[695,85],[1610,172],[3174,332],[6270,1],[8144,45],[10205,81]] :
           [[13500,20],[14620,115],[16110,81]];
         const stages = new Set(), points = new Set();
-        let drift = false, charged = false, inverted = false, inspected = false;
+        let drift = false, inverted = false, inspected = false;
         let launches=0, closeup=false;
-        let caught=false, escaped=false;
         for (let t = 0; t < 5500 && !endState; t++) {
           const px = x();
           let input = "right";
           if (s.scene) {
             stages.add(s.scene);
-            if (s.scene==="vat") {
-              expect(!s.rooms[2].done && s.ride.path.exit===717, "wrong specimen jar");
-              caught=true;
-              if(s.age>66) input="down";
-            }
-            if (s.scene==="reverse") escaped=true;
           } else if (pauses.length && px >= pauses[0][0]) {
             input = "down";
             if (--pauses[0][1] === 0) pauses.shift();
-          } else if (base && !s.rooms[0].done && px>=2387) {
+          } else if (base && s.rooms.some((r,i)=>!r.done && px>=r.left+[404,281,112][i])) {
             input="down";
-          } else if (base && !s.rooms[1].done && px>=7431) {
-            input="down";
-          } else if (base && !s.rooms[2].done && px>=11881) {
-            // Try the middle port when it leads to a vat, squeeze back
-            // out, then wait for the operator to reroute the same port.
-            const room=s.rooms[2];
-            input=room.turn===(escaped?1:0) && room.clock<180 ? "down" : "";
           } else if (base && ((px > 3370 && px < 4190) || (!missCurtain && px > 9190 && px < 9640))) {
             input = "down";
           } else if (base && s.locks.some(p => p.charge < 36 && Math.abs(px-p.x)<44 && hoovesY(player) === p.y)) {
@@ -91,7 +77,6 @@ async function check() {
           if (s.scene==="discovery" && s.look>.95) closeup=true;
           if (savedSpot) points.add(savedSpot.spot[0]);
           if (s.support?.tide) drift = true;
-          if (s.fired && s.stones.some(g => g.rest)) charged = true;
           if (player.hidden && player.lifted && x()>9340 && x()<9550) inverted = true;
           if (player.hidden && !player.lifted && x()>3560 && x()<3930) inspected = true;
         }
@@ -105,12 +90,12 @@ async function check() {
         }
         expect(endState === "win", "crossing failed");
         if (base) {
-          expect(caught && escaped && s.rooms.every(r=>r.done),"skipped tubes or failed to escape a vat");
+          expect(s.rooms.every(r=>r.done && r.chase>0),"skipped tubes or chase");
           expect(inspected && inverted && s.locks.every(p => p.charge === 36), "skipped security");
           expect(stages.has("resonance") && s.drop > 250, "missed ore lift");
         } else {
           expect(launches===3 && s.finds===7 && closeup, "missed crater launch, sample or close-up");
-          expect(charged && drift && stages.has("discovery") && stages.has("siphon") && s.reveal>=84, "missed surface beat");
+          expect(!s.collected && drift && stages.has("discovery") && stages.has("siphon") && s.reveal>=84, "missed surface beat");
         }
         return {ticks:tickCount, checkpoints:[...points], scenes:[...stages]};
       }
@@ -129,14 +114,14 @@ async function check() {
       expect(!anyScripted() && onGround(player), "replayed landing on retry");
       await startLevel("moon");
       opening();
-      // Make just the first delivery. Miss the second takeoff, then
+      // Make just the first delivery. Run past the next seam, then
       // start at the crest with no run-up or speed left over from bowl one.
       const first = [813,1505,1772];
       for (let t=0;t<1400 && !endState;t++) {
         if (x()>=first[0]) {first.shift();step("rightup");}
         else step(x()>2660 && x()<4590 ? "rightdown" : "right");
       }
-      expect(endState==="pit" && shared.lunar.finds===1,"missed second gap");
+      expect(endState==="pursued" && shared.lunar.finds===1 && shared.lunar.explorers[1].travel>50,"no chase in second bowl");
       await proceed("moon");
       expect(x()===4700 && shared.lunar.finds===1,"lost first delivery");
       for (let t=0;t<600 && x()<8900 && !endState;t++) step("rightdown");
@@ -144,15 +129,23 @@ async function check() {
       await startLevel("moon");
       opening();
       expect(!shared.lunar.finds,"old samples survived a fresh start");
-      // The craters are also traversable with ordinary jumps and suit boosts.
-      const leaps = [813,1505,1772,4060,5970,6270,8130,8440];
-      for (let t=0;t<1850 && x()<9080 && !endState;t++) {
-        if (x()>=leaps[0]) {leaps.shift();step("rightup");}
-        else step("right");
+      // A deliberate boost over the first crest earns a one-use save.
+      // Compare with exactly the same run past intact ore at ground level.
+      for (const detour of [false,true]) {
+        const jumps = detour ? [813,1505,1772,2300,2490] : [813,1505,1772];
+        let shielded=false;
+        for(let i=0;i<950 && !endState && x()<4000;i++){
+          if(x()>=jumps[0]){jumps.shift();step("rightup");}
+          else step("right");
+          if(shared.lunar.guard) shielded=true;
+        }
+        const s=shared.lunar;
+        expect(!s.finds && s.explorers[0].travel>50,"no pursuit");
+        if (detour) expect(!endState && shielded && s.collected===1 && !s.shields,"stone did not deflect the explorer");
+        else expect(endState==="pursued" && !shielded,"walked through the explorer");
+        await startLevel("moon");
+        opening();
       }
-      expect(!endState && x()>=9080 && !shared.lunar.finds && onGround(player),"jump-only crater route failed");
-      await startLevel("moon");
-      opening();
       const surface = await crossing(false);
       await proceed("moonBase");
       expect(shared.lunar.finds===7 && shared.lunar.scene==="arrival","lost tube or cargo at the airlock");
@@ -165,7 +158,7 @@ async function check() {
       await startLevel("moonBase");
       opening();
       // The wall cannot be jumped. Check the first wrong fork and the
-      // hands-free pressure release before repeating the whole crossing.
+      // loss card even while holding Down. A retry must reset the chase.
       const s=shared.lunar;
       const jumps=[985,1260,1730], waits=[[695,85],[1610,172]];
       for(let i=0; i<1100 && x()<2635 && !endState; i++) {
@@ -176,13 +169,19 @@ async function check() {
         else step("right");
       }
       step("rightup");
-      for(let t=0;t<72;t++) step("right");
+      for(let t=0;t<60;t++) step("right");
       expect(!endState && x()<s.rooms[0].gate,"bypassed partition");
-      for(let t=0;t<30 && x()>2590 && !endState;t++) step("left");
+      for(let t=0;t<80 && x()>2431 && !endState;t++) step("left");
       for(let t=0;t<160 && s.scene!=="vat";t++) step("down");
       expect(s.scene==="vat" && s.ride.path.exit===717,"failed specimen delivery");
-      for(let t=0;t<250 && s.scene;t++) step();
-      expect(!s.scene && onGround(player) && x()===2587 && !s.rooms[0].done,"bad pressure release");
+      for(let t=0;t<130 && !endState;t++) step("down");
+      expect(endState==="bottled" && !s.rooms[0].done && !running && !modalEl.classList.contains("hidden"),"missing vat loss");
+      await proceed("moonBase");
+      expect(x()===2270 && !shared.lunar.rooms[0].chase && !anyScripted(),"missed local retry");
+      for(let t=0;t<350 && !endState;t++) step("down");
+      expect(endState==="pursued","hiding stopped the lab pursuit");
+      await proceed("moonBase");
+      expect(x()===2270 && !shared.lunar.rooms[0].done,"missed pursuit retry");
       await startLevel("moonBase");
       opening();
       await crossing(true, true);
@@ -190,7 +189,7 @@ async function check() {
       opening();
       expect(shared.lunar.locks.every(p => !p.charge), "fresh level retained old locks");
       const base = await crossing(true);
-      expect(surface.checkpoints.length === 9 && base.checkpoints.length === 11, "missed a checkpoint");
+      expect(surface.checkpoints.length === 9 && base.checkpoints.length === 14, "missed a checkpoint");
       await proceed("ruby");
       draw();
       expect(cameFrom === "moonBase" && level.player.outfit === "miner", "bad handoff to Ruby");

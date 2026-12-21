@@ -11,6 +11,8 @@ async function check() {
     const report = await page.evaluate(async () => {
       await startLevel("moonBase");
       const crew=shared.lunar.art.crew;
+      await startLevel("moon");
+      const explorer=shared.lunar.art.explorer;
       await startLevel("ice");
       const walkers=["rookie","caveWarden","sleeper"].map(name=>enemies.find(e=>e.kind.sprite===name));
       await Promise.all(walkers.flatMap(b=>b.right.map(pic=>pic.decode())));
@@ -64,6 +66,9 @@ async function check() {
           Stride.draw(name,crew,cx,400,w,250,dir,travel,run,crop);
         });
       }
+      test("explorer",250*.84,(dir,cx,travel)=>{
+        Stride.draw("explorer",explorer,cx,400,219,250,dir,travel,true,[1060,535,420,480]);
+      });
       return results;
     });
     console.log("Planted steps in both directions",report);

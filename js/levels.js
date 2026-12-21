@@ -211,6 +211,7 @@ const LEVELS = {
     caught: { ...MODALS.dizzy, action: "Watch the drill lights" },
     spotted: { ...MODALS.spotted, action: "Hold ↓ to hide" },
     netted: { ...MODALS.netted, action: "Jump or hide" },
+    pursued: { ...MODALS.captured, action: "Slide over the gem" },
     win: { ...MODALS.win, title: "Special Delivery!", action: "Sneak into Moon Base" },
     next: "moonBase"
   },
@@ -223,6 +224,8 @@ const LEVELS = {
     player: { x: 486, y: 524, w: 56, h: 56, speed: 4.6, outfit: "space" },
     spotted: { ...MODALS.spotted, action: "Hold ↓ to hide" },
     netted: { ...MODALS.netted, action: "Stay flat when they pass" },
+    pursued: { ...MODALS.captured, action: "Hurry to a tube" },
+    bottled: { ...MODALS.dizzy, title: "Bottled Up!", action: "Try another tube" },
     zapped: { ...MODALS.zapped, action: "Watch the beams" },
     win: { ...MODALS.win, title: "The Ruby Chose You!", action: "Ride down to Ruby Mine" },
     next: "ruby"

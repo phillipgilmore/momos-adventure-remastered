@@ -276,33 +276,76 @@ const LunarArt = (() => {
     [70,10,402,474],[556,60,423,424],[1043,7,455,478],
     [54,512,414,485],[568,543,349,444],[1060,535,420,480]
   ];
+  function ore(e) {
+    const {site,p,age}=e, y=Lunar.height(p,site);
+    ctx.save();ctx.translate(site,y);
+    oval(0,2,63,8,"#21112fb0");
+    if (!e.found) {
+      prop("rubble",0,9,138);
+      light(0,-19,83,"255,26,123",.54+.18*wave(11));
+      // A single exposed jewel, hemmed in by broken basalt and pink seams.
+      for (const d of [-1,1]) {
+        ctx.save();ctx.scale(d,1);
+        for (const [a,b] of [[5,"#661139"],[2,"#ff7db6"],[.8,"#fff4be"]]) {
+          line(9,-26,22,-16,a,b);line(22,-16,35,-18,a,b);
+          line(35,-18,43,-8,a,b);line(43,-8,52,-7,a,b);
+        }
+        ctx.restore();
+      }
+      jewel(0,-27,20);
+      for(const i of [-1,1]) prop("rubble",i*19,7,i===1?54:63);
+      for(let i=0;i<2;i++) arrow(0,-84+i*13+4*wave(9),Math.PI/2,"#ffed9a");
+    } else {
+      for (const i of [-1,1]) prop("rubble",i*42,7,38);
+      if (age>=0 && age<43) {
+        const t=age/43;
+        light(0,-24,132,"255,124,169",.9*(1-t)**3);
+        for (let i=0;i<13;i++) {
+          const d=i%2?1:-1, x=d*(10+t*(60+13*(i%7)));
+          const h=Lunar.height(p,site+x)-y;
+          const u=Math.min(1,t*(1+(i%5)*.16));
+          if(u===1) continue;
+          ctx.save();
+          ctx.translate(x,h-28*(1-u)-u*(1-u)*(108+(i%6)*43));
+          ctx.rotate(i+u*d*6);
+          prop("rubble",0,6,(23+5*(i%5))*(1-u*u));
+          ctx.restore();
+        }
+      }
+    }
+    ctx.restore();
+  }
   function survey(s,e) {
     const {p,site,home,age}=e;
-    if(!visible(home,470)) return;
-    const y=Lunar.height(p,home);
-    // The scanner follows a loose moon rock. When the seam pops, she
-    // abandons it and leaps for the gem instead. She never tracks Momo.
+    if(!visible(home,470) && !visible(e.x)) return;
+    const y=Lunar.height(p,e.x);
+    ore(e);
+    const boxX=home+117;
+    prop("box",boxX,Lunar.height(p,boxX)+6,74);
+    drawGrabwellPlate(boxX,Lunar.height(p,boxX)-29,1.3);
+    if(e.chase) {
+      const alert=e.chase<=34;
+      const tilt=Math.atan((Lunar.height(p,e.x+6)-Lunar.height(p,e.x-6))/12);
+      ctx.save();ctx.translate(e.x,y);ctx.rotate(tilt);
+      oval(0,0,41,5,"#1c113e82");
+      const jump=alert ? 19*Math.sin(e.chase/34*Math.PI) : 0;
+      Stride.draw("explorer",s.art.explorer,0,-jump,120,137,e.dir,e.travel||0,true,surveyFrames[5]);
+      light(13*e.dir,-131-jump,41,"255,32,21",.72+.25*wave(3));
+      label(13*e.dir,-149-jump,"!",alert?36:25,"#ff7655");
+      ctx.restore();
+      return;
+    }
     const t=(s.time+67*p.index)%226;
     const excited=age>=0 && age<108;
     const leap=excited?Math.sin(Math.PI*clamp((age-14)/49,0,1)):0;
     const dx=-15*leap;
-    const x=home+dx;
+    const x=e.x+dx;
     const frame=excited ? age<10?1:age<35?2:age<65?3:4 :
       t<69?0:t<105?1:t<156?2:t<186?1:0;
     const top=y-6-47*leap;
     const [sx,sy,sw,sh]=surveyFrames[frame];
     const size=frame===1?114:frame===4?122:137;
     const w=size*sw/sh;
-    if (!e.found) {
-      light(site,y-8,87,"253,44,148",.62+.15*wave(11));
-      for(let k=-2;k<=2;k++) jewel(site+23*k,y-4,19-4*Math.abs(k));
-      for(let i=0;i<2;i++) arrow(site,y-55+i*13+4*wave(9),Math.PI/2,"#ffed9a");
-    } else {
-      for(let i=-2;i<=2;i++) oval(site+i*18,y+5,10,3,"#35163d");
-    }
-    const boxX=home+117;
-    prop("box",boxX,Lunar.height(p,boxX)+6,74);
-    drawGrabwellPlate(boxX,Lunar.height(p,boxX)-29,1.3);
     if (e.found && !excited) jewel(boxX,Lunar.height(p,boxX)-78,18);
     oval(x,y-2,47-18*leap,6,"#1c113e82");
     if(!excited) {
@@ -324,8 +367,8 @@ const LunarArt = (() => {
     ctx.restore();
     if(excited && age<35) {
       const f=age/35;
-      const u=site+(home-site-49)*f;
-      const v=y-13-126*f-110*Math.sin(f*Math.PI);
+      const u=site+(e.x-site-49)*f;
+      const v=y-27-112*f-110*Math.sin(f*Math.PI);
       light(u,v,44,"255,93,152",.75);
       jewel(u,v,14);
     }
@@ -432,7 +475,7 @@ const LunarArt = (() => {
       }
     }
     for (const g of s.stones) {
-      if (g.rest || !visible(g.x)) continue;
+      if ((s.collected & g.bit) || !visible(g.x)) continue;
       light(g.x,g.cy,61,"51,251,251",.6);
       oval(g.x,g.cy,34,34,"#9afaffbb",2);
       prop("cell",g.x,g.cy+27,55);
@@ -441,6 +484,28 @@ const LunarArt = (() => {
         const a = tickCount/31 + i*tau/3;
         star(g.x+Math.cos(a)*34,g.cy+Math.sin(a)*34,5,"white",1);
       }
+    }
+  }
+
+  function moonShield(s,x,y) {
+    const active=s.guard || s.bloom;
+    const a=s.guard?Math.min(1,s.guard/20):s.bloom/48;
+    const r=46+4*wave(7)+13*(1-a);
+    if(active) {
+      ctx.save();ctx.globalAlpha=a;
+      oval(x,y,r,r,"#7eefff34");
+      oval(x,y,r,r,"#a3ffff",3);
+      for(let i=0;i<6;i++) {
+        const t=tickCount/20+i*tau/6;
+        star(x+r*Math.cos(t),y+r*Math.sin(t),6,"#e0ffff",a);
+      }
+      ctx.restore();
+    }
+    // Crystals trail the backpack between saves, separate from jet exhaust.
+    for(let i=0;i<s.shields;i++) {
+      const cx=x-player.facing*(40+16*i),cy=y-21+5*wave(9,i);
+      light(cx,cy,22,"62,247,255",.7);
+      prop("cell",cx,cy+10,20);
     }
   }
 
@@ -783,6 +848,7 @@ const LunarArt = (() => {
     }
     Pneumatics.draw(s);
     if (s.travelling) return;
+    if(!s.base && !s.scene) moonShield(s,x,y);
     if (player.hidden) light(x,player.lifted?y-9:y+9,55,"73,216,237",.48);
     if (!(s.scene==="landing" && s.age<96)) {
       if (s.plume || (!s.base && s.boost && player.downwardForce && !s.scene)) {
@@ -837,7 +903,7 @@ const LunarArt = (() => {
       const px=player.x+28;
       if (px>1090 && px<1780 && !s.fired) PictureCue.show("double");
       const p=s.support;
-      if (p?.heights && !s.sled && px>p.crest-145 && px<p.right-40)
+      if (p?.heights && !s.sled && px>p.crest-145 && px<s.explorers[p.index].site+72)
         PictureCue.show("slide");
     }
     if (s.fade) rect(0,0,1080,675,"rgba(9,4,25,"+s.fade+")");
