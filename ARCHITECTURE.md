@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, `js/cues.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling, Home and Lunar scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, `js/cues.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling, Lunar and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
