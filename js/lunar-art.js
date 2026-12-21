@@ -141,7 +141,6 @@ const LunarArt = (() => {
         const x=origin+dx*scale, y=top+dy*scale, a=wave(13,dx)*.47+.51;
         light(x,y,24,"255,35,23",a);
         star(x,y,4+a*6,"#ffb795",a);
-        if (dy>160) cone(x,y+12,575,x-227+187*wave(84,dx),88,"255,188,85",.54);
       }
       sign(origin+1097*scale,top+232*scale,230,"GRABWELL",27);
       ctx.restore();
@@ -324,14 +323,13 @@ const LunarArt = (() => {
     prop("box",boxX,Lunar.height(p,boxX)+6,74);
     drawGrabwellPlate(boxX,Lunar.height(p,boxX)-29,1.3);
     if(e.chase) {
-      const alert=e.chase<=34;
       const tilt=Math.atan((Lunar.height(p,e.x+6)-Lunar.height(p,e.x-6))/12);
       ctx.save();ctx.translate(e.x,y);ctx.rotate(tilt);
       oval(0,0,41,5,"#1c113e82");
-      const jump=alert ? 19*Math.sin(e.chase/34*Math.PI) : 0;
-      Stride.draw("explorer",s.art.explorer,0,-jump,120,137,e.dir,e.travel||0,true,surveyFrames[5]);
-      light(13*e.dir,-131-jump,41,"255,32,21",.72+.25*wave(3));
-      label(13*e.dir,-149-jump,"!",alert?36:25,"#ff7655");
+      const h=Lunar.uniforms.explorer.height;
+      Stride.draw("explorer",s.art.explorer,0,0,120,h,e.dir,e.travel||0,true,surveyFrames[5]);
+      light(13*e.dir,-h,41,"255,32,21",.72+.25*wave(3));
+      label(13*e.dir,-h-20,"!",25+12*(1-ease(e.chase/22)),"#ff7655");
       ctx.restore();
       return;
     }
@@ -509,6 +507,35 @@ const LunarArt = (() => {
     }
   }
 
+  // Assemble the two hangars from unlit window panes. The original outer
+  // panels have painted security cameras and searchlights on the towers.
+  function hangar(archive,x,arrival) {
+    ctx.save();
+    ctx.translate(x,70);
+    ctx.scale(1,540/510);
+    const panel=(image,left,right,at=left,width=right-left)=>{
+      ctx.drawImage(image,left,0,right-left,510,at,0,width,510);
+    };
+    const instruments=(left,right)=>{
+      ctx.drawImage(archive,105,512,162,510,left,0,right-left,510);
+      for(const edge of [left,right]) metal(edge-6,0,12,510);
+    };
+    if (arrival) {
+      panel(archive,326,1210);
+      panel(artImage,0,167);
+      instruments(167,326);
+    } else {
+      panel(artImage,0,801);
+      panel(artImage,1019,1408,1019,350);
+      instruments(801,1019);
+    }
+    ctx.translate(1536,0);
+    ctx.scale(-1,1);
+    panel(artImage,0,167);
+    if(arrival) instruments(167,326);
+    ctx.restore();
+  }
+
   function laboratory(s) {
     // Keep moving details registered to the glass, even while the camera is
     // panning independently of Momo. The two hangars end at the gravity lab.
@@ -518,13 +545,18 @@ const LunarArt = (() => {
       const x = j*span - shift;
       const lab = j>=2;
       const specimen = j===4;
-      ctx.drawImage(j===0 || specimen ? s.art.archive : artImage,0,lab?512:0,1536,510,x,70,span,540);
+      if (lab) ctx.drawImage(specimen ? s.art.archive : artImage,0,512,1536,510,x,70,span,540);
+      else hangar(s.art.archive,x,j===0);
       if (specimen) {
-        const scan = 240 + 169*(.5+.5*wave(32));
-        const strip = ctx.createLinearGradient(0,scan-47,0,scan);
-        strip.addColorStop(0,"#59f2ff00"); strip.addColorStop(1,"#59f2ff61");
-        rect(x+421,scan-47,699,47,strip);
-        line(x+421,scan,x+1120,scan,2,"#8afafa");
+        // Put the readouts over the fossil lamps, clear of the Warden's
+        // sweep. Keep the skull and horn visible beneath the last display.
+        for(const [cx,bottom,sy] of [[563,218,48],[769,209,118],[960,186,296]]) {
+          const left=x+cx-79;
+          metal(left,69,158,bottom-69);
+          for(let k=bottom-100;k>95;k-=9) rect(left+10,k,138,5,"#101025");
+          ctx.drawImage(s.art.archive,113,512+sy,138,78,left+6,bottom-92,146,86);
+          for (const u of [4,154]) oval(left+u,bottom-6,2,2,"#f6c587");
+        }
         for (const dx of [90,1448]) {
           light(x+dx,348,90,"255,18,73",.5+.24*wave(12));
           star(x+dx+4,317,13,"#fffada",.5+.42*wave(12));
@@ -550,15 +582,8 @@ const LunarArt = (() => {
           }
         }
         for (const cx of [76,520,909,1456]) light(x+cx,177,43,"255,47,25",.52+.47*wave(16,cx));
-      } else {
-        for (const cx of [50,297,671,925]) light(x+cx,134,115,"255,172,60",.47+.08*wave(29,cx));
-        if (j===0) {
-          for (let i=0;i<7;i++) {
-            const a=350+(tickCount+i*14)%113;
-            line(x+185,a,x+246,a,2,"#80f9ffab");
-            line(x+1283,a,x+1345,a,2,"#80f9ffab");
-          }
-        } else for (let i=0;i<11;i++) {
+      } else if (j===1) {
+        for (let i=0;i<11;i++) {
           const a=(i*29+tickCount)%335;
           star(x+385+a,497+Math.sin(a)*3,5,"#ffebff",.5+.45*wave(5,i));
         }
@@ -801,7 +826,7 @@ const LunarArt = (() => {
       const startled=e.sees || (last && s.age>=77);
       const frame=crew[e.role][Number(startled || e.pose)];
       const warden=e.role==="warden";
-      const h=warden?121:e.role==="scientist"?118:96;
+      const h=Lunar.uniforms[e.role].height;
       const w=h*frame[2]/frame[3];
       const walking=!warden && e.range && e.y===e.ground;
       const y=e.y-(warden || walking?0:Math.abs(wave(6,e.home))*3);
@@ -903,7 +928,7 @@ const LunarArt = (() => {
       const px=player.x+28;
       if (px>1090 && px<1780 && !s.fired) PictureCue.show("double");
       const p=s.support;
-      if (p?.heights && !s.sled && px>p.crest-145 && px<s.explorers[p.index].site+72)
+      if (p?.heights && !s.sled && !s.explorers[p.index].found && px>p.crest-145 && px<s.explorers[p.index].site+72)
         PictureCue.show("slide");
     }
     if (s.fade) rect(0,0,1080,675,"rgba(9,4,25,"+s.fade+")");

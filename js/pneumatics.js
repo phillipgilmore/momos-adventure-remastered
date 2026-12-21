@@ -63,7 +63,7 @@ const Pneumatics = (() => {
     s.rooms=roomStarts.map((left,i)=>({
       left,gate:left+523,done:s.base && px>left+523,stage:i,
       routes:maps[i].routes,bridges:maps[i].bridges,clock:0,charge:0,selected:-1,
-      chase:0,scientist:{x:37,dir:1,travel:0},delay:[107,78,66][i]
+      chase:0,scientist:{x:15,dir:1,travel:0},delay:[107,78,66][i]
     }));
     for(const r of s.rooms) {
       if (s.base && px>=r.left) {
@@ -102,6 +102,12 @@ const Pneumatics = (() => {
     const room=s.rooms.find(r=>!r.done && x>r.left-125 && x<r.gate);
     return room ? mix(normal,room.left+10,ease((x-room.left+125)/222)) : normal;
   }
+  // Use the same rising silhouette for collision and drawing. The assistant
+  // starts fully below the hatch so Momo can clear it as the door shuts.
+  function assistantGround(r) {
+    const progress=clamp(r.chase/r.delay,0,1);
+    return floor+(1-ease(progress))*178-11*sin(progress*PI);
+  }
   function approach(s,x,y,start,saveSpot) {
     if(!s.base) {
       if(s.reveal || x>16295 && s.discovered) s.reveal++;
@@ -132,8 +138,8 @@ const Pneumatics = (() => {
       if(next!==a.x) a.dir=Math.sign(next-a.x);
       Stride.advance(a,next-a.x);
       a.x=next;
-      if(Math.abs(a.x-local)<41 && y>floor-100) return finish("pursued");
     }
+    if(Lunar.touches("assistant",r.left+a.x,assistantGround(r))) return finish("pursued");
     const i=r.routes.findIndex(p=>Math.abs(p.inlet-local)<48);
     if(r.selected!==i) r.charge=0;
     r.selected=i;
@@ -555,7 +561,6 @@ const Pneumatics = (() => {
   function pursuit(s,r) {
     if(!r.chase || r.done) return;
     const a=r.scientist;
-    const progress=clamp(r.chase/r.delay,0,1);
     const riding=s.ride?.room===r;
     // A strobing emergency shutter seals the bay, then the assistant
     // springs from the hatch. Jumping still buys time to double back.
@@ -566,10 +571,9 @@ const Pneumatics = (() => {
     glow(29,392,56,"255,38,26",.7+.28*sin(s.time/4));
     ctx.save();
     ctx.beginPath();ctx.rect(-70,401,660,179);ctx.clip();
-    const lift=1-ease(progress);
-    const ground=floor+lift*120-11*sin(progress*PI);
+    const ground=assistantGround(r);
     oval(a.x,floor-3,34,5,"#0e092a99");
-    Stride.draw("alarm",s.art.crew,a.x,ground,116,125,a.dir,a.travel,true,[1038,529,456,492]);
+    Stride.draw("alarm",s.art.crew,a.x,ground,116,Lunar.uniforms.assistant.height,a.dir,a.travel,true,[1038,529,456,492]);
     if(!riding) {
       glow(a.x,ground-139,39,"255,39,25",.7);
       box(a.x-3,ground-155,7,17,3,gold,4);

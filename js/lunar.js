@@ -333,8 +333,27 @@ const Lunar = (() => {
     if (m.y > VIEW_H) finish("pit");
   }
 
-  // The surveyors only look up if Momo passes the ore intact. Give her
-  // time to clear the waiting explorer before the pursuit becomes lethal.
+  // Feet are the sprite anchors. Leave room around the helmet corners,
+  // and use Momo's low, wide profile when she slips under a jumping guard.
+  const uniforms = {
+    explorer: {height:137, width:94}, rookie: {height:96, width:78},
+    warden: {height:121, width:108}, scientist: {height:118, width:90},
+    assistant: {height:125, width:94}
+  };
+  const bodyTop = () => player.y + (player.hidden && !player.lifted ? 24 : 2);
+  const bodyBottom = () => feet() - (player.hidden && player.lifted ? 24 : 2);
+  function touches(role,cx,ground) {
+    const suit=uniforms[role];
+    const dx=Math.abs(x()-cx)-suit.width/2-(player.hidden ? 33 : 25);
+    if(dx>=0) return false;
+    const dy=Math.max(ground-suit.height-bodyBottom(),bodyTop()-ground);
+    if(dy>=0) return false;
+    const radius=23;
+    return Math.max(0,dx+radius)**2 + Math.max(0,dy+radius)**2 < radius**2;
+  }
+
+  // A walker draws attention on the approach. Guard the far edge so even
+  // after the alert there's still room to slide onto the seam and make peace.
   function prospect(s) {
     const px=x();
     for (const e of s.explorers) {
@@ -353,22 +372,23 @@ const Lunar = (() => {
         burst(e.x-37,height(e.p,e.x)-121,"#ffca7e");
         sound("echo");
       }
-      if (e.found || !under(e.p,px)) continue;
-      if (!e.chase && px<e.site+72) continue;
-      if (++e.chase===1) sound("scan");
-      if (px!==e.x) e.dir=Math.sign(px-e.x);
-      if (e.chase<=34) continue;
-      const speed=Math.min(7.6,(e.chase-34)*.68);
-      const next=toward(e.x,clamp(px,e.site+110,e.p.right),speed);
-      Stride.advance(e,next-e.x);
-      e.x=next;
-      if (Math.abs(px-e.x)<44 && feet()>height(e.p,e.x)-105) return hit(s,"pursued");
+      if (e.found) continue;
+      const missed=px>=e.site+72;
+      if (under(e.p,px) && (e.chase || missed || (!player.hidden && px>=e.site-255))) {
+        if (++e.chase===1) sound("scan");
+        if (px!==e.x) e.dir=Math.sign(px-e.x);
+        const speed=missed ? 9 : 2.6;
+        const next=toward(e.x,clamp(px,e.site+110,e.p.right),speed);
+        Stride.advance(e,next-e.x);
+        e.x=next;
+      }
+      if (touches("explorer",e.x,height(e.p,e.x))) return finish("pursued");
     }
   }
 
-  // One burst buys enough time to clear a drill or run past the patrol.
-  // The field never catches a fall, and stays outside the pressure hull.
-  function hit(s,reason) {
+  // A blue stone can jam a scanner or absorb a drill strike. It can't
+  // free Momo from a Grabwell crew member's grasp.
+  function equipmentHit(s,reason) {
     if (s.guard) return;
     if (!s.shields) return finish(reason);
     s.shields--;
@@ -381,35 +401,35 @@ const Lunar = (() => {
   const limit = 29;
   function security(s) {
     const px = x(), py = player.y + 28;
+    for (const e of s.staff) {
+      if (touches(e.role,e.x,e.y)) return finish("netted");
+      // A look in Momo's direction changes the pose, never the light meter.
+      const dx = (px - e.x) * e.dir;
+      e.sees = !player.hidden && Math.abs(py - e.y + 46) < 68 && dx > -45 &&
+        dx < (e.role === "scientist" ? 156 : 110);
+    }
     for (const d of s.drills) {
       const dx = Math.abs(d.x - px);
-      if (dx < 45 && player.y + (player.hidden ? 26 : 4) < d.tip - dx * .74) return hit(s,"caught");
+      if (dx < 45 && player.y + (player.hidden ? 26 : 4) < d.tip - dx * .74) return equipmentHit(s,"caught");
     }
-    const y1 = player.y + (player.hidden && !player.lifted ? 24 : 2);
-    const y2 = feet() - (player.hidden && player.lifted ? 24 : 2);
+    const y1 = bodyTop(), y2 = bodyBottom();
     for (const l of s.lasers) {
       if (l.on && px > l.left - 20 && px < l.right + 20 && y2 > l.top && y1 < l.bottom) return finish("zapped");
     }
-    let risk = null;
+    let lit = false;
     for (const b of s.beams) {
       const f = (py - b.y) / (b.end - b.y);
       b.sees = !player.hidden && f > 0 && f < 1 && Math.abs(px - lerp(b.x, b.target, f)) < b.radius * f + 12;
-      if (b.sees) risk = "spotted";
-    }
-    for (const e of s.staff) {
-      const dx = (px - e.x) * e.dir;
-      e.sees = !player.hidden && Math.abs(py - e.y + 46) < 68 && dx > -45 &&
-        dx < (e.role === "scientist" ? 156 : 81);
-      if (e.sees) risk = "netted";
+      if (b.sees) lit = true;
     }
     if(s.guard) return;
-    if (risk && !s.alarm && !s.flash) {
+    if (lit && !s.alarm && !s.flash) {
       sound("scan");
       s.flash = 46;
     }
     if (s.flash) s.flash--;
-    s.alarm = clamp(s.alarm + (risk ? 1 : player.hidden ? -3 : -1), 0, limit);
-    if (s.alarm >= limit) hit(s,risk);
+    s.alarm = clamp(s.alarm + (lit ? 1 : player.hidden ? -3 : -1), 0, limit);
+    if (s.alarm >= limit) equipmentHit(s,"spotted");
   }
 
   // Only safe, stationary ground can be a return point. Passing a locked door
@@ -529,5 +549,5 @@ const Lunar = (() => {
     animateMomo();
   }
 
-  return {map, solid, height, begin, scripted, tick, floor, ceiling, belts, inverted, ease, limit};
+  return {map, solid, height, begin, scripted, tick, floor, ceiling, belts, inverted, ease, limit, uniforms, touches};
 })();

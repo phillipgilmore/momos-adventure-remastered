@@ -36,16 +36,19 @@ async function check() {
         for (let i = 0; i < 300 && anyScripted(); i++) step();
         expect(!anyScripted() && onGround(player), "control returned away from ground");
       }
+      function captured(reason) {
+        expect(endState===reason && !running && !modalEl.classList.contains("hidden"), "missing capture card");
+      }
       async function crossing(base, missCurtain = false) {
         const s = shared.lunar;
         // Release jump between takeoff and boost. Wait under an approaching
         // light, then travel flat on the X-ray belt, even when upside down.
         const taps = base ?
-          [985,1260,1730,4400,5270,5600,6290,6445,8330,8620,10340,10540,10960,11070] :
-          [813,1505,1772,9165,9635,10160,11180,11960,12400,12900,13580,14260,14670,15220];
+          [985,1185,1530,4400,5270,5600,6290,6445,8330,8620,10340,10540,10960,11070] :
+          [813,1505,1772,9165,9635,10160,11180,11960,12400,12900,13580,14070,14670,15220];
         const pauses = base ?
-          [[695,85],[1610,172],[3174,332],[6270,1],[8144,45],[10205,81]] :
-          [[13500,20],[14620,115],[16110,81]];
+          [[695,85],[1420,172],[3174,332],[6270,1],[8144,45],[10205,81]] :
+          [[11850,80],[13500,20],[14620,115]];
         const stages = new Set(), points = new Set();
         let drift = false, inverted = false, inspected = false;
         let launches=0, closeup=false;
@@ -114,7 +117,7 @@ async function check() {
       expect(!anyScripted() && onGround(player), "replayed landing on retry");
       await startLevel("moon");
       opening();
-      // Make just the first delivery. Run past the next seam, then
+      // Make just the first delivery. Walk into the next explorer, then
       // start at the crest with no run-up or speed left over from bowl one.
       const first = [813,1505,1772];
       for (let t=0;t<1400 && !endState;t++) {
@@ -129,23 +132,47 @@ async function check() {
       await startLevel("moon");
       opening();
       expect(!shared.lunar.finds,"old samples survived a fresh start");
-      // A deliberate boost over the first crest earns a one-use save.
-      // Compare with exactly the same run past intact ore at ground level.
+      // A walker is spotted before reaching the seam. Even a blue stone
+      // cannot turn contact with an angry surveyor into a free pass.
       for (const detour of [false,true]) {
         const jumps = detour ? [813,1505,1772,2300,2490] : [813,1505,1772];
-        let shielded=false;
+        const s=shared.lunar, e=s.explorers[0];
+        let notice;
         for(let i=0;i<950 && !endState && x()<4000;i++){
           if(x()>=jumps[0]){jumps.shift();step("rightup");}
           else step("right");
-          if(shared.lunar.guard) shielded=true;
+          if(e.chase===1) notice=x();
         }
-        const s=shared.lunar;
-        expect(!s.finds && s.explorers[0].travel>50,"no pursuit");
-        if (detour) expect(!endState && shielded && s.collected===1 && !s.shields,"stone did not deflect the explorer");
-        else expect(endState==="pursued" && !shielded,"walked through the explorer");
+        captured("pursued");
+        expect(notice<e.site-180 && e.travel>50 && x()<e.x && !s.finds && !s.alarm,"late or missed pursuit");
+        expect(s.shields===Number(detour) && !s.guard,"shield blocked explorer contact");
         await startLevel("moon");
         opening();
       }
+      // Recover after being noticed. The explorer must stand far enough
+      // from the ore for a last-second slide, then let Momo pass.
+      const late=[813,1505,1772], explorer=shared.lunar.explorers[0];
+      for(let i=0;i<950 && !endState && x()<3650;i++) {
+        if(x()>=late[0]) {late.shift();step("rightup");}
+        else step(x()>3310 ? "rightdown" : "right");
+      }
+      expect(!endState && explorer.travel>50 && explorer.found && !explorer.chase && x()>explorer.x,"late slide failed");
+      await startLevel("moon");
+      opening();
+      // Take a high detour, then time a direct hit from the drill. The
+      // resulting shield must still allow capture by the first patrol.
+      const boost=[813,1505,1772,2300,2490,9165,9635,10160,11180,11960];
+      let wait=40, deflected=false;
+      for(let i=0;i<2700 && !endState;i++) {
+        if(!shared.lunar.scene && x()>=10900 && wait>0) {wait--;step("down");}
+        else if(x()>=boost[0]) {boost.shift();step("rightup");}
+        else step(x()>2660 && x()<8730 ? "rightdown" : "right");
+        if(shared.lunar.guard && Math.abs(x()-11745)<45) deflected=true;
+      }
+      captured("netted");
+      expect(deflected && shared.lunar.guard && !shared.lunar.shields,"drill shield or contact override failed");
+      await startLevel("moon");
+      opening();
       const surface = await crossing(false);
       await proceed("moonBase");
       expect(shared.lunar.finds===7 && shared.lunar.scene==="arrival","lost tube or cargo at the airlock");
@@ -155,12 +182,29 @@ async function check() {
       await proceed("moonBase");
       for (let t=0; t<445; t++) step();
       expect(x() === 590 && !endState && !anyScripted(), "unsafe checkpoint");
+      // Stay below the catwalk to meet the rookie outside both beams.
+      // Neither walking nor hiding buys an extra tick of contact.
+      for (const hide of [false,true]) {
+        await startLevel("moonBase");
+        opening();
+        const rookie=shared.lunar.staff[0], jumps=[985,1260];
+        let pause=85;
+        for(let t=0;t<500 && !endState;t++) {
+          if(x()>=695 && pause>0) {pause--;step("down");}
+          else if(x()>=jumps[0]) {jumps.shift();step("rightup");}
+          else step(hide && x()>1420 ? "down" : "right");
+          if(x()>1300) expect(!shared.lunar.alarm,"rookie started the scanner meter");
+          if(Lunar.touches(rookie.role,rookie.x,rookie.y)) captured("netted");
+        }
+        captured("netted");
+        expect(player.hidden===hide && x()<rookie.x,"walked through a rookie");
+      }
       await startLevel("moonBase");
       opening();
       // The wall cannot be jumped. Check the first wrong fork and the
       // loss card even while holding Down. A retry must reset the chase.
       const s=shared.lunar;
-      const jumps=[985,1260,1730], waits=[[695,85],[1610,172]];
+      const jumps=[985,1185,1530], waits=[[695,85],[1420,172]];
       for(let i=0; i<1100 && x()<2635 && !endState; i++) {
         if(waits.length && x()>=waits[0][0]) {
           step("down");
@@ -169,7 +213,7 @@ async function check() {
         else step("right");
       }
       step("rightup");
-      for(let t=0;t<60;t++) step("right");
+      for(let t=0;t<32;t++) step("right");
       expect(!endState && x()<s.rooms[0].gate,"bypassed partition");
       for(let t=0;t<80 && x()>2431 && !endState;t++) step("left");
       for(let t=0;t<160 && s.scene!=="vat";t++) step("down");
@@ -179,7 +223,8 @@ async function check() {
       await proceed("moonBase");
       expect(x()===2270 && !shared.lunar.rooms[0].chase && !anyScripted(),"missed local retry");
       for(let t=0;t<350 && !endState;t++) step("down");
-      expect(endState==="pursued","hiding stopped the lab pursuit");
+      captured("pursued");
+      expect(!shared.lunar.alarm,"assistant started the scanner meter");
       await proceed("moonBase");
       expect(x()===2270 && !shared.lunar.rooms[0].done,"missed pursuit retry");
       await startLevel("moonBase");
