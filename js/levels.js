@@ -209,6 +209,7 @@ const LEVELS = {
     player: { x: 374, y: 507, w: 56, h: 56, speed: 5.6, outfit: "space" },
     pit: { ...MODALS.fell, title: "One Giant Leap…", action: "Jump again in midair" },
     caught: { ...MODALS.dizzy, action: "Watch the drill lights" },
+    clipped: { ...MODALS.dizzy, title: "Close Shave!", action: "Jump over the cutter" },
     spotted: { ...MODALS.spotted, action: "Hold ↓ to hide" },
     netted: { ...MODALS.captured, action: "Dodge the patrol" },
     pursued: { ...MODALS.captured, action: "Slide over the gem" },

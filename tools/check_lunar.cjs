@@ -39,6 +39,15 @@ async function check() {
       function captured(reason) {
         expect(endState===reason && !running && !modalEl.classList.contains("hidden"), "missing capture card");
       }
+      // Two taps while sliding. Boost in midair over the fault, then
+      // somersault off the flat stretch before the rotary cutter.
+      function rampInputs(taps=[6070,7660]) {
+        return () => {
+          if (x()<taps[0] || !taps.length) return "rightdown";
+          taps.shift();
+          return "rightdownup";
+        };
+      }
       async function crossing(base, missCurtain = false) {
         const s = shared.lunar;
         // Release jump between takeoff and boost. Wait under an approaching
@@ -48,10 +57,11 @@ async function check() {
           [813,1505,1772,9165,9635,10160,11180,11960,12400,12900,13580,14070,14670,15220];
         const pauses = base ?
           [[695,85],[1420,172],[3174,332],[6270,1],[8144,45],[10205,81]] :
-          [[11850,80],[13500,20],[14620,115]];
+          [[11850,92],[13500,20],[14620,115]];
+        const ride=rampInputs();
         const stages = new Set(), points = new Set();
         let drift = false, inverted = false, inspected = false;
-        let launches=0, closeup=false;
+        let launches=0, boosted=false, vaulted=false, closeup=false;
         for (let t = 0; t < 5500 && !endState; t++) {
           const px = x();
           let input = "right";
@@ -67,7 +77,7 @@ async function check() {
           } else if (base && s.locks.some(p => p.charge < 36 && Math.abs(px-p.x)<44 && hoovesY(player) === p.y)) {
             input = "down";
           } else if (!base && px > 2660 && px < 8730) {
-            input = "rightdown";
+            input = ride();
           } else if (!base && px >= 16620) {
             input = "down";
           } else if (px >= taps[0]) {
@@ -76,7 +86,9 @@ async function check() {
           }
           const flying=s.coast;
           step(input);
-          if (!flying && s.coast) launches++;
+          if (!flying && s.coast && !s.flip) launches++;
+          if (s.coast && s.plume && px>5690 && px<6660) boosted=true;
+          if (s.flip && Math.abs(px-Lunar.cutter.x)<10) vaulted=true;
           if (s.scene==="discovery" && s.look>.95) closeup=true;
           if (savedSpot) points.add(savedSpot.spot[0]);
           if (s.support?.tide) drift = true;
@@ -97,7 +109,7 @@ async function check() {
           expect(inspected && inverted && s.locks.every(p => p.charge === 36), "skipped security");
           expect(stages.has("resonance") && s.drop > 250, "missed ore lift");
         } else {
-          expect(launches===3 && s.finds===7 && closeup, "missed crater launch, sample or close-up");
+          expect(launches===3 && boosted && vaulted && s.finds===7 && closeup, "missed ramp challenge, sample or close-up");
           expect(!s.collected && drift && stages.has("discovery") && stages.has("siphon") && s.reveal>=84, "missed surface beat");
         }
         return {ticks:tickCount, checkpoints:[...points], scenes:[...stages]};
@@ -127,7 +139,18 @@ async function check() {
       expect(endState==="pursued" && shared.lunar.finds===1 && shared.lunar.explorers[1].travel>50,"no chase in second bowl");
       await proceed("moon");
       expect(x()===4700 && shared.lunar.finds===1,"lost first delivery");
-      for (let t=0;t<600 && x()<8900 && !endState;t++) step("rightdown");
+      for (let t=0;t<600 && !endState && x()<7000;t++) step("rightdown");
+      captured("pit");
+      expect(shared.lunar.finds===3,"missed second sample before short jump");
+      await proceed("moon");
+      expect(x()===4700 && shared.lunar.finds===3,"fault retry lost the second seam");
+      const noVault=rampInputs([6070]);
+      for (let t=0;t<600 && !endState && x()<8400;t++) step(noVault());
+      captured("clipped");
+      await proceed("moon");
+      expect(x()===7000 && shared.lunar.finds===7,"cutter retry lost third seam");
+      const vault=rampInputs([7660]);
+      for (let t=0;t<600 && x()<8900 && !endState;t++) step(vault());
       expect(!endState && x()>=8900 && shared.lunar.finds===7,"could not launch from checkpoint");
       await startLevel("moon");
       opening();
@@ -144,17 +167,33 @@ async function check() {
           if(e.chase===1) notice=x();
         }
         captured("pursued");
-        expect(notice<e.site-180 && e.travel>50 && x()<e.x && !s.finds && !s.alarm,"late or missed pursuit");
+        expect(notice<e.site-180 && e.x<e.site && x()<e.x && !s.finds && !s.alarm,"explorer stopped at ore");
         expect(s.shields===Number(detour) && !s.guard,"shield blocked explorer contact");
         await startLevel("moon");
         opening();
       }
-      // Recover after being noticed. The explorer must stand far enough
-      // from the ore for a last-second slide, then let Momo pass.
+      // An alerted explorer overtakes a retreating runner, follows a
+      // jump into the air, and keeps closing when Momo flattens too soon.
+      for (const escape of ["left","rightup","down"]) {
+        const taps=[813,1505,1772];
+        const e=shared.lunar.explorers[0];
+        for (let i=0;i<900 && !endState;i++) {
+          if (e.chase) step(escape);
+          else if (x()>=taps[0]) {taps.shift();step("rightup");}
+          else step("right");
+        }
+        captured("pursued");
+        expect(e.chase>0 && !e.found,"evaded active explorer");
+        if (escape==="left") expect(e.x<e.p.crest && e.stepSpeed>level.player.speed,"failed to run uphill");
+        if (escape==="rightup") expect(e.lift>55 && !onGround(player),"missed aerial interception");
+        await startLevel("moon");
+        opening();
+      }
+      // An immediate slide at first sight can still save the day.
       const late=[813,1505,1772], explorer=shared.lunar.explorers[0];
       for(let i=0;i<950 && !endState && x()<3650;i++) {
         if(x()>=late[0]) {late.shift();step("rightup");}
-        else step(x()>3310 ? "rightdown" : "right");
+        else step(explorer.chase || explorer.found ? "rightdown" : "right");
       }
       expect(!endState && explorer.travel>50 && explorer.found && !explorer.chase && x()>explorer.x,"late slide failed");
       await startLevel("moon");
@@ -162,11 +201,12 @@ async function check() {
       // Take a high detour, then time a direct hit from the drill. The
       // resulting shield must still allow capture by the first patrol.
       const boost=[813,1505,1772,2300,2490,9165,9635,10160,11180,11960];
-      let wait=40, deflected=false;
+      const ride=rampInputs();
+      let wait=54, deflected=false;
       for(let i=0;i<2700 && !endState;i++) {
         if(!shared.lunar.scene && x()>=10900 && wait>0) {wait--;step("down");}
         else if(x()>=boost[0]) {boost.shift();step("rightup");}
-        else step(x()>2660 && x()<8730 ? "rightdown" : "right");
+        else step(x()>2660 && x()<8730 ? ride() : "right");
         if(shared.lunar.guard && Math.abs(x()-11745)<45) deflected=true;
       }
       captured("netted");

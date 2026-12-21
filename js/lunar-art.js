@@ -251,10 +251,89 @@ const LunarArt = (() => {
         ctx.restore();
       }
     }
-    for(let i=0;i<7;i++) {
-      const q=i/7, u=p.right+q*390, v=h(p.right)-Math.sin(q*1.6)*171;
-      star(u,v,3+1.6*wave(10,i),"#8fffee",.76);
+    // Follow the actual arc at each lip. On the second jump the trail
+    // kicks up again where the suit can give Momo a second burst.
+    const [vx,vy]=p.launch;
+    for(let t=4;t<=40;t+=5) {
+      const u=p.right+vx*t, v=h(p.right)+Lunar.flightY(vy,t);
+      star(u,v,3+1.6*wave(10,t),"#8fffee",.76);
     }
+  }
+
+  // The same rising pair of chevrons marks the tap in midair and the
+  // takeoff strip in the last crater. Neither is a solid platform.
+  function jumpTrail(x,y,vx,vy,steps) {
+    const pulse=(tickCount%48)/48;
+    for(let i=1;i<=13;i++) {
+      const f=i/13,t=steps*f;
+      const u=x+vx*t,v=y+Lunar.flightY(vy,t);
+      const a=Math.max(0,1-Math.abs(f-pulse)*6);
+      if(a) light(u,v,24,"66,232,255",a*.72);
+      oval(u,v,4+2*a,4+2*a,"#142651b5");
+      oval(u,v,2.5+2*a,2.5+2*a,a>.4?"#fffac0":"#85f7ffd4");
+      if(a) star(u,v,10,"#b8ffff",a);
+    }
+    ctx.save();
+    ctx.translate(x,y-30+6*wave(6));
+    light(0,0,56,"255,173,54",.55);
+    ctx.scale(1.45,1.45);
+    for (let i=0;i<2;i++) {
+      arrow(0,12*i+2,-Math.PI/2,"#3c1633");
+      arrow(0,12*i,-Math.PI/2,i===0?"#fff9af":"#ffbc45");
+    }
+    ctx.restore();
+  }
+
+  function cutter() {
+    const {x,y,r}=Lunar.cutter;
+    if (!visible(x,480)) return;
+    const launch=x-267;
+    for (let i=-3;i<=3;i++) {
+      const u=launch+i*26;
+      const glow=.55+.4*wave(5,-i*.6);
+      light(u,y+12,21,"63,231,255",glow*.75);
+      arrow(u,y+15,-Math.PI/2,"#acffff");
+    }
+    jumpTrail(launch,y-29,...Lunar.vault,51);
+
+    // A recessed rotary cutter. Only the exposed semicircle bites.
+    ctx.save(); ctx.translate(x,y);
+    light(0,-19,118,"255,44,18",.66+.14*wave(5));
+    ctx.save();
+    ctx.beginPath();ctx.rect(-r-3,-r-3,2*r+6,r+4);ctx.clip();
+    ctx.rotate(tickCount*.075);
+    oval(0,0,r-9,r-9,"#260e2f");
+    for(let i=0;i<14;i++) {
+      ctx.rotate(tau/14);
+      ctx.beginPath();
+      ctx.moveTo(-13,-r+14);ctx.lineTo(8,-r);ctx.lineTo(6,-r+13);
+      ctx.lineTo(-6,-r+18);ctx.closePath();
+      ctx.lineWidth=5;ctx.strokeStyle="#531734";ctx.stroke();
+      ctx.fillStyle="#ff6a33";ctx.fill();
+      line(-11,-r+13,8,-r,3,"#fff5a0");
+      line(0,-r+16,-4,-r+27,5,"#a95357");
+    }
+    oval(0,0,r-14, r-14,"#ff3828",5);
+    oval(0,0,r-28, r-28,"#e39e64",3);
+    ctx.restore();
+    for(let i=0;i<15;i++) {
+      const a=(tickCount*1.8+13*i)%31;
+      const u=-50-a*(1.9+Math.sin(i)),v=-8-a*(3+i%4)+.17*a*a;
+      if(v<0) line(u,v,u+4,v+3,2,i%2?"#ffc251":"#fff5ab");
+    }
+    metal(-89,0,178,27);
+    rect(-84,5,168,16,"#22182d");
+    for(let i=-5;i<6;i++) line(i*14-6,19,i*14+2,7,7,"#f9ab44");
+    oval(0,4,28,28,"#211331");
+    oval(0,4,24,24,"#a45648",3);
+    drawGrabwellPlate(0,4,1.35);
+    for (const d of [-1,1]) {
+      const u=d*78;
+      metal(u-9,-9,18,10);
+      oval(u,-10,7,7,"#ff5343");
+      light(u,-10,29,"255,40,15",.5+.46*wave(4));
+    }
+    ctx.restore();
   }
 
   function jewel(x,y,r) {
@@ -319,14 +398,32 @@ const LunarArt = (() => {
     if(!visible(home,470) && !visible(e.x)) return;
     const y=Lunar.height(p,e.x);
     ore(e);
-    const boxX=home+117;
+    const boxX=p.index===2 ? Lunar.cutter.x+132 : home+117;
     prop("box",boxX,Lunar.height(p,boxX)+6,74);
     drawGrabwellPlate(boxX,Lunar.height(p,boxX)-29,1.3);
     if(e.chase) {
+      const flying=ease(e.lift/45);
       const tilt=Math.atan((Lunar.height(p,e.x+6)-Lunar.height(p,e.x-6))/12);
-      ctx.save();ctx.translate(e.x,y);ctx.rotate(tilt);
-      oval(0,0,41,5,"#1c113e82");
+      oval(e.x,y,41-19*flying,5,"#1c113e82");
+      ctx.save();ctx.translate(e.x,y-e.lift);
+      ctx.rotate(tilt*.55*(1-flying)+e.dir*.16*flying);
       const h=Lunar.uniforms.explorer.height;
+      if(e.lift>0) {
+        ctx.save();ctx.scale(e.dir,1);
+        ctx.translate(-36,-67);ctx.rotate(.24);
+        const burn=27+7*wave(1.45);
+        light(0,22,50,"255,73,19",.8);
+        oval(0,11+burn*.76,8,burn,"#ff6636");
+        oval(0,10+burn*.5,5,burn*.72,"#ffe998");
+        metal(-11,-20,22,34);
+        rect(-10,9,20,4,"#ffbe57");
+        ctx.restore();
+      } else if(e.stepSpeed>3) {
+        for(let i=0;i<5;i++){
+          const a=(tickCount*1.8+4*i)%20;
+          oval(-e.dir*(24+2*a),-a*(1-a/20)*3,6-a*.25,3,"#ebcfff9f");
+        }
+      }
       Stride.draw("explorer",s.art.explorer,0,0,120,h,e.dir,e.travel||0,true,surveyFrames[5]);
       light(13*e.dir,-h,41,"255,32,21",.72+.25*wave(3));
       label(13*e.dir,-h-20,"!",25+12*(1-ease(e.chase/22)),"#ff7655");
@@ -448,6 +545,13 @@ const LunarArt = (() => {
         }
       }
     }
+    const fault=s.basins[1], lip=fault.right;
+    if(visible(lip+590,350) && (player.x<lip || s.boost)) {
+      const [vx,vy]=fault.launch;
+      const apex=Lunar.apexTick(vy);
+      jumpTrail(lip+vx*apex,Lunar.height(fault,lip)+Lunar.flightY(vy,apex)-22,vx,Lunar.boostSpeed,74);
+    }
+    cutter();
     for (const e of s.explorers) survey(s,e);
     for (const d of s.drills) {
       if (!visible(d.x)) continue;

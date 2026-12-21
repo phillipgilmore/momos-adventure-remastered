@@ -8,15 +8,19 @@ Ice World’s rocket lands in **Moonrise**. A hidden waste chute carries Momo th
 | --- | --- |
 | ![Momo crossing the first crater with Earth overhead](earthrise.webp) | ![A jetpack Warden searching above the Grabwell domes](outpost.webp) |
 
-Tap Jump again in the air for a burst from the suit. Landing refills the suit. Three blue stones hang high above the usual route. Spend a boost to reach one and it refills your jet and trails behind Momo. Each stone can absorb a drill strike or jam a searchlight when its meter fills. The shield stays on the Moon when she enters the airlock. Hold Down to brake and drop onto a drifting shelf. On the ground, the same button flattens Momo into her pillow pose.
+Tap Jump again in the air for a burst from the suit. Landing refills the suit. Three blue stones hang high above the usual route. Spend a boost to reach one and it refills your jet and trails behind Momo. Each stone can absorb a drill or cutter strike, or jam a searchlight when its meter fills. The shield stays on the Moon when she enters the airlock. Hold Down to brake and drop onto a drifting shelf. On the ground, the same button flattens Momo into her pillow pose.
 
 | Catching a sample | The discovery |
 | --- | --- |
 | ![A lunar surveyor reaching for a gemstone as Momo slides underneath](survey.webp) | ![Momo recoiling at her first glimpse of the base](discovery.webp) |
 
-At the first bank of blue arrows, hold **Right + Down**. Momo flattens out, picks up speed downhill and sails off the far rim. Keep both held to link the three craters. Release Down to steer in flight. Press it again to brake. You can also explore on foot and cross the gaps with jumps and boosts.
+Hold **Right + Down** through the craters. Tap **Space** or **Up** at the rising gold arrows. Release Right while holding Down to brake in the air.
 
-An explorer who spots Momo walking down the slope rushes to guard the pink ore. There’s still time to slide or flatten on it. The rock breaks and the explorer catches the jewel and forgets about Momo. Until then, touching her ends the attempt immediately, even with a shield. Jump past the ore intact and she’ll chase Momo up the bank. The collected samples survive retries and ride through the airlock ahead of her.
+1. **First bank** — Momo flattens out, slides through the pink ore and sails off the rim automatically.
+2. **Wide fault** — Ride the steeper bank. Tap Jump in midair to boost across the gap.
+3. **The cutter** — Stay flat through the ore. Tap Jump on the blue strip to somersault over the spinning teeth, then slide up the far bank.
+
+An explorer who sees Momo on foot can outrun her uphill and fire up her jets to intercept a jump. Hiding in place won’t shake her. Breaking the ore with a slide gets the explorer’s attention back on the jewel. Until then, touching her ends the attempt immediately, even with a shield. The collected samples survive retries and ride through the airlock ahead of Momo.
 
 The red drill lights fill before the bit comes down. Wait for it to retract, then run underneath. A searchlight takes a moment to identify Momo. Hide to let it sweep past. At the barred entrance, watch where the scrap comes from. Stand under the open chute and hold **Down**. The next suction cycle takes Momo with it.
 

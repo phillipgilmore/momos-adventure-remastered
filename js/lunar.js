@@ -12,14 +12,24 @@ const Lunar = (() => {
     [11500, 12530, 555], [12740, 13060, 469, 65], [13310, 13740, 381],
     [13990, 14760, 535], [15010, 15300, 526, -90], [15630, 17200, 515]
   ];
-  // Impact basins. Each knot is [world X, surface Y, optional slope].
-  // The painted rock and the physics sample the same contour.
+  // Each bank has its own takeoff velocity. First ride the whole bowl,
+  // then boost over the fault, then hop the cutter on the long runout.
+  // The rock and the physics sample the same [x, y, optional slope] knots.
   const bowls = [
-    [[2190,514],[2480,514],[2810,385],[3370,613],[3570,613],[4130,378,-.78]],
-    [[4450,421],[4700,303],[4960,435,.75],[5320,599],[5530,599],[6000,323,-.9]],
-    [[6610,425],[6740,462],[7000,312],[7320,492,.9],[7540,624],[7730,624],[8170,354,-1]]
+    {crest:2810,site:3370,launch:[8.8,-7.8],knots:[
+      [2190,514],[2480,514],[2810,385],[3370,613],[3570,613],[4130,378,-.78]]},
+    {crest:4700,site:5170,launch:[10,-8.6],knots:[
+      [4450,421],[4700,303],[4820,331,.65],[5020,552,.86],[5170,607],[5390,607],[5690,427,-1.14]]},
+    {crest:7000,site:7450,launch:[8.4,-4.8],knots:[
+      [6660,445],[6800,436,-.22],[7000,327],[7130,368,.45],[7290,531,.99],[7450,593],
+      [8100,593],[8300,530,-.52],[8460,418,-.97]]}
   ];
-  function contour(knots,index) {
+  const cutter={x:7980,y:593,r:60};
+  // The cue trails sample the same per-tick flight as the suit.
+  const gravity=.215, boostSpeed=-9.35, vault=[10.5,-7.65];
+  const flightY=(vy,t)=>vy*t+gravity*t*(t+1)/2;
+  const apexTick=vy=>Math.round(-vy/gravity);
+  function contour({knots,crest,site,launch},index) {
     const left=knots[0][0], right=knots.at(-1)[0];
     const heights=new Float32Array(right-left+1);
     for(let i=1;i<knots.length;i++) {
@@ -29,7 +39,7 @@ const Lunar = (() => {
         heights[j-left]=lerp(y,z,ease(t))+(b-a)*t*(1-t)*(u*(1-t)-v*t);
       }
     }
-    return {left,right,heights,top:heights[0],bottom:675,crest:[2810,4700,7000][index],index};
+    return {left,right,heights,top:heights[0],bottom:675,crest,site,launch,index};
   }
   function height(p,px) {
     return p.heights ? p.heights[clamp(Math.round(px)-p.left,0,p.right-p.left)] : p.top;
@@ -104,10 +114,12 @@ const Lunar = (() => {
       s.basins=bowls.map(contour);
       s.land.push(...s.basins);
       s.explorers=s.basins.map((p,i)=>{
-        const site=bowls[i].at(-3)[0];
-        return {p,site,home:site+174,x:site+174,dir:-1,chase:0,age:-1,found:!!(s.finds & (1<<i))};
+        const site=p.site;
+        return {p,site,home:site+174,x:site+174,dir:-1,chase:0,age:-1,
+          speed:0,lift:0,vy:0,found:!!(s.finds & (1<<i))};
       });
       s.sled=s.coast=false;
+      s.rolling=s.flip=0;
       s.tilt=0;
     }
     Pneumatics.begin(s,x());
@@ -179,7 +191,7 @@ const Lunar = (() => {
       s.fired = true;
       s.boost = false;
       s.plume = 21;
-      m.downwardForce = -9.35;
+      m.downwardForce = boostSpeed;
       m.squash = -.65;
       s.buffer = 0;
       burst(x(), feet(), "#a9fbff");
@@ -189,7 +201,8 @@ const Lunar = (() => {
       s.plume--;
       addEffect("puff", x() - m.facing * 20, feet(), -m.speed * .35, 2, 5, "#80f2ff");
     }
-    // Air braking gives the player a way to set down on a narrow, moving stone.
+    // Release forward to brake a launch. Holding Down through the flight
+    // keeps the slide ready for touchdown, including during a suit burst.
     if (keys.down && !s.coast && s.grace <= 0) {
       m.speed *= .63;
       m.downwardForce = Math.min(13, Math.max(m.downwardForce + 1.42, 1.8));
@@ -228,7 +241,8 @@ const Lunar = (() => {
     const belt = grounded && s.base && belts.find(([l,r,y]) => x() >= l && x() < r && hoovesY(m) === y);
     if (!s.base) {
       s.sled=!!(bowl && grounded && keys.down && run);
-      if (grounded || !keys.down || !run || jump) s.coast=false;
+      if (grounded || run!==1) s.coast=false;
+      s.rolling=s.sled && run>0 ? 6 : Math.max(0,s.rolling-1);
     }
     if (run && (!m.hidden || s.sled)) m.facing = run;
     if (s.sled) {
@@ -241,7 +255,18 @@ const Lunar = (() => {
     } else if (!s.coast) {
       m.speed = m.hidden ? 0 : toward(m.speed, run * level.player.speed, s.base ? 1.3 : grounded ? 1 : .65);
     }
-    if (s.buffer && s.grace && !m.hidden) {
+    if (s.buffer && s.rolling && grounded && run>0) {
+      // Tap Jump in a slide, or roll off Down and onto Jump. Keep enough
+      // forward speed to vault the cutter and catch the rising bank.
+      [m.speed,m.downwardForce]=vault;
+      m.hidden=s.sled=false;
+      s.coast=true;
+      s.flip=1;
+      s.rolling=s.grace=s.buffer=0;
+      m.squash=-.65;
+      kickDust([-2,-1]);
+      sound("pop");
+    } else if (s.buffer && s.grace && !m.hidden) {
       m.downwardForce = flip ? 12 : s.base ? -12 : -9.7;
       s.grace = s.buffer = 0;
       s.support = null;
@@ -283,14 +308,12 @@ const Lunar = (() => {
       }
     }
     // Keep her on the downhill and throw a fast pillow off the lip.
-    // Release Down to steer, then tap again to deploy the air brake.
     if (bowl && grounded && m.downwardForce===0 && under(bowl,x())) {
       m.y=height(bowl,x())-m.h;
       if (s.sled && x()>=bowl.right-12 && m.speed>6) {
-        m.downwardForce=-8.6;
-        m.speed=clamp(m.speed,8.8,10);
+        [m.speed,m.downwardForce]=bowl.launch;
         m.hidden=s.sled=false;
-        s.grace=0;
+        s.grace=s.rolling=0;
         s.coast=true;
         m.squash=-.82;
         burst(x(),feet(),"#bbfbff");
@@ -298,7 +321,7 @@ const Lunar = (() => {
       }
     }
     const old = feet();
-    m.downwardForce = clamp(m.downwardForce + (flip ? -.41 : s.base ? .41 : .215), -14, 14);
+    m.downwardForce = clamp(m.downwardForce + (flip ? -.41 : s.base ? .41 : gravity), -14, 14);
     m.y += m.downwardForce;
     s.support = null;
     const roof = s.base ? ceiling : 24;
@@ -329,6 +352,10 @@ const Lunar = (() => {
       const angle=s.support?.heights ? Math.atan(slope(s.support,x())) : 0;
       s.tilt=toward(s.tilt,angle,.12);
       if (s.support) s.coast=false;
+      if (s.flip) {
+        s.flip=s.support || s.flip>=45 ? 0 : s.flip+1;
+        s.spin=Math.PI*2*ease(s.flip/45);
+      }
     }
     if (m.y > VIEW_H) finish("pit");
   }
@@ -352,16 +379,41 @@ const Lunar = (() => {
     return Math.max(0,dx+radius)**2 + Math.max(0,dy+radius)**2 < radius**2;
   }
 
-  // A walker draws attention on the approach. Guard the far edge so even
-  // after the alert there's still room to slide onto the seam and make peace.
+  // Follow across the whole crater, including back up the approach.
+  // A suit burn lets the explorer pursue a jump without snapping to Momo.
+  function pursue(e,px) {
+    const {p}=e;
+    const returning=!under(p,px);
+    if (++e.chase===1) sound("scan");
+    const target=returning ? e.home : px;
+    if (target!==e.x) e.dir=Math.sign(target-e.x);
+    e.speed=returning ? 5 : Math.min(8.7+p.index,Math.max(3.6,e.speed)+.38);
+    const ground=height(p,e.x);
+    const next=toward(e.x,clamp(target,p.left,p.right),e.speed);
+    Stride.advance(e,next-e.x);
+    e.x=next;
+    const y=height(p,next);
+    if(e.lift) e.lift=Math.max(0,e.lift+y-ground);
+    const fly=!returning && Math.abs(px-next)<340 && height(p,px)-feet()>55;
+    const aim=fly ? clamp(y-feet()-24,0,y-154) : 0;
+    e.vy=toward(e.vy,clamp((aim-e.lift)*.18,-12,12),1.6);
+    e.lift=Math.max(0,e.lift+e.vy);
+    if (!e.lift) e.vy=0;
+    if (returning && next===e.home && !e.lift) {
+      e.chase=e.speed=0;
+      e.dir=-1;
+    }
+  }
+
   function prospect(s) {
     const px=x();
     for (const e of s.explorers) {
       if (e.age>=0) e.age++;
-      if (!e.found && s.support===e.p && player.hidden && Math.abs(px-e.site)<72) {
+      // A held slide counts on the landing tick, before the pose changes.
+      if (!e.found && s.support===e.p && keys.down && Math.abs(px-e.site)<72) {
         e.age=0;
         e.found=true;
-        e.chase=0;
+        e.chase=e.lift=e.vy=0;
         s.finds |= 1<<e.p.index;
         if (savedSpot) savedSpot.finds=s.finds;
         burst(e.site,height(e.p,e.site)-10,"#ffa3db");
@@ -373,16 +425,10 @@ const Lunar = (() => {
         sound("echo");
       }
       if (e.found) continue;
-      const missed=px>=e.site+72;
-      if (under(e.p,px) && (e.chase || missed || (!player.hidden && px>=e.site-255))) {
-        if (++e.chase===1) sound("scan");
-        if (px!==e.x) e.dir=Math.sign(px-e.x);
-        const speed=missed ? 9 : 2.6;
-        const next=toward(e.x,clamp(px,e.site+110,e.p.right),speed);
-        Stride.advance(e,next-e.x);
-        e.x=next;
-      }
-      if (touches("explorer",e.x,height(e.p,e.x))) return finish("pursued");
+      const sliding=keys.down && (s.coast || s.support===e.p);
+      const exposed=!sliding && px>=e.site-225-25*e.p.index;
+      if (e.chase || (under(e.p,px) && (exposed || px>=e.site+72))) pursue(e,px);
+      if (touches("explorer",e.x,height(e.p,e.x)-e.lift)) return finish("pursued");
     }
   }
 
@@ -407,6 +453,11 @@ const Lunar = (() => {
       const dx = (px - e.x) * e.dir;
       e.sees = !player.hidden && Math.abs(py - e.y + 46) < 68 && dx > -45 &&
         dx < (e.role === "scientist" ? 156 : 110);
+    }
+    if (!s.base) {
+      const dx=Math.max(0,Math.abs(px-cutter.x)-24);
+      const dy=Math.max(0,cutter.y-bodyBottom());
+      if (dx*dx+dy*dy<cutter.r**2) return equipmentHit(s,"clipped");
     }
     for (const d of s.drills) {
       const dx = Math.abs(d.x - px);
@@ -441,7 +492,7 @@ const Lunar = (() => {
   }
   function checkpoint(s) {
     if (player.downwardForce || player.lifted || s.alarm || endState) return;
-    const stops = s.base ? [590, 3175, 3320, 4735, 6160, 8145, 8260, 8850, 10200, 12595, 12730] : [1280, 2350, 4700, 7000, 8870, 10740, 12490, 14060, 15700];
+    const stops = s.base ? [590, 3175, 3320, 4735, 6160, 8145, 8260, 8850, 10200, 12595, 12730] : [1280, 2350, bowls[1].crest, bowls[2].crest, 8870, 10740, 12490, 14060, 15700];
     for (const at of stops) {
       if (x() < at || at <= (savedSpot?.spot[0] || 0)) continue;
       const y = s.base ? floor : height(s.land.find(p => under(p, at)),at);
@@ -549,5 +600,6 @@ const Lunar = (() => {
     animateMomo();
   }
 
-  return {map, solid, height, begin, scripted, tick, floor, ceiling, belts, inverted, ease, limit, uniforms, touches};
+  return {map, solid, height, begin, scripted, tick, floor, ceiling, belts, inverted, ease, limit,
+    uniforms, touches, cutter, flightY, apexTick, boostSpeed, vault};
 })();
