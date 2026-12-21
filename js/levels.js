@@ -233,6 +233,7 @@ const LEVELS = {
   },
   ruby: {
     name: "Ruby Mine",
+    viewHeight: 480, lookUp: 250,
     art: "art/ruby.png?27",
     collision: "maps/ruby_block.png?13",
     music: "sound/rubycave_music.mp3",
@@ -247,7 +248,7 @@ const LEVELS = {
       { box: [420, 300, 498, 334], hold: 38 },
       { box: [580, 240, 658, 274], hold: 38 },
       { box: [760, 300, 838, 334], hold: 38 },
-      { box: [940, 220, 1018, 254], hold: 38 },
+      { box: [940, 220, 1018, 254], hold: 88, relay: true },
       { box: [1120, 280, 1198, 314], hold: 38 },
       { box: [1300, 200, 1378, 234], hold: 38 },
       { box: [1480, 260, 1558, 294], hold: 38 },
@@ -261,7 +262,7 @@ const LEVELS = {
     parkedCarts: [1260, 2075],
     rubblePits: [
       { left: 1060, right: 1168, period: 235, offset: 45 },
-      { left: 1880, right: 1996, period: 224, offset: 135 }
+      { left: 1880, right: 1996, chuteX: 1861, period: 224, offset: 135 }
     ],
     rubyPortals: [
       { x: 11040, y: 102, rx: 45, ry: 43, color: "255, 222, 136", turn: 1 },
@@ -285,6 +286,7 @@ const LEVELS = {
       ["caveWarden", 480, 539, 245],
       ["rookie", 255, 550, 225, 315], ["rookie", 840, 550, 780, 910],
       ["rookie", 1400, 540, 1320, 1470], ["rookie", 2020, 540, 2000, 2030],
+      ["gateWarden", 1600, 348, 1360, 1880, "solar", 308, 418],
       // Two jet-pack sentries sweep the approaches while the gate elites hold the exits.
       ["gateWarden", 8660, 512, 8520, 8875, "earth", 440, 544],
       ["gateWarden", 8950, 221, 8790, 9270, "solar", 154, 245],
@@ -596,23 +598,20 @@ function deepRubyMine(mine) {
     { left: shaftRight, right: 12500 + extra, source: 6390, depth: galleryDepth }];
   const tracks = [
     { left: 2430, right: 3910, floor: 600, speed: 4.3 },
-    { left: 4300, right: 5135, floor: 920, speed: 4.1, stops: [[4640, 50]] },
-    { left: 5290, right: 6130, floor: 920, speed: 4.25, stops: [[5590, 58]] },
-    { left: 6390, right: 7255, floor: 1240, speed: 5.15,
+    { left: 4300, right: 5135, floor: 920, speed: 4.1, stops: [[4640, 50]], basketDock: true },
+    { left: 6390, right: 7255, floor: 1240, speed: 5.15, transfer: true,
       ramp: [[0, 0], [120, 0], [275, 125], [610, 125], [865, 255]] },
-    { left: 7390, right: 8220, floor: 1495, speed: 5.45,
+    { left: 7390, right: 8220, floor: 1495, speed: 5.45, receiver: true,
       ramp: [[0, 0], [115, 0], [195, 66], [645, 66], [830, 205]] }
-  ].map((track, index) => ({
-    ...track, start: track.left, shuttle: true, gated: true,
-    transfer: index === 1 || index === 3, receiver: index === 2 || index === 4
+  ].map(track => ({
+    ...track, start: track.left, shuttle: true, gated: true
   }));
   const pits = [...mine.rubblePits,
-    { left: 4450, right: 6100, chuteX: 4750, period: 219, offset: 22, floor: 920, mounted: true },
-    { left: 4450, right: 6100, chuteX: 5670, period: 187, offset: 102, floor: 920, mounted: true }
+    { left: 4450, right: 6100, chuteX: 4750, period: 219, offset: 22, floor: 920 }
   ];
-  const scanners = [[4560, 920], [4970, 920], [5510, 920], [5840, 920], [6015, 920],
+  const scanners = [[3250, 600], [4560, 920], [4970, 920],
     [7170, 1465], [8150, 1680]].map(([x, floor]) => ({ x, floor }));
-  const sorters = [[2860, 600], [3250, 600], [3595, 600], [6785, 1365], [7755, 1561]]
+  const sorters = [[2860, 600], [3595, 600], [6785, 1365], [7755, 1561]]
     .map(([x, floor]) => ({ x, floor }));
   const ledges = [[4050, 731, 4125, 750], [4165, 824, 4245, 843],
     [6270, 1035, 6345, 1054]];
@@ -621,9 +620,7 @@ function deepRubyMine(mine) {
   const signs = [{ x: 154, y: 368, title: "GRABWELL" },
     ...districts.map(part => ({ x: part.left + 51, y: part.floor - 52, title: part.title, color: part.color, mark: part.mark })),
     { x: 8346, y: 1648, mark: "restricted" },
-    { x: shaftRight + 94, y: galleryLanding - 52, mark: "restricted" },
-    { x: 6535 + extra, y: galleryDepth + 548, mark: "restricted" },
-    { x: 9340 + extra, y: 304 + galleryDepth, title: "◆ ↓    ☀ ↑" }];
+  ];
   const eastBox = ([x, y, right, bottom]) => [x + extra, y + galleryDepth, right + extra, bottom + galleryDepth];
   const placed = (x, y) => x >= end
     ? [x + extra, y + galleryDepth] : [x, y];
@@ -642,6 +639,12 @@ function deepRubyMine(mine) {
     const depth = galleryDepth;
     return { ...lift, x: lift.x + extra, high: lift.high + depth, low: lift.low + depth };
   });
+  // Two counterweighted pairs. Each landing is reachable even at the
+  // extremes, but riding the high basket makes the next leap much easier.
+  for (const [x,high,low,phase] of [[5320,748,872,0],[5525,700,810,112],
+    [5730,654,785,0],[5935,720,845,112]]) {
+    lifts.push({x,w:116,high,low,period:224,hold:27,phase,basket:true});
+  }
   return {
     ...mine, sections, depthShaft: { left: shaftLeft, right: shaftRight, top: shaftTop, bottom: galleryLanding },
     signs, ledges, mineTracks: tracks, rubblePits: pits,
@@ -649,14 +652,6 @@ function deepRubyMine(mine) {
     mineScanners: scanners, oreSorters: sorters, lifts, checkpoints,
     parkedCarts: mine.parkedCarts.filter(x => x < districts[0].left).map(x => { const [worldX, floor] = placed(x, 600); return { x: worldX, floor }; }),
     rubies: mine.rubies.filter(gem => gem.box[0] < districts[0].left || gem.box[0] >= end).map(gem => gem.box[0] >= end ? { ...gem, box: eastBox(gem.box) } : gem),
-    galleryMemories: [
-      { x: 6665 + extra, kind: "mother", glow: "237, 161, 218" },
-      { x: 7075 + extra, kind: "elder", glow: "249, 211, 141" },
-      { x: 7445 + extra, kind: "siblings", glow: "149, 223, 232" },
-      { x: 7745 + extra, kind: "courage", glow: "176, 165, 246" },
-      { x: 8050 + extra, kind: "crossroads", glow: "158, 218, 185" }
-    ],
-    galleryFloor: galleryDepth + 600,
     galleryWalk: galleryLanding,
     galleryChase: { gate: 8450 + extra, low: galleryDepth + 600, high: galleryDepth + 270 },
     rubyPortals: mine.rubyPortals.map(portal => ({ ...portal, x: portal.x + extra, y: portal.y + galleryDepth })),
@@ -667,7 +662,7 @@ function deepRubyMine(mine) {
         args[0] += extra;
         args[1] += extra;
       }
-      if (kind === "gateWarden") {
+      if (x >= end && kind === "gateWarden") {
         args[3] += galleryDepth;
         args[4] += galleryDepth;
       }

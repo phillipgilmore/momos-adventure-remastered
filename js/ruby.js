@@ -12,14 +12,17 @@ const Ruby = (() => {
   const stations=[
     {x:8970,steps:["hide"],light:rose},
     {x:9530,steps:["jump"],light:mint},
-    {x:10115,steps:["hide","jump"],light:gold}
+    {x:10115,steps:["left","hide"],light:gold}
   ];
+  const fence=1110, chargeTime=18;
   const files={
     rig:"ruby_mine/headframe.png", lantern:"ruby_mine/supply-crates.png",
-    ore:"ruby_mine/vein.png", seal:"ruby_mine/ritual-obelisk.png",
-    ancestor:"ruby_mine/ancestor-seated.png",
-    face:"lunar/portrait.webp", cub:"jungle/tiger.webp", child:"fall/momo.webp",
-    family:"leaf/reunion.webp", moon:"lunar/rock.webp", gear:"lunar/gear.webp"
+    ore:"ruby_mine/vein.png", chute:"ruby_mine/rubble-chute.png", cluster:"ruby_mine/geode-floor.png",
+    mine:"ruby_mine/extraction.webp", shrine:"ruby_mine/embrace.webp", sky:"ruby_mine/orrery.webp",
+    drill:"ruby_mine/breach.webp", ruby:"ruby_mine/ruby.png", cart:"ruby_mine/ore-cart.png",
+    sun:"cloud/sunset.webp", earth:"beach/lagoon.webp",
+    cub:"jungle/tiger.webp", child:"fall/momo.webp",
+    family:"leaf/reunion.webp", gear:"lunar/gear.webp"
   };
   async function load() {
     const art={};
@@ -31,7 +34,7 @@ const Ruby = (() => {
 
   function begin(art,retry) {
     shared.geode={art,scene:retry?null:"freight",age:0,flight:null,phrase:0,held:0,
-      camera:null,ward:0,exposure:0,quiet:0,
+      camera:null,ward:0,exposure:0,quiet:0,charge:0,opened:center()>fence? -100:null,
       songs:retry?rubyStorySeen.songs||0:0};
     if(!retry) player.y=-100;
     jumpHeld=keys.up;
@@ -132,6 +135,26 @@ const Ruby = (() => {
       }
     }
   }
+  // The security curtain samples ore from the fifth crystal. Redirect its
+  // light by settling that ruby. A missed landing on the patrol floor still
+  // has a second, much riskier option at the return terminal.
+  function atRelay() {
+    const [x,y,right]=level.rubies.find(g=>g.relay).box;
+    return (center()>x-17 && center()<right+17 && Math.abs(feet()-y)<5) ||
+      (center()>975 && center()<1060 && Math.abs(feet()-600)<5);
+  }
+  function security(s) {
+    if(s.opened!==null) return;
+    if(Math.abs(center()-fence)<player.w/2+4) return finish("zapped");
+    s.charge=atRelay() && player.hidden ? s.charge+1 : 0;
+    if(s.charge===1) sound("lunar/charge");
+    if(s.charge===chargeTime) {
+      s.opened=tickCount;
+      sound("lunar/lock");
+      spray(fence,102,"#a3fffa");
+      spray(center(),feet(),"#fff4ae");
+    }
+  }
   // The lower gallery has one last Grabwell lamp. It scans the underside
   // of the staircase only. Rest in the beam and it accepts her as ore.
   const lamp={x:11412,y:2652,floor:2840};
@@ -153,6 +176,7 @@ const Ruby = (() => {
     const s=state();
     if(s.scene || shared.rubyStory) return;
     if(s.ward) s.ward--;
+    security(s);
     inspect(s);
     player.jumpLimit=center()<2370?2.25:3;
     // Settle her into the descending cage on boarding. Hold the descent
@@ -168,14 +192,26 @@ const Ruby = (() => {
     }
     if(!rubyStorySeen.arrival || s.songs===stations.length) return;
     const next=stations[s.songs], dx=next.x-center();
-    if(dx>178) {s.held=0;return;}
+    // In the last memory the smaller foal gets left behind. Go back for
+    // her and flatten beside her, just as Mum did for Momo.
+    const lost=s.songs===2;
+    if(lost && Math.abs(dx-210)<39 && player.hidden) {
+      // A player who notices her straight away needn't walk past first.
+      s.waiting=true;
+      s.phrase=1;
+    }
+    if(lost && dx<=100) s.waiting=true;
+    if(dx>178 && !s.waiting) {s.held=0;return;}
     // A vertical crystal spans the catwalk until the pair agree. There
     // is no penalty for taking a moment or making a different gesture.
     if(dx<49) {player.x=next.x-49-player.w/2;player.speed=0;}
     const action=next.steps[s.phrase];
     const bow=player.hidden && onGround(player);
     const leap=player.downwardForce<0 && feet()<level.galleryWalk-28;
-    s.held=(action==="hide"?bow:leap) ? s.held+1 : 0;
+    const comfort=!lost || Math.abs(dx-210)<76;
+    const answer=action==="left" ? s.waiting && keys.left && dx>=152 :
+      action==="hide" ? bow && comfort : leap;
+    s.held=answer ? s.held+1 : 0;
     if(s.held<(action==="hide"?20:2)) return;
     s.held=0;s.phrase++;
     sound("cave/chime");
@@ -183,6 +219,7 @@ const Ruby = (() => {
     if(s.phrase===next.steps.length) {
       s.phrase=0;
       s.rang=tickCount;
+      s.waiting=false;
       rubyStorySeen.songs=++s.songs;
       if(s.songs===stations.length) s.ready=true;
     }
@@ -211,18 +248,38 @@ const Ruby = (() => {
     e.windup=0;e.netCooldown=100;
     return true;
   }
+  function reveal() {
+    if(!shared.rubyStory) return 0;
+    const age=tickCount-shared.rubyStory.start;
+    return ease((age-35)/87)*(1-ease((age-198)/80));
+  }
+  function zoom() {
+    const s=state();
+    if(s.scene==="gate") return 1+.52*ease((s.age-10)/103);
+    if(s.scene==="freight") return 1+.23*(1-ease((s.age-60)/62));
+    return 1-.16*reveal();
+  }
   function camera(view) {
     const s=state();
-    if(s.scene==="freight") view.y=0;
-    else if(center()<2325) view.y=clamp((player.y-270)*.45,0,150);
+    if(s.scene==="freight") view.y=Math.max(0,feet()-view.h*.77);
+    else if(center()<2325) view.y=clamp((feet()-270)*.94,-195,267);
     else if(center()<8270) {
       const cart=riddenShuttle() || s.flight?.target;
-      if(cart) view.y=cart.floor-433;
-    } else if(center()>8570 && center()<10560 && !shared.rubyStory) view.y=level.galleryWalk-323;
+      if(cart) view.y=cart.floor-view.h*.76;
+      else if(center()>5200 && center()<6100) view.y=clamp(feet()-300,398,575);
+    } else if(shared.rubyStory || center()>8570 && center()<10450) {
+      view.x+=view.w*.23*reveal();
+      view.y=level.galleryWalk-view.h*.76;
+    }
+    if(s.scene==="gate") {
+      const p=ease(s.age/79);
+      view.x=mix(view.x,s.gate.x-view.w/2,p);
+      view.y=mix(view.y,s.gate.y-view.h/2,p);
+    }
     const dt=tickCount-s.lastDraw;
     s.camera=s.camera==null ? view.y : mix(s.camera,view.y,1-.885**dt);
     s.lastDraw=tickCount;
-    view.y=clamp(s.camera,0,collision.height-view.h);
+    view.y=clamp(s.camera,-195,collision.height-view.h);
   }
 
 
@@ -267,73 +324,201 @@ const Ruby = (() => {
     }
   }
 
-  // Three distinct depths. Far cable cars drift behind the struts while
-  // the hot light at the lip of the pit stays tied to the running rails.
-  function works(view,d) {
-    const {art}=state(),t=tickCount,i=d.district;
-    const rgb=[gold,violet,mint][i];
-    const x0=Math.max(view.x,d.left), x1=Math.min(view.x+view.w,d.right);
-    if(x1<=x0) return;
-    const floorAtX=x=>{
-      const track=level.mineTracks.find(c=>x>=c.left && x<c.right+94);
-      return track ? mineTrackFloor(track,x-46) : x>d.pit[1]?d.exitFloor:d.floor;
-    };
-    ctx.save();ctx.beginPath();ctx.rect(d.left,view.y,d.right-d.left,view.h);ctx.clip();
-    const phase=view.x*.25, front=view.x*.09;
-    for(let k=-1;k<=5;k++) {
-      const index=Math.floor(view.x*.75/316)+k;
-      const x=index*316+phase, dir=index%2?1:-1;
-      const y=floorAtX(x)-130-55*cos(index*2.7);
-      ctx.save();ctx.globalAlpha=.43;
-      frame(art.moon,[0,667,616,309],x,y+160,460+80*sin(index*6.7),dir);
-      if(index%3) frame(art.moon,[625,686,520,292],x+85,y+76,188+47*sin(index),dir);
-      else image(art.ore,x+17,y+90,249);
+  function wash(view,color) {
+    ctx.fillStyle=color;
+    ctx.fillRect(0,0,view.w,view.h);
+  }
+
+  // Scroll through the drilling works, then back past the other face of
+  // the vein as the rails double back. The drill bites into the cut.
+  function works(view) {
+    const {art}=state(),t=tickCount;
+    const lower=ease((view.x-3820)/1110);
+    const h=600,w=h*art.mine.width/art.mine.height;
+    const x=(view.w-w)*ease((view.x+750)/4240),y=-clamp((view.y+195)*.087,0,h-view.h);
+    const width=h*art.drill.width/art.drill.height;
+    const u=(view.w-width)*ease((view.x-3990)/3710);
+    if(lower<1) ctx.drawImage(art.mine,x,y,w,h);
+    if(lower>0) {
+      ctx.save();ctx.globalAlpha=lower;
+      ctx.drawImage(art.drill,u,y,width,h);
       ctx.restore();
-      light(x,y,230,rgb,.28);
     }
-    const rail=d.floor-315;
-    for(const h of [rail,rail+8]) stroke(x0,h,x1,h,4,"#1a112e");
-    for(let k=0;k<6;k++) {
-      const x=d.left+(t*(.91+.18*i)+k*449)%2680;
-      if(x<x0-50 || x>x1+50) continue;
-      const y=rail+65+4*sin(t*.065+k);
-      for(const a of [-1,1]) stroke(x,rail,x+23*a,y-22,3,"#241332");
-      frame(art.gear,[575,579,400,406],x,y,49);
-      drawGrabwellPlate(x,y-21,.73);
-      light(x,y+2,44,rgb,.68);dot(x,y,3,"#fff5c3");
+    const drill=mix(x+w*.668,u+width*.946,lower),bore=y+h*mix(.42,.46,lower);
+    const heat=Math.max(0,sin(t/17))*Math.abs(1-2*lower);
+    light(drill,bore,104,gold,heat*.55);
+    for(let i=0;i<17;i++) {
+      const p=(t*.042+i*.37)%1;
+      star(drill-52*p,bore-43*p*sin(i*7)+57*p*p,2+i%4,"#fff4a4",heat*(1-p));
     }
-    for(let k=-1;k<5;k++) {
-      const x=(Math.floor(view.x*.91/393)+k)*393+front;
-      const y=floorAtX(x);
-      ctx.save();ctx.globalAlpha=.8;
-      for(const a of [0,49]) {
-        stroke(x+a,y-650,x+a,y+46,12,"#170e26");
-        stroke(x+a-4,y-650,x+a-4,y+46,2,"#875773");
+    wash(view,"rgba(24,9,47,"+(.32+ease(view.y/1500)*.08)+")");
+    const shade=ctx.createLinearGradient(0,0,0,view.h);
+    shade.addColorStop(0,"#160d3300");shade.addColorStop(.68,"#12082864");shade.addColorStop(1,"#10062299");
+    wash(view,shade);
+    // Near cable carrying sealed ore. Ends at the open basket crossing.
+    if(view.x>1830 && view.x<4500) {
+      const v=37-sin(view.x/700)*19;
+      ctx.save();ctx.globalAlpha=.65*ease((view.x-1830)/320)*ease((4500-view.x)/335);
+      for(const dy of [0,6]) stroke(0,v+dy,view.w,v+dy,3,"#200f28");
+      for(let i=-1;i<3;i++) {
+        const u=(t*.9-view.x*.66)%410+i*410;
+        if(u+view.x>4850) continue;
+        for(const d of [-1,1]) stroke(u,v,u+19*d,v+37,3,"#2e132f");
+        frame(art.gear,[575,579,400,406],u,v+73,46);
+        drawGrabwellPlate(u,v+52,.7);
+        light(u,v+73,33,gold,.77);dot(u,v+73,2,"#fff6ca");
       }
-      for(let j=0;j<11;j++) {
-        const yy=y-65*j;
-        stroke(x,yy,x+48,yy-64,6,"#261935");
-        stroke(x,yy-64,x+48,yy,6,"#261935");
-      }
-      image(art.rig,x+25,y-156,162);
-      const a=sin(t/70+k)*.42;
-      ctx.translate(x+25,y-145);ctx.rotate(a);
-      const beam=ctx.createLinearGradient(0,0,0,228);
-      beam.addColorStop(0,"rgba("+rgb+",.39)");beam.addColorStop(1,"rgba("+rgb+",0)");
-      ctx.fillStyle=beam;ctx.beginPath();ctx.moveTo(-7,0);ctx.lineTo(-80,228);
-      ctx.lineTo(80,228);ctx.lineTo(7,0);ctx.fill();
-      light(0,0,54,rgb,.88);dot(0,0,6,"#ffefba");ctx.restore();
+      ctx.restore();
     }
-    ctx.fillStyle="#150c2c42";ctx.fillRect(x0,view.y,x1-x0,view.h);
+    for(let i=0;i<45;i++) {
+      const f=(t*.004+i*.173)%1;
+      const u=((i*481+5000-view.x*.47)%870)-33;
+      star(u+sin(i+f*6)*13,view.h*(1-f),1+i%3,"#ffc5aa",sin(f*PI)*.68);
+    }
+  }
+
+  function basket(x,y,w) {
+    ctx.save();ctx.translate(x,y);
+    for(const u of [10,w-10]) {
+      stroke(u,-570,u,9,6,"#251529");
+      stroke(u-1,-570,u-1,9,1.5,"#d79966");
+      for(let j=0;j<7;j++) {
+        const v=-24-j*63;
+        stroke(u-3,v,u+3,v,5,"#73334a");
+        stroke(u-3,v-2,u+3,v-2,1.4,"#ffd290");
+      }
+    }
+    ctx.save();ctx.scale(w/92,1);
+    drawCartOre(0,-6);ctx.restore();
+    // Reuse the reinforced Grabwell wagon tub without the wheels.
+    frame(state().art.gear,[42,673,461,177],w/2,52,w+6);
+    stroke(1,2,w-1,2,3,"#fff3ad");
+    drawGrabwellPlate(w/2,32,1.1);
+    light(w/2,1,54,gold,.28);
+    for(const u of [5,w-5]) {
+      dot(u,3,5,"#743949");dot(u,3,2.5,"#fff2b6");
+    }
     ctx.restore();
   }
+
+  function sanctuary(view) {
+    const s=state(),story=shared.rubyStory,t=tickCount;
+    const age=story?t-story.start:rubyStorySeen.arrival?500:0;
+    const open=ease((age-42)/80);
+    const stars=ease((view.x-9580)/590);
+    const h=view.h*1.06,w=h*s.art.shrine.width/s.art.shrine.height;
+    const x=(view.w-w)*ease((view.x-8240)/1700),y=-h*.017;
+    const kiss=x+w*.447, brow=y+h*.36;
+    wash(view,"#110924");
+    if(stars<1) {
+      ctx.save();
+      ctx.globalAlpha=(.045+.955*open)*(1-stars);
+      ctx.drawImage(s.art.shrine,x,y,w,h);
+      ctx.restore();
+      const pulse=.5+.5*sin(t*.09);
+      const goldLight=ease((age-27)/46)*(1-stars);
+      light(kiss,brow,108+26*pulse,gold,goldLight*.67);
+      star(kiss,brow,(13+11*pulse),"#fffcc9",goldLight);
+      for(const [u,v] of [[.404,.65],[.564,.61],[.504,.068]]) {
+        const a=goldLight*ease((age-87)/43);
+        light(x+w*u,y+h*v,63,gold,.65*a);
+        star(x+w*u,y+h*v,13+10*pulse,"#fffcd4",a);
+      }
+      if(story && age>105) {
+        const f=ease((age-105)/67);
+        ctx.save();ctx.globalAlpha=1-ease((age-210)/55);
+        cord(kiss,brow,center()-view.x,feet()-view.y-33,f);
+        const u=mix(kiss,center()-view.x,f);
+        const v=mix(brow,feet()-view.y-33,f)+36*sin(f*PI);
+        light(u,v,63,gold,.74);leaf(u,v,1.2,-f*7);
+        ctx.restore();
+      }
+    }
+    if(stars>0) {
+      const height=view.h*1.07,width=height*s.art.sky.width/s.art.sky.height;
+      const u=(view.w-width)*ease((view.x-9860)/3200),v=-.06*(view.y-1980);
+      ctx.save();ctx.globalAlpha=stars;
+      ctx.drawImage(s.art.sky,u,v,width,height);
+      const a=u+width*.507,b=v+height*.134;
+      for(let j=0;j<4;j++) {
+        const r=78+j*61,theta=j*9+t*.003*(5-j);
+        loop(a,b,r,.33*r,"#ffd58673",.85);
+        const px=a+cos(theta)*r,py=b+sin(theta)*r*.33;
+        dot(px,py,3+j,"#ffdea2");light(px,py,23,gold,.97);
+      }
+      star(a,b,27+6*sin(t*.07),"#fffacd",1);
+      ctx.restore();
+    }
+    const g=ctx.createLinearGradient(0,0,0,view.h);
+    const dark=.32*open*(1-reveal())+.12*stars;
+    g.addColorStop(0,"rgba(17,9,40,"+dark+")");
+    g.addColorStop(.46,"rgba(18,6,44,"+dark+")");
+    g.addColorStop(.75,"rgba(24,8,44,"+(.71-reveal()*.33)+")");
+    g.addColorStop(1,"#100b25ed");
+    wash(view,g);
+    for(let j=0;j<64;j++) {
+      const f=(t/280+j*.141)%1;
+      const u=(j*134.8-view.x*.39+5600)%(view.w+19);
+      star(u+12*sin(f*tau),view.h*(1-f),2+j%5,"#ffebb5",(.1+.73*open)*sin(f*PI));
+    }
+  }
+
+  // The thin inlaid viaduct replaces the mine's steel decking here.
+  function bridge(view) {
+    const t=tickCount,y=level.galleryWalk;
+    const left=level.depthShaft.right,right=10420;
+    if(view.x>right || view.x+view.w<left) return;
+    ctx.save();ctx.translate(left,y);
+    const w=right-left;
+    ctx.beginPath();ctx.rect(0,-11,w,370);ctx.clip();
+    const inlay=ctx.createLinearGradient(0,0,0,44);
+    for(const [stop,c] of [[0,"#ffe9ab"],[.07,"#d19264"],[.11,"#644055"],[.4,"#322346"],[.53,"#9c6262"],[.62,"#341d3d"],[1,"#160b2c"]]) inlay.addColorStop(stop,c);
+    ctx.fillStyle=inlay;ctx.fillRect(0,0,w,33);
+    for(let x=0;x<w+1;x+=150) {
+      if(x+left<view.x-165 || x+left>view.x+view.w+46) continue;
+      for(const d of [-1,1]) {
+        ctx.beginPath();ctx.moveTo(x+d*76,28);ctx.quadraticCurveTo(x+d*6,46,x+d*6,131);
+        ctx.lineTo(x+d*6,290);ctx.lineWidth=13;ctx.strokeStyle="#231631";ctx.stroke();
+        ctx.lineWidth=1.8;ctx.strokeStyle="#966054";ctx.stroke();
+        stroke(x,19,x+d*29,5,2,"#d99a63");
+        stroke(x,19,x+d*29,27,2,"#d99a63");
+      }
+      const lit=rubyStorySeen.arrival || shared.rubyStory && t-shared.rubyStory.start>144;
+      paintMineFacet([[x-13,17],[x,3],[x+13,17],[x,36]],"#472644","#f6b767",2);
+      paintMineFacet([[x-6,18],[x,9],[x+6,18],[x,27]],lit?"#ff6477":"#922852");
+      if(lit) {
+        light(x,16,36,gold,.55+.2*sin(x+t/13));
+        star(x,13,5,"#fff6c6",.9);
+      }
+    }
+    ctx.restore();
+    if(view.x<8570) {
+      // The lift header is solid down to just over Momo's head.
+      const bottom=y-82;
+      const shade=ctx.createLinearGradient(left,0,left+70,0);
+      shade.addColorStop(0,"#301a33");shade.addColorStop(.59,"#4c2a44");shade.addColorStop(1,"#25142d");
+      for(let v=bottom;v>bottom-800;v-=56) {
+        const w=61+8*sin(v);
+        paintMineFacet([[left,v],[left,v-56],[left+w,v-56],[left+65,v]],shade,"#250f29",2);
+        stroke(left+w-3,v-56,left+62,v,2,"#b97c59");
+        stroke(left+9,v,left+9,v-55,2,"#d68a56");
+      }
+      drawMineLiftDeck(left-3,bottom-18,75,18);
+      light(left+35,bottom,53,gold,.41);
+    }
+  }
+
   function landscape(view) {
-    const s=state(),art=s.art,t=tickCount;
+    const s=state(),{art}=s,t=tickCount;
+    const depth=ease((view.y-1530)/312);
+    if(depth<1) {
+      works(view);
+      wash(view,"rgba(14,5,28,"+depth+")");
+    } else sanctuary(view);
     ctx.save();ctx.translate(-view.x,-view.y);
-    for(const d of level.sections) if(d.pit) works(view,d);
     if(view.x<2260) {
       for(const [x,w] of [[490,315],[916,175],[1570,368],[2173,245]]) {
-        ctx.save();ctx.globalAlpha=.67;image(art.ore,x,602,w);ctx.restore();
+        image(art.ore,x,602,w);
         light(x,519,210,rose,.39);
         if(w<200) continue;
         const u=x-w*.42;
@@ -342,36 +527,153 @@ const Ruby = (() => {
       }
       if(view.x<300) image(art.rig,85,102,192);
     }
+    for(const pit of level.rubblePits) {
+      const x=pit.chuteX ?? (pit.left+pit.right)/2,y=(pit.floor??600)-357;
+      if(x<view.x-80 || x>view.x+view.w+80) continue;
+      for(const u of [x-42,x+42]) {
+        stroke(u,y-650,u,y-91,6,"#2b1127");
+        stroke(u-1,y-650,u-1,y-91,1.4,"#d48c67");
+      }
+      image(art.chute,x,y,115);
+      drawGrabwellPlate(x,y-37,.85);
+    }
     if(view.x<8560 && view.x+view.w>7900) {
-      for(let i=0;i<6;i++) {
+      for(let i=0;i<5;i++) {
         const x=8448+(i%2?1:-1)*140,y=1735+i*127;
-        image(i<2?art.ore:art.seal,x,y,105);
-        light(x,y-40,130,i<2?rose:mint,.54);
+        if(i<2) image(art.ore,x,y,105);
         light(8446,y,72,i<2?gold:violet,.3+.18*sin(t/12+i));
       }
     }
-    if(view.x+view.w>8510) {
-      // A continuous, moving curtain of crystal light behind the carvings.
-      ctx.save();ctx.beginPath();ctx.rect(8500,2020,5800,1100);ctx.clip();
-      ctx.globalCompositeOperation="screen";
-      for(let i=0;i<25;i++) {
-        const x=view.x+i*53-(view.x%53), y=2256+sin(x*.007+t*.019)*48;
-        const g=ctx.createLinearGradient(0,y,0,y+655);
-        const c=cos(x*.007+t*.012)>0?mint:violet;
-        g.addColorStop(0,"rgba("+c+",0)");g.addColorStop(.42,"rgba("+c+",.17)");g.addColorStop(1,"rgba("+c+",0)");
-        const bend=72*sin(t*.019+x*.005);
-        ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x+bend,y+180,x-41,y+400,x-100,y+655);
-        ctx.strokeStyle=g;ctx.lineWidth=43+12*sin(t/29+i);ctx.stroke();
-      }
-      ctx.restore();
-      for(let j=0;j<5;j++){
-        const m=level.galleryMemories[j];
-        if(Math.abs(m.x-view.x-540)>790) continue;
-        light(m.x,2660,247,m.glow,.55);
-        if(j<4) image(art.seal,m.x+173,2840,85);
+    bridge(view);
+    if(view.x<10490 && view.x+view.w>10434) {
+      const x=10434,y=level.galleryWalk;
+      stroke(x+6,y,x+6,2710,12,"#382040");
+      stroke(x+6,y,x+6,2710,2,"#da9466");
+      drawMineLiftDeck(x-4,y,20,15);
+    }
+    ctx.restore();
+  }
+
+  // Exposed edges of the carved flight, with the interrupted lower step
+  // following the same tunnel cut as the collision map.
+  const terraces=[
+    [10890,2540,11250],[11250,2596,11570],[11570,2652,11750],
+    [11750,2710,12090],[12090,2580,12330],[12330,2520,12570],
+    [12570,2460,12810],[12810,2416,13270],[12410,2798,13810]
+  ];
+  function frieze(view) {
+    if(view.x+view.w<10890) return;
+    ctx.save();ctx.translate(-view.x,-view.y);
+    for(const [x,y,end] of terraces) {
+      if(x>view.x+view.w || end<view.x || y>view.y+view.h || y+40<view.y) continue;
+      const goldEdge=y<2652;
+      const rim=goldEdge?"#ffd493":"#99f9eb";
+      const ink=goldEdge?"#d59463":"#62baba";
+      const g=ctx.createLinearGradient(0,y,0,y+36);
+      g.addColorStop(0,rim);g.addColorStop(.11,ink);
+      g.addColorStop(.18,"#372040");g.addColorStop(.82,"#572e58");g.addColorStop(1,"#29182f");
+      ctx.fillStyle=g;ctx.fillRect(x,y,end-x,35);
+      stroke(x,y+30,end,y+30,1.6,ink);
+      const n=Math.round((end-x)/74);
+      for(let j=0;j<n;j++) {
+        const u=x+(end-x)*(j+.5)/n,v=y+18;
+        for(const d of [-1,1]) {
+          stroke(u+9*d,v,u+26*d,v,1,ink);
+          dot(u+26*d,v,1.8,rim);
+        }
+        paintMineFacet([[u-10,v],[u,v-11],[u+10,v],[u,v+11]],"#2a1b3b",ink,1.6);
+        dot(u,v,3.3,rim);
+        star(u,v,7,rim,Math.max(0,sin(tickCount*.04+u*.014)));
       }
     }
     ctx.restore();
+  }
+
+  // A moving sliver of the other side remains visible within each gate.
+  function windows(view) {
+    for(const [cx,floor,width] of [[11660,2840,218],[13100,2798,228],[13690,2798,243]]) {
+      const x=cx-view.x,y=floor-view.y;
+      if(x< -145 || x>view.w+145 || y>view.h+100) continue;
+      image(state().art.cluster,x,y,width);
+      crystalGlint(x+19,y-56,x*.003,8,"#fffad1",mint);
+    }
+    frieze(view);
+    for(const g of level.rubyPortals) {
+      const x=g.x-view.x,y=g.y-view.y,t=tickCount;
+      if(x<-160 || x>view.w+160) continue;
+      const sun=g.turn>0,r=g.rx;
+      const {art}=state();
+      ctx.save();ctx.translate(x,y);
+      light(0,0,r*2.7,g.color,.45);
+      ctx.save();
+      ctx.beginPath();ctx.ellipse(0,0,r,g.ry,0,0,tau);ctx.clip();
+      const dx=sin(t/142);
+      if(sun) ctx.drawImage(art.sun,52+32*dx,103,397,397,-r,-r,2*r,2*r);
+      else ctx.drawImage(art.earth,790+248*dx,0,724,724,-r,-r,2*r,2*r);
+      for(let j=0;j<6;j++) {
+        const f=(j*.167+t*.005)%1;
+        loop(0,0,r*f,g.ry*f,"rgba(255,255,201,"+f*.72+")",1.5);
+      }
+      ctx.restore();
+      runes(0,0,r/101,g.color,.91);
+      for(let i=0;i<3;i++) {
+        const a=i*tau/3+t*.014*g.turn;
+        const u=cos(a)*(r+26),v=sin(a)*(r+26);
+        light(u,v,24,g.color,.79);star(u,v,10,"#ffface",1);
+      }
+      ctx.restore();
+    }
+  }
+
+  function curtain() {
+    const s=state(),t=tickCount,off=s.opened!==null;
+    const [x,y,right]=level.rubies.find(g=>g.relay).box;
+    const cx=(x+right)/2,g=s.charge/chargeTime;
+    const power=off?1-ease((t-s.opened)/26):1;
+    const c=off?mint:rose;
+    const cable=(a,b,u,v)=>{
+      stroke(a,b,u,v,7,"#21132e");stroke(a,b,u,v,2.2,off?"#5bdad8":"#ffc159");
+      for(let j=0;j<5;j++) {
+        const p=(j*.2+t*.014)%1;
+        dot(mix(a,u,p),mix(b,v,p),3,"#fff6bf");
+      }
+    };
+    cable(cx,y+26,fence,y+26);
+    cable(1017,600,fence,600);
+    stroke(974,599,1060,599,5,"#ffe37d");
+    for(const [u,v] of [[cx,y+18],[1017,599]]) {
+      light(u,v,67,gold,.48);
+      loop(u,v,54,21,off?"#52ffe4":"#ffcf6c",2.5);
+      if(!off) {
+        for(const d of [-1,1]) {
+          const z=v-55+6*sin(t/9);
+          stroke(u,z,u+9*d,z-8,4,"#ffe58d");
+        }
+      }
+      if(g>0 && power>0) {
+        const a=mix(u,fence,g),b=mix(v,99,g);
+        stroke(u,v,a,b,6,"rgba(96,255,249,"+power*.64+")");
+        stroke(u,v,a,b,2,"rgba(255,255,219,"+power+")");
+        light(a,b,48,mint,.85*power);
+      }
+    }
+    stroke(fence,0,fence,95,12,"#2a102c");
+    drawMineLiftDeck(fence-29,73,58,30);
+    drawGrabwellPlate(fence,86,1.1);
+    if(!off) {
+      stroke(fence,101,fence,600,17,"#fe144674");
+      stroke(fence,101,fence,600,8,"#ff1745");
+      stroke(fence,101,fence,600,2,"#fff4b0");
+      for(let i=0;i<7;i++) {
+        const v=107+((t*2+71*i)%485);
+        loop(fence,v,10,4,"#ffae7d");
+        light(fence,v,64,rose,.48);
+      }
+    }
+    for(const v of [103,599]) {
+      light(fence,v,65,c,.86);dot(fence,v,7,off?"#9bffef":"#ffecad");
+    }
+    if(off && power>0) loop(fence,107,69*(1-power),69*(1-power),"rgba(154,255,236,"+power+")",3);
   }
 
   function crystal(x,y,w,st) {
@@ -388,6 +690,22 @@ const Ruby = (() => {
         const u=x+22+i*17;
         stroke(u,y+7,u-5,y+15,2.4,"#550b42");stroke(u-5,y+15,u+2,y+22,2.4,"#550b42");
       }
+    }
+  }
+
+  function wagon(x,y,angle,cover=false) {
+    const pic=state().art.cart;
+    // Separate the painted hubs so their rotation follows real travel,
+    // including stops, backwards motion and the rocking receiver.
+    ctx.drawImage(pic,0,0,285,110,x+2,y-5,88,21);
+    if(cover) return;
+    ctx.drawImage(pic,0,110,285,131,x,y+15,92,29);
+    drawGrabwellPlate(x+46,y+31,1.12);
+    for(const u of [76,208]) {
+      ctx.save();ctx.translate(x+46+(u-142)*.335,y+45);
+      ctx.rotate(angle);
+      ctx.drawImage(pic,u-46,241,92,92,-11,-11,22,22);
+      ctx.restore();
     }
   }
 
@@ -424,7 +742,7 @@ const Ruby = (() => {
     const s=state(),t=tickCount,y=level.galleryWalk;
     for(const [i,b] of stations.entries()) {
       const x=b.x;
-      if(x<view.x-135 || x>view.x+view.w+110) continue;
+      if(x<view.x-135 || x>view.x+view.w+110 || !rubyStorySeen.arrival) continue;
       const open=i<s.songs, singing=i===s.songs && rubyStorySeen.arrival;
       const a=singing?1:open?.68:.23;
       stroke(x,y+16,x,y+221,2,"rgba("+b.light+","+.43*a+")");
@@ -441,7 +759,20 @@ const Ruby = (() => {
           leaf(x+u*cos(2.4*j),y-85+u*sin(2.4*j),pulse*.56,t*.1+j);
         }
       }
-      if(open) {leaf(x,y-31+4*sin(t/12),1.23,-.58);continue;}
+      if(open) {
+        leaf(x,y-31+4*sin(t/12),1.23,-.58);
+        if(i===s.songs-1 && i<2 && t-s.rang<107) {
+          // Mum demonstrates the same lesson in a brief living memory.
+          const f=(t-s.rang)/107,a=ease(f*6)*ease((1-f)*4);
+          const u=x+62+f*195,v=y-142-29*f;
+          ctx.save();ctx.globalAlpha=a;
+          light(u,v-66,140,gold,.7);
+          frame(s.art.family,i===0?[15,145,611,382]:[639,28,615,521],u,v,178);
+          PictureCue.heart(u,v-127-f*28,13,a);
+          ctx.restore();
+        }
+        continue;
+      }
       // A prism of cold light cut through the whole height of the walkway.
       const h=level.galleryWalk-2240;
       const g=ctx.createLinearGradient(x-34,0,x+34,0);
@@ -453,14 +784,28 @@ const Ruby = (() => {
       const action=b.steps[s.phrase], phase=t%108;
       const leap=action==="jump"?sin(PI*clamp((phase-13)/63,0,1)):0;
       const flat=action==="hide" && phase>29 && phase<96;
-      foal(x+47,y-11-107*leap,flat?92:69,flat?2:leap>0?1:0);
+      if(i===2) {
+        const u=x-210;
+        const fret=s.waiting?2*sin(t*.63):0;
+        foal(u+fret,y-3,73,2,1);
+        if(s.waiting) {
+          const h=1-s.held/20;
+          light(u,y-23,66,gold,.38);
+          for(const d of [-1,1]) stroke(u+24*d,y-44,u+33*d,y-53-3*sin(t*.3),2,"#fff4a4");
+          PictureCue.heart(u,y-64-19*(1-h),11,1-h);
+        }
+      } else foal(x+47,y-11-107*leap,flat?92:69,flat?2:leap>0?1:0);
       for(let j=0;j<b.steps.length;j++) {
         const xx=x+(j-(b.steps.length-1)/2)*33, yy=y-135;
         dot(xx,yy,15,"#2c143b");loop(xx,yy,15,15,"#ffe198",2);
         if(j<s.phrase) leaf(xx,yy,.73,-.64);
         else {
           const dy=b.steps[j]==="jump"?-6:6;
-          for(const d of [-1,1])stroke(xx,yy+dy,xx+d*7,yy-dy,3,j===s.phrase?"#fffcd8":"#b88fa6");
+          const color=j===s.phrase?"#fffcd8":"#b88fa6";
+          for(const d of [-1,1]) {
+            if(b.steps[j]==="left") stroke(xx-6,yy,xx+6,yy+d*7,3,color);
+            else stroke(xx,yy+dy,xx+d*7,yy-dy,3,color);
+          }
         }
       }
     }
@@ -474,6 +819,7 @@ const Ruby = (() => {
       drawMineLiftDeck(23,y,115,25);drawGrabwellPlate(81,y+12,1.2);
       light(78,y-21,108,gold,.4);
     }
+    if(view.x+view.w>880 && view.x<1190) curtain();
     if(view.x<8430) {
       for(const part of level.sections) if(part.pit && part.left<view.x+view.w && part.right>view.x) {
         const [lo,hi]=part.pit,c=[gold,violet,mint][part.district];
@@ -521,6 +867,15 @@ const Ruby = (() => {
         for(let j=0;j<3;j++)loop(b.x,y+13*j,14,5,"rgba("+c+",.88)",1.8);
       }
     }
+    if(shared.rubyStory) {
+      const age=t-shared.rubyStory.start;
+      const p=ease((age-169)/43),q=ease((age-221)/50);
+      if(p && q<1) {
+        const x=center()+69+122*(1-p),y=feet()-63*sin(p*PI);
+        foal(x,y,68,p<1?1:2,-1,p*(1-q));
+        PictureCue.heart(x-34,y-61-26*q,11,p*(1-q));
+      }
+    }
     if(view.x+view.w>8630 && view.x<10280) choir(view);
     if(view.x+view.w>10400 && view.x<10660 && rubyStorySeen.promise) {
       // A gold arc over the lift and a trail of green leaves into it.
@@ -556,6 +911,16 @@ const Ruby = (() => {
         ctx.strokeStyle="#ff7050";ctx.lineWidth=5;ctx.stroke();
       }
     }
+    if(s.spent && !s.ward && view.x>10600 && view.x<12030) {
+      const i=level.rubies.length-1;
+      const [left,top,right]=level.rubies[i].box;
+      if(!shared.ruby[i].fallenAt) {
+        const x=(left+right)/2,y=top-33+sin(t/12)*5;
+        light(x,y,53,gold,.63);
+        leaf(x,y,1.25,-.66+.21*sin(t/13));
+        loop(x,top,48,10,"#ffdd85",1.7);
+      }
+    }
     if(rubyStorySeen.promise && !s.scene && (!s.spent || s.ward)) {
       const x=center()-66*player.facing,y=feet()-13+6*sin(t/13);
       foal(x,y,53,1,player.facing,s.ward?s.ward/98:.9);
@@ -568,9 +933,16 @@ const Ruby = (() => {
   }
   function cues() {
     const s=state(), b=stations[s.songs];
-    if(b && center()>=b.x-178 && !scripted()) PictureCue.show(b.steps[s.phrase],{progress:s.held/20});
+    if(scripted()) return;
+    if(s.opened===null && atRelay()) PictureCue.show("hide",{progress:s.charge/chargeTime});
+    else if(s.spent && !s.ward && shared.ruby.at(-1).stood) PictureCue.show("hide");
+    else if(s.waiting) {
+      const dx=b.x-210-center();
+      PictureCue.show(!s.phrase || dx < -75?"left":dx>75?"run":"hide",{progress:s.held/20});
+    }
+    else if(b && s.songs<2 && center()>=b.x-178) PictureCue.show(b.steps[s.phrase],{progress:s.held/20});
     else if(feet()>lamp.y+40 && Math.abs(center()-lamp.x)<222 && s.quiet<12) PictureCue.show("hide",{progress:s.quiet/12});
-    else if(!scripted() && center()<2300 && shared.ruby.some(a=>a.stood>14)) PictureCue.show("hide");
+    else if(center()<2300 && shared.ruby.some(a=>a.stood>14)) PictureCue.show("hide");
   }
 
 
@@ -588,56 +960,48 @@ const Ruby = (() => {
   // silhouettes resolve into family, and the cub accepts the little one.
   function vision() {
     const s=state(),a=s.art;
-    const story=shared.rubyStory;
-    const t=story?tickCount-story.start-63:s.age;
+    const t=s.age;
     const f=(start,duration)=>ease((t-start)/duration);
     if(s.scene==="gate") {
       ctx.fillStyle=s.result==="blue"?"#fff6b8":"#bcfff5";
       ctx.save();ctx.globalAlpha=f(100,40);ctx.fillRect(0,0,1080,675);ctx.restore();
       return;
     }
-    if(!story && s.scene!=="promise") return;
-    const alpha=f(0,33)*(1-f(story?171:182,39));
-    if(!alpha) return;
-    ctx.save();ctx.fillStyle="rgba(13,6,42,"+alpha*.81+")";ctx.fillRect(0,0,1080,675);
+    if(s.scene!=="promise") return;
+    const alpha=f(0,26)*(1-f(185,39));
     const y=323+sin(t/24)*6;
-    const col=story?violet:gold;
-    light(540,y,465,col,.48*alpha);
-    runes(540,y,2.28,col,.53*alpha);
+    ctx.save();
+    ctx.fillStyle="rgba(13,6,42,"+alpha*.88+")";ctx.fillRect(0,0,1080,675);
+    light(540,y,465,gold,.39*alpha);
+    runes(540,y,2.39,gold,.6*alpha);
     for(let i=0;i<76;i++) {
       const theta=i*2.4+t*.006;
       const radius=1+.13*cos(i*77);
       star(540+345*radius*cos(theta),y+208*radius*sin(theta),2+i%6,"#fff8d4",alpha*(.6+.36*sin(t/12+i)));
     }
-    if(story) {
-      // From the same chipped carving to Mum's living face.
-      const change=f(82,51), arrive=f(27,49);
-      const x=436+42*change;
-      ctx.globalAlpha=alpha*(1-change);
-      image(a.ancestor,x,y+140,304);
-      ctx.globalAlpha=alpha*change;
-      ctx.save();ctx.translate(x,y);ctx.scale(-1,1);
-      image(a.face,0,132,238);ctx.restore();
-      ctx.globalAlpha=1;
-      shimmer(x-44,y-60,198,violet,t);
-      const kid=771-147*arrive;
-      foal(kid,y+120-61*sin(arrive*PI),124,arrive<1?1:0,-1,alpha*arrive);
-      if(t>85) cord(x-31,y-36,kid,y+40,f(85,41));
-      if(t>134) PictureCue.heart(636,y-52-31*f(134,35),19,alpha*f(134,17));
-    } else {
-      const kneel=f(49,25),ride=f(88,57),run=f(154,59);
+    // The foal remembers being held and carried to safety. The guardian
+    // recognises the family, and takes the same leaf into Hidden Jungle.
+    const memory=f(45,35);
+    if(memory<1) {
+      ctx.save();ctx.globalAlpha=alpha*(1-memory);
+      frame(a.family,[638,637,610,595],540,y+187,386);
+      ctx.restore();
+    }
+    if(memory>0) {
+      ctx.globalAlpha=memory;
+      const kneel=f(77,25),ride=f(102,51),run=f(154,59);
       const tiger=740-87*kneel-269*run;
       const child=mix(468,tiger+19,ride);
-      ctx.globalAlpha=alpha*.89;
+      ctx.globalAlpha=memory*alpha*.89;
       frame(a.family,[639,28,615,521],335,y+136,243);
-      ctx.globalAlpha=alpha;
+      ctx.globalAlpha=memory*alpha;
       const pose=run>0?[4,700,616,410]:kneel>.3?[632,30,611,532]:[30,56,556,500];
       light(tiger,y+27,229,mint,.46*alpha);
       frame(a.cub,pose,tiger,y+143-52*run,253);
       ctx.globalAlpha=1;
-      foal(child,y+130-134*ride-88*sin(PI*ride)-49*run,91,ride>0&&ride<1?1:0,ride>.65?-1:1,alpha);
-      cord(342,y-14,tiger,y+36,f(17,58));
-      if(t>57) {
+      foal(child,y+130-134*ride-88*sin(PI*ride)-49*run,91,ride>0&&ride<1?1:0,ride>.65?-1:1,alpha*memory);
+      cord(342,y-14,tiger,y+36,f(66,47));
+      if(t>88) {
         const q=f(112,88);
         const u=mix(559,376,q),v=mix(y-99,434,q);
         light(u,v,72,gold,.74*alpha);
@@ -666,6 +1030,6 @@ const Ruby = (() => {
       leaf(x+cos(angle)*131*(1-f),y+sin(angle)*97*(1-f),1-f,angle);
     }
   }
-  return {begin,load,portal,scripted,film,takeoff,vault,ring,drive,settle,deflect,camera,
-    landscape,crystal,foreground,cues,vision,depart};
+  return {begin,load,portal,scripted,film,takeoff,vault,ring,drive,settle,deflect,camera,zoom,
+    landscape,basket,windows,crystal,wagon,foreground,cues,vision,depart};
 })();

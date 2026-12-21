@@ -1,32 +1,40 @@
 # Ruby Mine
 
-Ice World’s rocket leads through Moonrise and Moon Base. The ore lift below the lab drops Momo into Ruby Mine. To try this stage on its own, select **Ruby Mine** from the level picker in dev mode.
+Choose **Ruby Mine** in the dev level picker, or ride down in the ore lift at the end of Moon Base. Watch for the two matching silhouettes in the lab before you leave.
 
-## The working mine
+## Grabwell’s dig
 
-| The rails | The last transfer |
+| The security curtain | The ore train |
 | --- | --- |
-| ![Momo on the ore cart above the mine floor](rails.webp) | ![The last scanner and the next waiting cart](transfer.webp) |
+| ![Momo settles a ruby wired to the security curtain](relay.webp) | ![Momo jumps the rake while the cart rolls beneath her](rails.webp) |
 
-Jump between the loose rubies above the patrol. Hold **Down** on a ruby to settle it. Let go and the cracking starts again.
+Stay above the floor patrol. A loose ruby cracks under Momo’s hooves. Stop moving and hold **Down** to flatten her out and settle the stone. Try it on the ruby with the gold loop. Its light travels back along the wire and shuts off the red curtain. If you fall, the return contact on the floor can do the same thing.
 
-Land on the ore in the first cart and let it carry Momo. Jump when the amber chevrons approach. The cart keeps moving under her as she clears each rake. Stop pressing sideways and hold **Down** to disappear under the ore at scanners and inspection stops.
+Land on the ore and let the cart carry you. Jump over the amber rakes. Release the direction buttons and hold **Down** to hide under the gems at scanners and during the Warden’s inspection.
 
-At broken rails, press **Jump** when the next cart is within reach. The last pair of carts runs downhill and gives Momo less time to transfer. Walk off at the dock and board the cage.
-
-## The crystal geode
-
-| The carving | An answer |
+| The counterweights | The last transfer |
 | --- | --- |
-| ![The ancestor in the geode](ancestor.webp) | ![The little echo demonstrating the first response](echo.webp) |
+| ![Two pairs of ore baskets moving in opposite directions](baskets.webp) | ![Momo jumps the broken downhill track toward a second cart](transfer.webp) |
 
-The scientists in Moon Base found a match between Momo and her mother. The carving at the bottom of the shaft shows how far back the connection goes. Watch the foal with the golden leaf. Answer each gesture on the catwalk. Hold still and flatten, leap, then do both in sequence. Momo will see the beginning of the promise that the guardian remembers in Hidden Jungle.
+The second train stops at a broken track. Jump right onto the first basket. Neighbouring baskets rise and fall in opposite directions. Ride one up before jumping to the next.
 
-A grateful foal follows her into the chase. It can turn aside a Warden or a net once. Rest flat on the last loose ruby to call it back.
+On the downhill run, stay tucked in past the scanner, then jump to the waiting cart when the rails break. Walk off at the last dock and ride the service lift down.
+
+## The sacred geode
+
+| The carved pair | The lost foal |
+| --- | --- |
+| ![Gold light connects the mother and foal to Momo](ancestor.webp) | ![Momo turns back for the little echo](echo.webp) |
+
+Three memories cross the bridge. Get low with the little foal, leap with her, then turn back and lie beside her when she’s frightened. You can also stop to comfort her the first time you see her curled up. Watch who carries her to safety.
+
+The foal will follow Momo and turn aside a Warden or an incoming shot. The gold leaf marks a chance to bring her back.
 
 ## Two ways home
 
-- Follow the falling leaves down to **Earth**. Stay flat in the moving light until it turns green. The lower passage takes Momo to the Beach.
-- Jump over the lift toward **Sun**. Cross the upper stairs and use the loose ruby to reach the far side. Time the last jumps between the Warden’s shots and the cycling beams.
+- Follow the leaves down the lift toward **Earth**. Stay flat in the moving light until it turns green. Take the lower passage to the Beach.
+- Jump over the lift toward **Sun**. Use the loose ruby to cross the gap. Rest on it to call the foal back, then time the last jumps between the Warden’s shots and the cycling beams.
 
-Run `node tools/check_ruby.cjs` with the remaster served at `http://127.0.0.1:8765/remaster/` or pass its URL as the first argument. Set `CHROMIUM_PATH` for a system Chromium. The test drives both routes with normal controls and checks the unstable platforms, an ore rake failure, the rail checkpoint, transfers, gestures, films and destinations.
+## Verification
+
+Run `node tools/check_ruby.cjs` with the remaster served at `http://127.0.0.1:8765/remaster/` or pass the URL as the first argument. Set `CHROMIUM_PATH` to use a system Chromium. The test drives normal controls through both exits. It also checks the unstable gems, live curtain, rake, scanner, basket gap, checkpoint recovery, memories and shield recharge.
