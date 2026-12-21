@@ -45,7 +45,7 @@ const Meadow=(()=>{
     const files={beyond:"volcano/valley",family:"leaf/reunion"};
     for (const id of ["grove","banks","yard","pip","lost","collector"]) files[id]="meadow/"+id;
     const imgs=await Promise.all(Object.values(files).map(p=>loadImage("art/"+p+".webp")));
-    const rookie=await Promise.all(Array.from({length:8},(_,i)=>loadImage("art/sprites/rookie_l."+(i+1)+".png")));
+    const rookie=await Promise.all(Array.from({length:8},(_,i)=>loadImage("art/sprites/rookie_r."+(i+1)+".png")));
     return {...Object.fromEntries(Object.keys(files).map((k,i)=>[k,imgs[i]])),rookie};
   }
   function cut(img,boxes) {
@@ -202,7 +202,11 @@ const Meadow=(()=>{
     }
     if(!s.threat && s.clear>0 && s.clear<3 && cx()>=lessons[s.clear].start && s.ground)
       patrol(s);
-    if(s.threat) guard(s);
+    if(s.threat) {
+      const e=s.threat, before=e.x;
+      guard(s);
+      Stride.advance(e,e.x-before);
+    }
     if(cx()>=11005 && !s.reunited && s.ground) {
       s.reunited=true;scene("family");sound("pip");
     }
@@ -641,11 +645,13 @@ const Meadow=(()=>{
       wire(x,bottom,x,bottom+depth*191,ink,6);
       foot(s.art.field[1],x,bottom+96+depth*191,95);
     } else {
-      const k=snag?3:alarm?2:passed?7:[0,1,4,5,6,7][Math.floor(tickCount/6)%6];
-      const gait=alarm?0:abs(sin(tickCount/5))*5;
-      // Keep the net in front of his boots as he runs past.
       oval(x,y,44,6,"#3f163962");
-      foot(s.art.rookie[k],x+10,y+2-gait,157);
+      if (snag || alarm || !e.stepSpeed) {
+        foot(s.art.rookie[snag?3:alarm?2:0],x+10,y+2,157,-1);
+      } else {
+        const running=passed || s.clear===2;
+        Stride.draw(running?"dash":"rookie",s.art.rookie[running?4:1],x+10,y,157,127,-1,e.travel,running);
+      }
       if(s.clear===2 && !passed && !alarm) {
         glow(x-47,y-27,42,.45,"255,80,31");
       }

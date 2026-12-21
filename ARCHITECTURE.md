@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, `js/cues.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling, Lunar and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, `js/cues.js`, `js/stride.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling, Lunar and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -18,6 +18,12 @@ Principles for anyone changing this game. The original lives in the sibling fold
 - Only the winter outfit has three extra rows for gliding, rising and descending with a windswept grin. The ice under her hooves at takeoff determines which jump to show.
 - `tools/make_faces.py` builds the nine result portraits. The portrait renderer accepts `CHROMIUM_PATH` or uses Edge on Windows.
 - Run `node tools/check_momo.cjs` and `node tools/check_hidden_jungle.cjs` with Playwright against the preview. The second test follows both entrances through the change of clothes and the spirit trials.
+
+### Grabwell animation
+
+`js/stride.js` uses horizontal travel to plant one boot while the other swings forward. Call `Stride.advance` after the character moves and before a lift carries them. A scripted scene that skips the regular enemy tick updates travel itself. The masks retain the painted upper bodies, coats and equipment. Adjust the hip and mask together when replacing a sprite. The original poses still handle takeoff, throwing, sleep and recovery.
+
+Run `node tools/check_strides.cjs` to verify foot contact in both directions on the patrol, dash, Warden, Sleeper and lunar sprites.
 
 ## Telling the story without reading
 
@@ -71,11 +77,13 @@ Hold Down beside the three-horn calf or in the ground nest to get a ride. Both s
 
 Ice World uses `js/ice.js` and `LEVELS.ice.glacier`. The renderer traces the snow, ice and stacked ledges in `maps/ice_block.png` over the paintings in `art/ice/`. A retry reuses the painted terrain. Run `python3 tools/build_ice_world.py` to change the map. The old `art/ice.png` is unused.
 
-Glacier Sleepers are Grabwell’s cold-weather specialists. In `tickSleeper`, only an audible `player.loud` updates the target and the time of the last sound. Each Sleeper accelerates towards that spot, skids to a stop and goes back to sleep where he stopped. `LEVELS.ice.sleeper` sets hearing, grip and timing in ticks. Each direction of `art/sprites/sleeper_` has six poses. The first three show sleep, listening and surprise. The last three form the chase cycle.
+Glacier Sleepers are Grabwell’s cold-weather specialists. In `tickSleeper`, only an audible `player.loud` updates the target and the time of the last sound. Each Sleeper accelerates towards that spot, skids to a stop and goes back to sleep where he stopped. `LEVELS.ice.sleeper` sets hearing, grip and timing in ticks. Each direction of `art/sprites/sleeper_` has six poses. The first three show sleep, listening and surprise. The last three supply the chase artwork, including the running coat and scarf used by `Stride`.
 
 The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket use the shared Grabwell patrol logic until boarding. The launch doors and the guards’ reactions follow the rocket clock. Run `node tools/check_ice_world.cjs` against the preview to test the Sleepers, aurora, both exits, all three checkpoints and the patrol. See the [Ice World review and captures](docs/ice-world/README.md).
 
 Moonrise (`moon`) and Moon Base (`moonBase`) use `js/lunar.js` and `js/lunar-art.js`. The terrain, moving shelves, inverted corridors and scanner endpoints in `shared.lunar` drive both collision and drawing. The old `art/moon.png` and `maps/moon_block.png` are unused. Keep the two levels together when editing the ore cart handoff.
+
+Edit the Moonrise crater profiles in `bowls`. The contour heights drive the cached rock painting, contact, tilt and slide acceleration. The low point in each bowl marks a seam. The survey team watches the samples and never enters the security checks. `finds` records one bit per sample for retries and the trip through the airlock. Rebuild Momo’s close-up in `art/lunar/startle.svg` with `node tools/build_momo.cjs space`.
 
 Run `node tools/check_lunar.cjs` against the preview to play both stages through to Ruby Mine and check retries. See the [lunar playtest notes](docs/lunar/README.md) for controls and in-game frames.
 
@@ -115,7 +123,7 @@ With the game served and Playwright available, run `node tools/check_hidden_jung
 
 Run `node tools/check_home.cjs` to check the three approaches, a perfect chain, crowd saves, the reunion, replay and return to title.
 
-- Moonrise opens on a quiet stretch of rock and starlight. Keep the domes out of the landing shot. The first red vein signals the start of Grabwell’s dig.
+- Moonrise opens on a quiet stretch of rock and starlight. Keep the domes out of the landing shot. The survey team gives the first hint of Grabwell’s presence. Hold the full reveal until Momo sees the domes from the ridge.
 - Ruby: working mine, then the restricted lift, then the gallery over the relics, then the chamber of two gates.
 - Sun: hot-foot intro, rideable carpets (gold), ribbons (pink), sails (blue), sparks that burn (red), guardians around the tear.
 

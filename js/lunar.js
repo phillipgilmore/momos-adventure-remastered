@@ -7,17 +7,41 @@ const Lunar = (() => {
   const switches = [{ x: 5620, y: 318, gate: 5980 }, { x: 7640, y: ceiling, gate: 7830 }];
   // left, right, top, optional vertical tide. A drifting shelf is a one-way landing.
   const ridges = [
-    [0, 930, 563], [1130, 1600, 454], [2190, 2670, 514],
-    [2910, 3230, 407, 57], [3460, 3710, 310, -39], [3950, 4750, 518],
-    [4900, 5930, 555], [6140, 6460, 469, 65], [6710, 7140, 381],
-    [7390, 8160, 535], [8410, 8700, 526, -90], [9030, 10600, 515]
+    [0, 930, 563], [1130, 1600, 454], [8730, 9270, 514],
+    [9510, 9830, 407, 57], [10060, 10310, 310, -39], [10550, 11350, 518],
+    [11500, 12530, 555], [12740, 13060, 469, 65], [13310, 13740, 381],
+    [13990, 14760, 535], [15010, 15300, 526, -90], [15630, 17200, 515]
   ];
+  // Impact basins. Each knot is [world X, surface Y, optional slope].
+  // The painted rock and the physics sample the same contour.
+  const bowls = [
+    [[2190,514],[2480,514],[2810,385],[3370,613],[3570,613],[4130,378,-.78]],
+    [[4450,421],[4700,303],[4960,435,.75],[5320,599],[5530,599],[6000,323,-.9]],
+    [[6610,425],[6740,462],[7000,312],[7320,492,.9],[7540,624],[7730,624],[8170,354,-1]]
+  ];
+  function contour(knots,index) {
+    const left=knots[0][0], right=knots.at(-1)[0];
+    const heights=new Float32Array(right-left+1);
+    for(let i=1;i<knots.length;i++) {
+      const [a,y,u=0]=knots[i-1], [b,z,v=0]=knots[i];
+      for(let j=a;j<=b;j++) {
+        const t=(j-a)/(b-a);
+        heights[j-left]=lerp(y,z,ease(t))+(b-a)*t*(1-t)*(u*(1-t)-v*t);
+      }
+    }
+    return {left,right,heights,top:heights[0],bottom:675,crest:[2810,4700,7000][index],index};
+  }
+  function height(p,px) {
+    return p.heights ? p.heights[clamp(Math.round(px)-p.left,0,p.right-p.left)] : p.top;
+  }
+  const slope = (p,px) => (height(p,px+6)-height(p,px-6))/12;
   const shelves = [
     [1090, 1200, 470], [1390, 1570, 369], [1830, 1960, 465],
     [3320, 3440, 460], [5240, 5380, 454], [5500, 5740, 318],
     [6210, 6340, 456], [8220, 8350, 462], [8530, 8720, 348], [8950, 9060, 460]
   ];
-  const stones = [[1810, 233], [2700, 281], [3270, 182], [6100, 305], [6650, 208], [8500, 285], [8780, 243]];
+  const stones = [[1810, 233], [4260, 181], [6320, 155], [8530, 174],
+    [9300, 281], [9870, 182], [12700, 305], [13250, 208], [15100, 285], [15380, 243]];
   // A curtain leaves just enough room for the pillow. The solid strips on the
   // far wall of a gravity bridge do not leave any clearance.
   const lasers = [
@@ -28,8 +52,8 @@ const Lunar = (() => {
   ];
   // role, patrol centre, half length, height of feet, period, phase
   const miners = [
-    ["rookie", 5530, 241, 555, 353, 35], ["warden", 6980, 217, 214, 344, 66],
-    ["rookie", 7770, 165, 535, 363, 18], ["warden", 9590, 162, 304, 292, 0]
+    ["rookie", 12130, 241, 555, 353, 35], ["warden", 13580, 217, 214, 344, 66],
+    ["rookie", 14370, 165, 535, 363, 18], ["warden", 16190, 162, 304, 292, 0]
   ];
   const staff = [
     ["rookie", 1540, 265, floor, 358, 25], ["warden", 2860, 168, 296, 297, 160],
@@ -46,7 +70,7 @@ const Lunar = (() => {
   }
   const lerp = (a, b, f) => a + (b - a) * f;
   const sound = name => playEffect("art/lunar/" + name + ".mp3");
-  const map = () => ({width: level.lunar === "surface" ? 10600 : 10400, height: 675});
+  const map = () => ({width: level.lunar === "surface" ? 17200 : 10400, height: 675});
   const scripted = () => !!shared.lunar?.scene;
   const under = (p, px) => px > p.left - 16 && px < p.right + 16;
 
@@ -54,25 +78,35 @@ const Lunar = (() => {
     const s = shared.lunar;
     if (!s) return false;
     if (s.base && (py >= floor || py < ceiling)) return true;
-    return s.land.some(p => px >= p.left && px < p.right && py >= Math.floor(p.top) && py < p.bottom);
+    return s.land.some(p => px >= p.left && px < p.right && py >= Math.floor(height(p,px)) && py < p.bottom);
   }
 
-  function begin(art, retry) {
+  function begin(art, retry, ore=0) {
     const base = level.lunar === "base";
     const s = shared.lunar = {
-      art, base, time: 0, scene: retry ? null : base ? "inspection" : "landing", age: 0,
+      art, base, finds: retry ? savedSpot?.finds || 0 : ore, time: 0, scene: retry ? null : base ? "inspection" : "landing", age: 0,
       land: (base ? shelves : ridges).map(([left, right, y, tide]) =>
         ({left, right, y, top:y, tide, bottom:base || tide ? y + 40 : 675})),
       stones: stones.map(([x, y]) => ({x, y, rest: 0})),
       staff: (base ? staff : miners).map(([role, home, range, ground, period, phase]) =>
         ({role, home, range, ground, period, phase})),
-      drills: base ? [] : [{x:5145, y:555, offset:0}, {x:9230, y:515, offset:92}],
+      drills: base ? [] : [{x:11745, y:555, offset:0}, {x:15830, y:515, offset:92}],
       locks: switches.map(p => ({...p, charge: x() > p.gate ? 36 : 0})),
       alarm: 0, flash: 0, spin: 0, boost: true, fired: false, plume: 0, grace: 5, buffer: 0,
-      support: null, discovered: x() >= 4100,
+      support: null, discovered: x() >= 10700,
       camera: retry ? clamp(x() - 340, 0, collision.width - VIEW_W) : 0,
-      zoom: 1, cart: base ? (retry ? 308 : -86) : 9970, fade: 0
+      zoom: 1, cart: base ? (retry ? 308 : -86) : 16570, fade: 0
     };
+    if (!base) {
+      s.basins=bowls.map(contour);
+      s.land.push(...s.basins);
+      s.explorers=s.basins.map((p,i)=>{
+        const site=bowls[i].at(-3)[0];
+        return {p,site,home:site+174,age:-1,found:!!(s.finds & (1<<i))};
+      });
+      s.sled=s.coast=false;
+      s.tilt=0;
+    }
     jumpHeld = keys.up;
     updateWorld(s);
     if (!retry) story(s);
@@ -95,13 +129,15 @@ const Lunar = (() => {
       d.warning = f >= 48 && f < 126;
     }
     const cameras = s.base ? [[912, 206, floor], [1958, 156, floor], [3410, 114, floor],
-      [5430, 152, floor], [8270, 145, floor]] : [[5700, 95, 555], [7880, 215, 535]];
+      [5430, 152, floor], [8270, 145, floor]] : [[12300, 95, 555], [14480, 215, 535]];
     s.beams = cameras.map(([x, range, end]) => ({
       x, y: s.base ? 176 : 202, end, target: x + range * Math.sin(t / 62 + x), radius: 71
     }));
     for (const e of s.staff) {
       const a = (t + e.phase) * 2 * Math.PI / e.period;
-      e.x = e.home + e.range * Math.sin(a);
+      const next = e.home + e.range * Math.sin(a);
+      Stride.advance(e,next-(e.x ?? next));
+      e.x = next;
       e.dir = e.range && Math.cos(a) > 0 ? 1 : -1;
       const warden = e.role === "warden";
       const hop = e.role === "rookie" ? Math.max(0, Math.sin(a * 3)) : 0;
@@ -151,7 +187,7 @@ const Lunar = (() => {
       addEffect("puff", x() - m.facing * 20, feet(), -m.speed * .35, 2, 5, "#80f2ff");
     }
     // Air braking gives the player a way to set down on a narrow, moving stone.
-    if (keys.down && s.grace <= 0) {
+    if (keys.down && !s.coast && s.grace <= 0) {
       m.speed *= .63;
       m.downwardForce = Math.min(13, Math.max(m.downwardForce + 1.42, 1.8));
     }
@@ -176,16 +212,30 @@ const Lunar = (() => {
       s.support = null;
       sound("jet");
     }
+    const bowl = !s.base && s.basins.find(p=>under(p,x()));
     const grounded = flip ? m.y === ceiling : (s.base && feet() === floor) ||
-      s.land.some(p => under(p, x()) && Math.abs(feet() - p.top) < .01);
+      s.land.some(p => under(p, x()) && Math.abs(feet() - height(p,x())) < .01);
     s.grace = grounded ? 6 : Math.max(0, s.grace - 1);
     s.buffer = jump ? 6 : Math.max(0, s.buffer - 1);
     m.hidden = grounded && keys.down;
     if (grounded) s.boost = true;
     const run = Number(keys.right) - Number(keys.left);
     const belt = grounded && s.base && belts.find(([l,r,y]) => x() >= l && x() < r && hoovesY(m) === y);
-    if (run && !m.hidden) m.facing = run;
-    m.speed = m.hidden ? 0 : toward(m.speed, run * level.player.speed, s.base ? 1.3 : grounded ? 1 : .65);
+    if (!s.base) {
+      s.sled=!!(bowl && grounded && keys.down && run);
+      if (grounded || !keys.down || !run || jump) s.coast=false;
+    }
+    if (run && (!m.hidden || s.sled)) m.facing = run;
+    if (s.sled) {
+      // The hill supplies most of the acceleration. Give her a push
+      // if she stopped at the bottom to watch the dig.
+      const grade=slope(bowl,x());
+      const push=run*m.speed<4.8 ? .54 : .038;
+      m.speed=clamp(m.speed+run*push+.20*grade,-12.5,12.5);
+      if (s.time%3===0) addEffect("sparkle",x()-run*22,feet()-6,-run*2,-1.6,5,"#a6fcff");
+    } else if (!s.coast) {
+      m.speed = m.hidden ? 0 : toward(m.speed, run * level.player.speed, s.base ? 1.3 : grounded ? 1 : .65);
+    }
     if (s.buffer && s.grace && !m.hidden) {
       m.downwardForce = flip ? 12 : s.base ? -12 : -9.7;
       s.grace = s.buffer = 0;
@@ -194,10 +244,10 @@ const Lunar = (() => {
       kickDust([-1, 1]);
     } else if (!s.base) surface(s, jump);
     const dx = m.speed + (belt ? 2.48 : 0);
-    m.x = clamp(m.x + dx, 0, (s.base ? 9640 : 10050) - m.w / 2);
+    m.x = clamp(m.x + dx, 0, (s.base ? 9640 : 16650) - m.w / 2);
     if (!s.base) {
       for (const p of s.land) {
-        if (p.tide || feet() <= p.top || !under(p, x())) continue;
+        if (p.tide || feet() <= height(p,x()) || !under(p, x())) continue;
         const prev = x() - dx;
         if (!under(p, prev)) {
           m.x = (dx > 0 ? p.left - 16 : p.right + 16) - m.w / 2;
@@ -226,6 +276,21 @@ const Lunar = (() => {
         } else p.charge = Math.max(0, p.charge - 2);
       }
     }
+    // Keep her on the downhill and throw a fast pillow off the lip.
+    // Release Down to steer, then tap again to deploy the air brake.
+    if (bowl && grounded && m.downwardForce===0 && under(bowl,x())) {
+      m.y=height(bowl,x())-m.h;
+      if (s.sled && x()>=bowl.right-12 && m.speed>6) {
+        m.downwardForce=-8.6;
+        m.speed=clamp(m.speed,8.8,10);
+        m.hidden=s.sled=false;
+        s.grace=0;
+        s.coast=true;
+        m.squash=-.82;
+        burst(x(),feet(),"#bbfbff");
+        sound("jet");
+      }
+    }
     const old = feet();
     m.downwardForce = clamp(m.downwardForce + (flip ? -.41 : s.base ? .41 : .215), -14, 14);
     m.y += m.downwardForce;
@@ -237,8 +302,10 @@ const Lunar = (() => {
     }
     if (!flip && m.downwardForce >= 0) {
       for (const p of s.land) {
-        if (under(p, x()) && old <= p.top + .01 && feet() >= p.top) {
-          m.y = p.top - m.h;
+        if (!under(p,x())) continue;
+        const top=height(p,x());
+        if (old <= Math.max(top,height(p,x()-dx)) + .01 && feet() >= top) {
+          m.y = top - m.h;
           s.support = p;
           m.downwardForce = 0;
         }
@@ -252,7 +319,32 @@ const Lunar = (() => {
       m.y = floor - m.h;
       m.downwardForce = 0;
     }
+    if (!s.base) {
+      const angle=s.support?.heights ? Math.atan(slope(s.support,x())) : 0;
+      s.tilt=toward(s.tilt,angle,.12);
+      if (s.support) s.coast=false;
+    }
     if (m.y > VIEW_H) finish("pit");
+  }
+
+  // The survey team is outside the security system. A flat landing
+  // or a slide on a rose seam sends a sample into the waiting gloves.
+  function prospect(s) {
+    for (const e of s.explorers) {
+      if (e.age>=0) e.age++;
+      if (!e.found && s.support===e.p && player.hidden && Math.abs(x()-e.site)<84) {
+        e.age=0;
+        e.found=true;
+        s.finds |= 1<<e.p.index;
+        if (savedSpot) savedSpot.finds=s.finds;
+        burst(e.site,height(e.p,e.site)-10,"#ffa3db");
+        sound("charge");
+      }
+      if (e.age===35) {
+        burst(e.home-37,height(e.p,e.home)-121,"#ffca7e");
+        sound("echo");
+      }
+    }
   }
 
   const limit = 29;
@@ -292,11 +384,11 @@ const Lunar = (() => {
   // also commits its state so the next retry keeps a route back open.
   function checkpoint(s) {
     if (player.downwardForce || player.lifted || s.alarm || endState) return;
-    const stops = s.base ? [590, 2220, 3635, 5060, 6060, 6650, 8000, 9430] : [1280, 2350, 4140, 5890, 7460, 9100];
+    const stops = s.base ? [590, 2220, 3635, 5060, 6060, 6650, 8000, 9430] : [1280, 2350, 4700, 7000, 8870, 10740, 12490, 14060, 15700];
     for (const at of stops) {
       if (x() < at || at <= (savedSpot?.spot[0] || 0)) continue;
-      const y = s.base ? floor : s.land.find(p => under(p, at)).y;
-      savedSpot = {level:levelId, spot:[at, at - player.w / 2, y - player.h]};
+      const y = s.base ? floor : height(s.land.find(p => under(p, at)),at);
+      savedSpot = {level:levelId, spot:[at, at - player.w / 2, y - player.h],finds:s.finds};
     }
   }
 
@@ -341,16 +433,20 @@ const Lunar = (() => {
       if (t === 160) {m.squash = 1; kickDust([-2, -1, 1, 2]);}
       if (t >= 208) resume();
     } else if (s.scene === "discovery") {
-      if (t === 14) sound("reveal");
-      const q = f(7, 86) - f(151, 78);
-      s.camera = lerp(s.start, 5000, q);
-      s.zoom = 1 + q * .15;
-      if (t >= 231) resume();
+      // Find her face before following her line of sight.
+      if (t===38) sound("scan");
+      if (t===111) sound("reveal");
+      const close=f(0,43)-f(98,68);
+      const wide=f(123,77)-f(265,81);
+      s.camera=lerp(s.start,11600,wide);
+      s.zoom=1+3.95*close+.15*wide;
+      s.look=close;
+      if (t>=346) resume();
     } else if (s.scene === "dispatch") {
       const q = f(6, 45);
       if (t === 43) sound("cart");
-      s.cart = 9970 + 420 * f(50, 92);
-      s.camera = lerp(s.start, 9510, f(0, 45));
+      s.cart = 16570 + 420 * f(50, 92);
+      s.camera = lerp(s.start, 16110, f(0, 45));
       s.zoom = 1 + .22 * f(0, 44);
       place(lerp(s.px, s.cart, q), 515 - 66 * q - 100 * Math.sin(q * Math.PI));
       m.hidden = true;
@@ -402,13 +498,15 @@ const Lunar = (() => {
       jumpHeld = keys.up;
     } else {
       move(s);
+      if (!s.base) prospect(s);
       security(s);
       if (endState) return;
       checkpoint(s);
       const goal = clamp(x() - 340, 0, collision.width - VIEW_W);
       s.camera += (goal - s.camera) * .128;
-      if (!s.base && !s.discovered && x() >= 4100 && s.support) {
+      if (!s.base && !s.discovered && x() >= 10700 && s.support) {
         s.discovered = true;
+        player.hidden=false;
         startScene(s, "discovery");
       } else if (!s.base && Math.abs(x() - s.cart) <= 98 && player.hidden) {
         startScene(s, "dispatch");
@@ -417,5 +515,5 @@ const Lunar = (() => {
     animateMomo();
   }
 
-  return {map, solid, begin, scripted, tick, floor, ceiling, belts, inverted, ease, limit};
+  return {map, solid, height, begin, scripted, tick, floor, ceiling, belts, inverted, ease, limit};
 })();

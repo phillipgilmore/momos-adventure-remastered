@@ -32,6 +32,15 @@ const use=id=>'<use xlink:href="#'+id+'"/>';
 
 // Keep the amber band, pupil and pin light legible in an eye six pixels wide.
 function eye(far,look,expression) {
+  if (expression==="startle" || expression==="gasp") {
+    const r=expression==="gasp"?4.7:6;
+    return size(far?.77:1,1,
+      path("M-13 0 C-13 -22 13 -21 13 -1 C14 18 -13 18 -13 0Z",white,ink,2.2)
+      +line("M-13 1 C-13 -21 11 -22 13 -3",ink,3.2)
+      +line(far?"M11 -7 Q16 -9 16 -13":"M-11 -5 Q-17 -6 -18 -12 M-11 -2 L-17 -4",ink,2.5)
+      +at(far?4:5,-1,oval(0,0,r,r*1.3,paint("eye"))+oval(0,-1,r*.74,r*.95,ink)+oval(-1,-3,2,2,white))
+      +line("M-12 -18 Q-7 -24 1 -22",ink,2.6));
+  }
   const shut=expression==="joy" || expression==="blink" || expression==="glide";
   const pos=far ? 1 : 3.4;
   const lashes=shut ? "M-13 5 Q-2 -10 11 4" : "M-13 4 C-14 -16 8 -18 11 0";
@@ -62,6 +71,9 @@ function muzzle(expression,wind) {
     mouth=path(`M${corner} -1 Q-2 5 14 -2 C10 19 -10 21 ${corner} -1Z`,"#53162d",rim,2.5)
       +path("M-10 7 Q-4 4 6 8 Q-2 17 -10 7Z","#ff8092")
       +line(`M${corner-1} 1 l2 -4`,rim,2.2);
+  }
+  if (expression==="startle" || expression==="gasp") {
+    mouth=size(1,expression==="gasp"?1:.65,oval(2,7,7,8.1,"#491536")+oval(2,11,4.7,2.9,"#ff889b"));
   }
   if (expression==="surprise") mouth=oval(1,7,4.5,5.5,"#5a1e33")+oval(1,10,2.6,1.6,"#ff8992");
   if (expression==="hide") mouth=line("M-7 5 Q-4 9 0 5 Q4 9 7 5",rim,2.7);
@@ -238,7 +250,7 @@ function head(outfit,expression,ears,bob=0) {
   }
   if (isDiving) behind=tilt(flat ? -24 : 0,use("snorkel"));
   const mane=cap ? "" : tilt(-ears*.135,use("mane"));
-  const faceArt=expression==="glide" ? face(expression,false,bob) : use(isDiving ? "dive-"+expression : expression);
+  const faceArt=["glide","startle","gasp"].includes(expression) ? face(expression,false,bob) : use(isDiving ? "dive-"+expression : expression);
   return behind+pair+faceArt+mane+front;
 }
 
@@ -380,11 +392,27 @@ function rowsFor(outfit) {
   ];
 }
 
+// The camera comes close enough here to see her pupils shrink.
+// Keep these poses separate from the standard five gameplay rows.
+function moonCloseup(){
+  const frames=[
+    stand("space",1,"blink"),
+    pose("space",125,[44,-48,-5,-9],[[4,49,-4],[9,46,1],[-4,52,-5],[-4,51,2]],10,"startle",0,0,-7),
+    pose("space",122,[36,-50,-9,-18],[[6,52,-4],[18,33,9],[-4,56,-5],[22,34,5]],28,"gasp",0,0,14),
+    pose("space",124,[43,-49,-4,-11],[[6,50,-4],[7,49,2],[-4,54,-5],[2,53,2]],13,"gasp",0,0,3)
+  ];
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1792" height="448" viewBox="0 0 896 224"><defs>'+
+    defs.join("")+'</defs><g stroke-linejoin="round" stroke-linecap="round">'+
+    frames.map((frame,i)=>at(224*i,0,frame)).join("")+'</g></svg>';
+  writeFileSync(join(__dirname,"../art/lunar/startle.svg"),svg);
+}
+
 const outfits=["plain","winter","miner","shades","wings","space","scuba"];
 const requested=process.argv.slice(2);
 const root=join(__dirname,"../art/sprites");
 for (const outfit of requested.length ? requested : outfits) {
   if (!outfits.includes(outfit)) throw new Error("Unknown outfit: "+outfit);
+  if (outfit==="space") moonCloseup();
   const rows=rowsFor(outfit);
   const frames=rows.map((row,i)=>row.map((frame,j)=>at(224*j,224*i,frame)).join("\n")).join("\n");
   const height=224*rows.length;

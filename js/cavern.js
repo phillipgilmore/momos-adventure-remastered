@@ -260,7 +260,11 @@ const Cavern = (() => {
     if(!scripted()) return false;
     jumpHeld=keys.up;
     if(s.intro) arrival(tickCount);
-    else if(s.meeting) meeting(s.meeting);
+    else if(s.meeting) {
+      const before=s.catcher.x;
+      meeting(s.meeting);
+      Stride.advance(s.catcher,s.catcher.x-before);
+    }
     else if(s.ride) crossing(s.ride);
     else escape(s.exit);
     tickEffects();
@@ -666,8 +670,8 @@ const Cavern = (() => {
     const img=e.right[6];
     g.scale(e.facing*.37,.37);
     if(!img?.naturalWidth) return;
+    if(running) Stride.draw("search",null,19,0,207,168,1,e.travel/.37,true);
     local(-84,-161-hop*35,()=>{
-      if(running) g.drawImage(e.right[e.pose],0,110,160,58,1,107,160,58);
       g.save();
       if(running) g.clip(new Path2D("M0 0H132V115H0Z"));
       g.clip(new Path2D("M0 0H132V84H98V111L90 114L105 129H130V168H0Z"));

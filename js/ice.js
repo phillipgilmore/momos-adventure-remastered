@@ -652,6 +652,7 @@ const IceWorld = (() => {
     const age=tickCount-player.boarded;
     for (const e of state().crew) {
       if (e.gone) continue;
+      const before=e.x;
       const rookie=e.kind===ENEMIES.rookie;
       const dx=level.rocket.hatch.x-(e.x+e.w/2);
       e.facing=dx<0?-1:1;
@@ -663,6 +664,7 @@ const IceWorld = (() => {
         e.speed=-e.facing*stride*ease((LAUNCH.light+12-age)/12);
         walkGrabwell(e);
       }
+      Stride.advance(e,e.x-before);
       if (rookie) {
         if (age>=LAUNCH.light && age<LAUNCH.lift) e.pose=3;
         else if (e.speed) e.pose=4+Math.floor(age/5)%2;

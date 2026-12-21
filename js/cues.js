@@ -52,7 +52,7 @@ const PictureCue = (() => {
   const caps={
     run:["right"], left:["left"], leap:["right","up"], jump:["up"], double:["up","up"],
     hide:["down"], release:["down"], glide:["right"], brake:["down"],
-    swim:["up"], dive:["down"], wake:["right","down"], hang:["down"]
+    swim:["up"], dive:["down"], slide:["right","down"], wake:["right","down"], hang:["down"]
   };
   function show(action,{x=540,y=54,scale=.88,progress=0}={}) {
     // With a direction held, Down alone won't make a pillow. Show the
@@ -105,6 +105,11 @@ const PictureCue = (() => {
       if(action==="release"?t<26:holding) {
         pose="hide";col=action==="release" || player.hidden ? 0 : t<18 ? 2 : t<24 ? 4 : 0;
       }
+    } else if(action==="slide") {
+      ctx.save();ctx.translate(px,0);ctx.rotate(.38);
+      line(-41,12,40,12,"#96f8ff",3);
+      actor(holding?"hide":"stand",0,54*(f-.5),12,holding?59:43);
+      ctx.restore();
     } else if(action==="hang") {
       line(px-37,-1,px+37,-1,gold,5);
       ctx.save();ctx.translate(px,holding?2:-4);ctx.scale(1,holding?-1:1);
@@ -120,8 +125,8 @@ const PictureCue = (() => {
       col=pose==="run"?Math.floor(t/5)%6:0;
       dx=dir*36*(f-.5);
     }
-    if(!swim && action!=="hang") line(px-39,25,px+39,25,"#7ee9d1",3);
-    if(action!=="hang") actor(pose,col,px+dx,24+dy,size,dir);
+    if(!swim && action!=="hang" && action!=="slide") line(px-39,25,px+39,25,"#7ee9d1",3);
+    if(action!=="hang" && action!=="slide") actor(pose,col,px+dx,24+dy,size,dir);
     if(progress>0) box(49-width/2,30,(width-98)*Math.min(1,progress),5,3,"#8affc4");
     ctx.restore();
   }

@@ -683,10 +683,10 @@ const Jungle = (() => {
     const slide=ease((t-93)/69);
     const x=1585+Math.min(t,93)*2.64-616*slide;
     const y=r.water-66-205*sin(PI*slide)+92*slide;
-    const pose=t<93 ? 2+Math.floor(t/6)%6 : 1;
     ctx.save();
     ctx.translate(x,y); ctx.rotate(-slide*1.77*PI);
-    ctx.drawImage(s.art["rookie"+pose],-85,-64,163,132);
+    if (t<93) Stride.draw("rookie",s.art.rookie2,-4,67,163,132,1,t*2.64);
+    else ctx.drawImage(s.art.rookie1,-85,-64,163,132);
     drawGrabwellPlate(-23,4,.94);
     ctx.restore();
     if (t>90 && t<124) star(x-8,y-89,18,"#fff2af");
