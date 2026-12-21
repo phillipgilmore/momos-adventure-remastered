@@ -5,7 +5,7 @@ const LunarArt = (() => {
   const view = {x:0, y:0};
   const gear = {
     drill:[45,5,373,530], rover:[424,123,496,395], door:[968,9,568,507],
-    cart:[36,673,475,318], box:[575,579,400,406], camera:[1048,547,442,417]
+    box:[575,579,400,406], camera:[1048,547,442,417]
   };
   const crew = {
     rookie:[[555,43,437,452],[532,518,462,438]],
@@ -17,13 +17,13 @@ const LunarArt = (() => {
     shelf:[31,398,1480,233], cliff:[1,98,1534,217]
   };
   async function load() {
-    const files = {crew:"lunar/crew.webp", gear:"lunar/gear.webp", rock:"lunar/rock.webp"};
+    const files = {crew:"lunar/crew.webp", gear:"lunar/gear.webp", rock:"lunar/rock.webp", reaction:"lunar/startle.svg"};
     if (level.lunar === "surface") {
       files.explorer = "lunar/explorer.webp";
-      files.reaction = "lunar/startle.svg";
       files.rocket = "sprites/rocket.png";
       files.outpost = "lunar/outpost.webp";
     } else {
+      files.specimens = "deep/lanterns.webp";
       files.archive = "lunar/archive.webp";
       files.mother = "lunar/portrait.webp";
       files.ruby = "ruby_mine/ruby.png";
@@ -355,9 +355,6 @@ const LunarArt = (() => {
     if (visible(200)) rocket(s);
     if (visible(16960,266)) {
       prop("door",16960,519,447);
-      sign(16960,264,252,"ORE INTAKE",24);
-      rect(16420,505,685,12,"#271a37");
-      for (let x=16420;x<17100;x+=25) metal(x,503,15,13);
     }
     for (const p of s.land) {
       const w = p.right - p.left, x = p.left + w/2, y = p.top;
@@ -444,9 +441,6 @@ const LunarArt = (() => {
         const a = tickCount/31 + i*tau/3;
         star(g.x+Math.cos(a)*34,g.cy+Math.sin(a)*34,5,"white",1);
       }
-    }
-    if (visible(16570) && s.scene !== "dispatch") {
-      for (let i=0;i<2;i++) arrow(16570,345+i*14+wave(8)*5,Math.PI/2,"#fff7bd");
     }
   }
 
@@ -621,12 +615,12 @@ const LunarArt = (() => {
   }
 
   function interior(s) {
-    for (const [x,y,txt] of [[309,176,"INTAKE"],[2220,175,"X-RAY"],[3770,179,"LAB  01"],[6760,179,"LAB  02"],[9290,176,"TOP SECRET"]]) {
+    for (const [x,y,txt] of [[3410,175,"X-RAY"],[4870,179,"LAB  01"],[8960,179,"LAB  02"],[11490,176,"TOP SECRET"]]) {
       if (visible(x)) sign(x,y,197,txt,21);
     }
     deck(0,ceiling,collision.width,true);
-    deck(0,floor,9670,false);
-    deck(9910,floor,collision.width,false);
+    deck(0,floor,12970,false);
+    deck(13210,floor,collision.width,false);
     for (const [l,r] of Lunar.inverted) if (visible(l,r-l)) field(l,r);
     for (const [l,r,y] of Lunar.belts) if (visible(l,r-l)) conveyor(l,r,y);
     for (const p of s.land) {
@@ -646,26 +640,12 @@ const LunarArt = (() => {
     }
     for (const l of s.lasers) laser(l);
     for (const p of s.locks) if (visible(p.x,495)) lock(p);
-    if (visible(308,250)) {
-      prop("door",308,floor,298);
-      if (s.scene==="inspection") {
-        const q=ease((s.age-72)/48);
-        for (const cx of [217,399]) {
-          rect(cx-2,412,4,144,q===1?"#80ffad":"#91fcff");
-          light(cx,486,61,q===1?"63,252,135":"59,185,237",.36);
-        }
-        if (q===1 && s.age<150) {
-          prop("vein",297,432,52);
-          label(337,411,"✓",24,"#8cffc9");
-        }
-      }
-    }
-    if (visible(9790,500)) chamber(s);
+    if (visible(13090,500)) chamber(s);
   }
 
   function chamber(s) {
     const t=s.scene==="resonance"?s.age:0;
-    const x=9790, lift=s.drop||0;
+    const x=13090, lift=s.drop||0;
     const q=ease((t-65)/66), y=421-q*91+wave(14)*q*9;
     metal(x-293,100,586,391);
     rect(x-280,114,560,362,"#0e0d27");
@@ -700,12 +680,12 @@ const LunarArt = (() => {
     }
     if (t>0 && t<74) {
       const a=ease(t/73);
-      const cx=t<34?10010:player.x+28;
+      const cx=t<34?13310:player.x+28;
       const color=t<34?"245,63,44":"78,254,245";
       cone(x,y,580,cx,61,color,.8);
       const sy=477+97*Math.sin(a*Math.PI*2)**2;
       line(cx-50,sy,cx+50,sy,2,"#bfffff");
-      if (t<34) label(10010,422,"×",43,"#ff493f");
+      if (t<34) label(13310,422,"×",43,"#ff493f");
     }
     if (t>65) {
       const a=wave(9)*.16+.63;
@@ -752,7 +732,7 @@ const LunarArt = (() => {
     for (const e of s.staff) {
       if (!visible(e.x)) continue;
       if (e.role==="scientist" && e.ground<floor) metal(e.home-e.range-43,e.ground,2*e.range+86,11);
-      const last=e.home===10010;
+      const last=e.home===13310;
       const startled=e.sees || (last && s.age>=77);
       const frame=crew[e.role][Number(startled || e.pose)];
       const warden=e.role==="warden";
@@ -785,21 +765,6 @@ const LunarArt = (() => {
     }
   }
 
-  // The original hubs are part of the painting. Repaint the circular
-  // interiors in place, leaving the hard rim highlight in world light.
-  function wheels(s,y) {
-    const travel=s.cart-(s.base?-86:16570);
-    for (const hub of [126,348]) {
-      const x=s.cart+(hub-237.5)*161/475;
-      const cy=y-72*98/318;
-      ctx.save();ctx.translate(x,cy);ctx.scale(161/475,98/318);
-      ctx.rotate(travel/(59*161/475));
-      ctx.beginPath();ctx.arc(0,0,57,0,tau);ctx.clip();
-      ctx.drawImage(s.art.gear,36+hub-59,673+246-59,118,118,-59,-59,118,118);
-      oval(0,-45,6,5,"#ffdc86");
-      ctx.restore();
-    }
-  }
   function reaction(s,x,y) {
     const t=s.age;
     const col=t<37 || (t>=83 && t<88)?0:t<44?1:t<67?2:3;
@@ -816,11 +781,8 @@ const LunarArt = (() => {
       ctx.save();ctx.translate(x,player.y+55);ctx.rotate(s.tilt);
       oval(0,0,30,4,"#23113259");ctx.restore();
     }
-    const cartY=s.base?floor:515;
-    if (visible(s.cart)) {
-      prop("cart",s.cart,cartY,161,98);
-      prop("vein",s.cart-23,cartY-62,91);
-    }
+    Pneumatics.draw(s);
+    if (s.travelling) return;
     if (player.hidden) light(x,player.lifted?y-9:y+9,55,"73,216,237",.48);
     if (!(s.scene==="landing" && s.age<96)) {
       if (s.plume || (!s.base && s.boost && player.downwardForce && !s.scene)) {
@@ -840,21 +802,6 @@ const LunarArt = (() => {
       else drawMomo(view,s.scene==="resonance" && s.age>=251?s.art.miner:momoSheet);
       ctx.restore();
     }
-    if (visible(s.cart)) {
-      ctx.save();
-      ctx.beginPath(); ctx.rect(s.cart-92,cartY-71,184,74); ctx.clip();
-      prop("cart",s.cart,cartY,161,98);
-      ctx.restore();
-      wheels(s,cartY);
-      drawGrabwellPlate(s.cart,cartY-42,1.28);
-      for (let i=0;i<3;i++) if(s.finds & (1<<i)) jewel(s.cart+35+11*i,cartY-71,6);
-    }
-    if (s.scene==="inspection" && s.age>72 && s.age<120) {
-      const scan=405+163*ease((s.age-72)/48);
-      rect(217,scan-19,182,23,"#64f8ff38");
-      line(217,scan,399,scan,2,"#95ffff");
-      light(308,scan,93,"21,204,255",.49);
-    }
     if (s.alarm) {
       const u=s.alarm/Lunar.limit;
       const ay=player.lifted?y+63:y-64;
@@ -872,7 +819,7 @@ const LunarArt = (() => {
     // Use bilinear/mipmap sampling for the large parallax layers. Reserve
     // high quality downsampling for the small painted faces and suits.
     ctx.imageSmoothingQuality = "medium";
-    const cx=s.look?s.px-s.start-34:s.scene==="landing"?255:s.scene==="inspection"?31:s.scene==="dispatch"?598:540;
+    const cx=s.look?s.px-s.start-34:s.scene==="landing"?255:s.scene==="arrival"?400:s.scene==="siphon"?598:540;
     const cy=s.scene==="discovery"?337+188*(1-ease((s.age-113)/46)):s.scene==="landing"?337:443;
     ctx.translate(cx,cy);
     ctx.scale(s.zoom,s.zoom);

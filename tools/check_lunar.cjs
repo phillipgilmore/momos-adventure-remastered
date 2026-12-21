@@ -41,28 +41,45 @@ async function check() {
         // Release jump between takeoff and boost. Wait under an approaching
         // light, then travel flat on the X-ray belt, even when upside down.
         const taps = base ?
-          [985,1260,1730,3300,4170,4500,5190,5345,6130,6420,8140,8340,8760,8870] :
+          [985,1260,1730,4400,5270,5600,6290,6445,8330,8620,10340,10540,10960,11070] :
           [813,1505,1772,9165,9635,10160,11180,11960,12400,12900,13580,14260,14670,15030,15310];
         const pauses = base ?
-          [[695,85],[1610,172],[3145,208],[5170,140],[9120,82]] :
+          [[695,85],[1610,172],[6270,1],[8144,45],[10205,81]] :
           [[13500,20],[14620,115],[16110,81]];
         const stages = new Set(), points = new Set();
         let drift = false, charged = false, inverted = false, inspected = false;
         let launches=0, closeup=false;
-        for (let t = 0; t < 4400 && !endState; t++) {
+        let caught=false, escaped=false;
+        for (let t = 0; t < 5500 && !endState; t++) {
           const px = x();
           let input = "right";
-          if (s.scene) stages.add(s.scene);
-          else if (pauses.length && px >= pauses[0][0]) {
+          if (s.scene) {
+            stages.add(s.scene);
+            if (s.scene==="vat") {
+              expect(!s.rooms[2].done && s.ride.path.exit===717, "wrong specimen jar");
+              caught=true;
+              if(s.age>66) input="down";
+            }
+            if (s.scene==="reverse") escaped=true;
+          } else if (pauses.length && px >= pauses[0][0]) {
             input = "down";
             if (--pauses[0][1] === 0) pauses.shift();
-          } else if (base && ((px > 2270 && px < 3090) || (!missCurtain && px > 6990 && px < 7440))) {
+          } else if (base && !s.rooms[0].done && px>=2387) {
+            input="down";
+          } else if (base && !s.rooms[1].done && px>=7431) {
+            input="down";
+          } else if (base && !s.rooms[2].done && px>=11881) {
+            // Try the middle port when it leads to a vat, squeeze back
+            // out, then wait for the operator to reroute the same port.
+            const room=s.rooms[2];
+            input=room.turn===(escaped?1:0) && room.clock<180 ? "down" : "";
+          } else if (base && ((px > 3370 && px < 4190) || (!missCurtain && px > 9190 && px < 9640))) {
             input = "down";
           } else if (base && s.locks.some(p => p.charge < 36 && Math.abs(px-p.x)<44 && hoovesY(player) === p.y)) {
             input = "down";
           } else if (!base && px > 2660 && px < 8730) {
             input = "rightdown";
-          } else if (!base && px >= 16530) {
+          } else if (!base && px >= 16620) {
             input = "down";
           } else if (px >= taps[0]) {
             taps.shift();
@@ -75,23 +92,25 @@ async function check() {
           if (savedSpot) points.add(savedSpot.spot[0]);
           if (s.support?.tide) drift = true;
           if (s.fired && s.stones.some(g => g.rest)) charged = true;
-          if (player.hidden && player.lifted && x()>7140 && x()<7350) inverted = true;
-          if (player.hidden && !player.lifted && x()>2460 && x()<2830) inspected = true;
+          if (player.hidden && player.lifted && x()>9340 && x()<9550) inverted = true;
+          if (player.hidden && !player.lifted && x()>3560 && x()<3930) inspected = true;
         }
         if (missCurtain) {
           expect(endState === "zapped" && s.locks[0].charge === 36, "missed the live curtain");
           await proceed("moonBase");
           const locks = shared.lunar.locks;
-          expect(x() === 6650 && locks[0].charge === 36 && !locks[1].charge, "incorrect door state after retry");
+          expect(x() === 8850 && locks[0].charge === 36 && !locks[1].charge, "incorrect door state after retry");
+          expect(shared.lunar.rooms.map(r=>+r.done).join("")==="110","lost tube progress after retry");
           return;
         }
         expect(endState === "win", "crossing failed");
         if (base) {
+          expect(caught && escaped && s.rooms.every(r=>r.done),"skipped tubes or failed to escape a vat");
           expect(inspected && inverted && s.locks.every(p => p.charge === 36), "skipped security");
           expect(stages.has("resonance") && s.drop > 250, "missed ore lift");
         } else {
           expect(launches===3 && s.finds===7 && closeup, "missed crater launch, sample or close-up");
-          expect(charged && drift && stages.has("discovery") && stages.has("dispatch"), "missed surface beat");
+          expect(charged && drift && stages.has("discovery") && stages.has("siphon") && s.reveal>=84, "missed surface beat");
         }
         return {ticks:tickCount, checkpoints:[...points], scenes:[...stages]};
       }
@@ -136,7 +155,7 @@ async function check() {
       opening();
       const surface = await crossing(false);
       await proceed("moonBase");
-      expect(shared.lunar.finds===7,"lost cargo at the airlock");
+      expect(shared.lunar.finds===7 && shared.lunar.scene==="arrival","lost tube or cargo at the airlock");
       opening();
       for (let t=0; t<155 && !endState; t++) step("right");
       expect(endState === "spotted", "walked through camera");
@@ -145,12 +164,33 @@ async function check() {
       expect(x() === 590 && !endState && !anyScripted(), "unsafe checkpoint");
       await startLevel("moonBase");
       opening();
+      // The wall cannot be jumped. Check the first wrong fork and the
+      // hands-free pressure release before repeating the whole crossing.
+      const s=shared.lunar;
+      const jumps=[985,1260,1730], waits=[[695,85],[1610,172]];
+      for(let i=0; i<1100 && x()<2635 && !endState; i++) {
+        if(waits.length && x()>=waits[0][0]) {
+          step("down");
+          if(!--waits[0][1]) waits.shift();
+        } else if(x()>=jumps[0]) {jumps.shift();step("rightup");}
+        else step("right");
+      }
+      step("rightup");
+      for(let t=0;t<72;t++) step("right");
+      expect(!endState && x()<s.rooms[0].gate,"bypassed partition");
+      for(let t=0;t<30 && x()>2590 && !endState;t++) step("left");
+      for(let t=0;t<160 && s.scene!=="vat";t++) step("down");
+      expect(s.scene==="vat" && s.ride.path.exit===717,"failed specimen delivery");
+      for(let t=0;t<250 && s.scene;t++) step();
+      expect(!s.scene && onGround(player) && x()===2587 && !s.rooms[0].done,"bad pressure release");
+      await startLevel("moonBase");
+      opening();
       await crossing(true, true);
       await startLevel("moonBase");
       opening();
       expect(shared.lunar.locks.every(p => !p.charge), "fresh level retained old locks");
       const base = await crossing(true);
-      expect(surface.checkpoints.length === 9 && base.checkpoints.length === 8, "missed a checkpoint");
+      expect(surface.checkpoints.length === 9 && base.checkpoints.length === 11, "missed a checkpoint");
       await proceed("ruby");
       draw();
       expect(cameFrom === "moonBase" && level.player.outfit === "miner", "bad handoff to Ruby");

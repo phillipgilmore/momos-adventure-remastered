@@ -1,10 +1,10 @@
-// The surface and the pressure hull share Momo, the cart and the security crew.
+// The surface and the pressure hull share Momo, the pneumatic ducts and the security crew.
 // Geometry is evaluated once per simulation tick, even when the display skips a frame.
 const Lunar = (() => {
   const floor = 580, ceiling = 92;
-  const inverted = [[3690, 4960], [6720, 7910]];
-  const belts = [[2230, 3140, floor], [6950, 7490, ceiling]];
-  const switches = [{ x: 5620, y: 318, gate: 5980 }, { x: 7640, y: ceiling, gate: 7830 }];
+  const inverted = [[4790, 6060], [8920, 10110]];
+  const belts = [[3330, 4240, floor], [9150, 9690, ceiling]];
+  const switches = [{ x: 6720, y: 318, gate: 7080 }, { x: 9840, y: ceiling, gate: 10030 }];
   // left, right, top, optional vertical tide. A drifting shelf is a one-way landing.
   const ridges = [
     [0, 930, 563], [1130, 1600, 454], [8730, 9270, 514],
@@ -37,18 +37,18 @@ const Lunar = (() => {
   const slope = (p,px) => (height(p,px+6)-height(p,px-6))/12;
   const shelves = [
     [1090, 1200, 470], [1390, 1570, 369], [1830, 1960, 465],
-    [3320, 3440, 460], [5240, 5380, 454], [5500, 5740, 318],
-    [6210, 6340, 456], [8220, 8350, 462], [8530, 8720, 348], [8950, 9060, 460]
+    [4420, 4540, 460], [6340, 6480, 454], [6600, 6840, 318],
+    [8410, 8540, 456], [10420, 10550, 462], [10730, 10920, 348], [11150, 11260, 460]
   ];
   const stones = [[1810, 233], [4260, 181], [6320, 155], [8530, 174],
     [9300, 281], [9870, 182], [12700, 305], [13250, 208], [15100, 285], [15380, 243]];
   // A curtain leaves just enough room for the pillow. The solid strips on the
   // far wall of a gravity bridge do not leave any clearance.
   const lasers = [
-    [2460, ceiling, 530], [2830, ceiling, 530],
-    [3920, 500, floor, 815], [4270, ceiling, 184, 0, 186, 0], [4620, ceiling, 196, 0, 186, 89],
-    [6470, 474, floor, 0, 174, 33], [6920, 510, floor, 830],
-    [7140, 142, floor], [7370, 142, floor], [8830, 467, floor, 0, 160, 55]
+    [3560, ceiling, 530], [3930, ceiling, 530],
+    [5020, 500, floor, 815], [5370, ceiling, 184, 0, 186, 0], [5720, ceiling, 196, 0, 186, 89],
+    [8670, 474, floor, 0, 174, 33], [9120, 510, floor, 830],
+    [9340, 142, floor], [9570, 142, floor], [11030, 467, floor, 0, 160, 55]
   ];
   // role, patrol centre, half length, height of feet, period, phase
   const miners = [
@@ -56,11 +56,11 @@ const Lunar = (() => {
     ["rookie", 14370, 165, 535, 363, 18], ["warden", 16190, 162, 304, 292, 0]
   ];
   const staff = [
-    ["rookie", 1540, 265, floor, 358, 25], ["warden", 2860, 168, 296, 297, 160],
-    ["scientist", 4440, 68, 489, 440, 0], ["scientist", 5640, 222, floor, 406, 35],
-    ["warden", 6340, 100, 275, 348, 245], ["scientist", 7255, 42, 496, 382, 37],
-    ["rookie", 8620, 214, floor, 410, 58], ["warden", 8950, 210, 252, 376, 20],
-    ["scientist", 10010, 0, floor, 1, 0]
+    ["rookie", 1540, 265, floor, 358, 25], ["warden", 3960, 168, 296, 297, 160],
+    ["scientist", 5540, 68, 489, 440, 0], ["scientist", 6740, 222, floor, 406, 35],
+    ["warden", 8540, 100, 275, 348, 245], ["scientist", 9455, 42, 496, 382, 37],
+    ["rookie", 10820, 214, floor, 410, 58], ["warden", 11150, 210, 252, 376, 20],
+    ["scientist", 13310, 0, floor, 1, 0]
   ];
   const x = () => player.x + player.w / 2;
   const feet = () => player.y + player.h;
@@ -70,21 +70,21 @@ const Lunar = (() => {
   }
   const lerp = (a, b, f) => a + (b - a) * f;
   const sound = name => playEffect("art/lunar/" + name + ".mp3");
-  const map = () => ({width: level.lunar === "surface" ? 17200 : 10400, height: 675});
+  const map = () => ({width: level.lunar === "surface" ? 17200 : 13700, height: 675});
   const scripted = () => !!shared.lunar?.scene;
   const under = (p, px) => px > p.left - 16 && px < p.right + 16;
 
   function solid(px, py) {
     const s = shared.lunar;
     if (!s) return false;
-    if (s.base && (py >= floor || py < ceiling)) return true;
+    if (s.base && (py >= floor || py < ceiling || Pneumatics.wall(s,px))) return true;
     return s.land.some(p => px >= p.left && px < p.right && py >= Math.floor(height(p,px)) && py < p.bottom);
   }
 
   function begin(art, retry, ore=0) {
     const base = level.lunar === "base";
     const s = shared.lunar = {
-      art, base, finds: retry ? savedSpot?.finds || 0 : ore, time: 0, scene: retry ? null : base ? "inspection" : "landing", age: 0,
+      art, base, finds: retry ? savedSpot?.finds || 0 : ore, time: 0, scene: retry ? null : base ? "arrival" : "landing", age: 0,
       land: (base ? shelves : ridges).map(([left, right, y, tide]) =>
         ({left, right, y, top:y, tide, bottom:base || tide ? y + 40 : 675})),
       stones: stones.map(([x, y]) => ({x, y, rest: 0})),
@@ -95,7 +95,7 @@ const Lunar = (() => {
       alarm: 0, flash: 0, spin: 0, boost: true, fired: false, plume: 0, grace: 5, buffer: 0,
       support: null, discovered: x() >= 10700,
       camera: retry ? clamp(x() - 340, 0, collision.width - VIEW_W) : 0,
-      zoom: 1, cart: base ? (retry ? 308 : -86) : 16570, fade: 0
+      zoom: 1, fade: 0
     };
     if (!base) {
       s.basins=bowls.map(contour);
@@ -107,6 +107,7 @@ const Lunar = (() => {
       s.sled=s.coast=false;
       s.tilt=0;
     }
+    Pneumatics.begin(s,x());
     jumpHeld = keys.up;
     updateWorld(s);
     if (!retry) story(s);
@@ -128,8 +129,8 @@ const Lunar = (() => {
       d.tip = d.y - 411 + 420 * d.stroke;
       d.warning = f >= 48 && f < 126;
     }
-    const cameras = s.base ? [[912, 206, floor], [1958, 156, floor], [3410, 114, floor],
-      [5430, 152, floor], [8270, 145, floor]] : [[12300, 95, 555], [14480, 215, 535]];
+    const cameras = s.base ? [[912, 206, floor], [1958, 156, floor], [4510, 114, floor],
+      [6530, 152, floor], [10470, 145, floor]] : [[12300, 95, 555], [14480, 215, 535]];
     s.beams = cameras.map(([x, range, end]) => ({
       x, y: s.base ? 176 : 202, end, target: x + range * Math.sin(t / 62 + x), radius: 71
     }));
@@ -147,7 +148,7 @@ const Lunar = (() => {
         const lens = e.x + e.dir * 43;
         // The guard between the two bulkheads keeps his light inside
         // the lab. The small airlocks on each side are safe to restart in.
-        const reach = e.home === 6340 ? 45 : 114;
+        const reach = e.home === 8540 ? 45 : 114;
         s.beams.push({x:lens, y:e.y - (e.pose ? 13 : 47), target:lens + e.dir * reach,
           end:s.base ? floor : e.ground === 214 ? 381 : 515, radius:69, guard:e});
       }
@@ -244,7 +245,7 @@ const Lunar = (() => {
       kickDust([-1, 1]);
     } else if (!s.base) surface(s, jump);
     const dx = m.speed + (belt ? 2.48 : 0);
-    m.x = clamp(m.x + dx, 0, (s.base ? 9640 : 16650) - m.w / 2);
+    m.x = clamp(m.x + dx, 0, (s.base ? 12940 : 16724) - m.w / 2);
     if (!s.base) {
       for (const p of s.land) {
         if (p.tide || feet() <= height(p,x()) || !under(p, x())) continue;
@@ -255,6 +256,7 @@ const Lunar = (() => {
         }
       }
     } else {
+      Pneumatics.barriers(s,m);
       // Floor crates block a run but can be vaulted. Suspended catwalks
       // remain one-way so she can jump up through them from either side.
       for (const p of s.land) {
@@ -384,7 +386,7 @@ const Lunar = (() => {
   // also commits its state so the next retry keeps a route back open.
   function checkpoint(s) {
     if (player.downwardForce || player.lifted || s.alarm || endState) return;
-    const stops = s.base ? [590, 2220, 3635, 5060, 6060, 6650, 8000, 9430] : [1280, 2350, 4700, 7000, 8870, 10740, 12490, 14060, 15700];
+    const stops = s.base ? [590, 3175, 3320, 4735, 6160, 8145, 8260, 8850, 10200, 12595, 12730] : [1280, 2350, 4700, 7000, 8870, 10740, 12490, 14060, 15700];
     for (const at of stops) {
       if (x() < at || at <= (savedSpot?.spot[0] || 0)) continue;
       const y = s.base ? floor : height(s.land.find(p => under(p, at)),at);
@@ -442,43 +444,19 @@ const Lunar = (() => {
       s.zoom=1+3.95*close+.15*wide;
       s.look=close;
       if (t>=346) resume();
-    } else if (s.scene === "dispatch") {
-      const q = f(6, 45);
-      if (t === 43) sound("cart");
-      s.cart = 16570 + 420 * f(50, 92);
-      s.camera = lerp(s.start, 16110, f(0, 45));
-      s.zoom = 1 + .22 * f(0, 44);
-      place(lerp(s.px, s.cart, q), 515 - 66 * q - 100 * Math.sin(q * Math.PI));
-      m.hidden = true;
-      s.spin = Math.PI * 2 * q;
-      s.fade = f(117, 32);
-      if (t >= 155) finish("win");
-    } else if (s.scene === "inspection") {
-      if (t === 1) sound("cart");
-      if (t === 79) sound("scan");
-      if (t === 121) sound("lock");
-      s.fade = 1 - f(0, 24);
-      s.cart = lerp(-86, 308, f(0, 72));
-      const q = f(144, 52);
-      m.hidden = t < 145;
-      s.zoom = 1 + .58 * (f(28, 58) - f(126, 78));
-      s.camera = 174 * f(158, 55);
-      s.spin = Math.PI * 2 * q;
-      place(s.cart + 206 * q, 514 + 66 * q - 119 * Math.sin(q * Math.PI));
-      m.downwardForce = q > 0 && q < 1 ? -1 : 0;
-      if (t === 196) m.squash = 1;
-      if (t >= 213) resume();
+    } else if (s.ride) {
+      Pneumatics.step(s,place,resume);
     } else if (s.scene === "resonance") {
       // A dead stone for the researcher. Two matching signatures for Momo.
       if (t === 1) sound("scan");
       if (t === 69) sound("echo");
-      if (t === 146) burst(9790, 345, "#ffe8b7", 28);
+      if (t === 146) burst(13090, 345, "#ffe8b7", 28);
       if (t === 260) sound("cart");
       const q = f(184, 59);
-      s.camera = lerp(s.start, 9310, f(0, 48));
+      s.camera = lerp(s.start, 12610, f(0, 48));
       s.zoom = 1 + .22 * (f(14, 68) - f(210, 65));
       s.drop = f(263, 86) * 314;
-      place(lerp(s.px, 9790, q), floor - 131 * Math.sin(q * Math.PI) + s.drop);
+      place(lerp(s.px, 13090, q), floor - 131 * Math.sin(q * Math.PI) + s.drop);
       m.downwardForce = q > 0 && q < 1 ? -1 : 0;
       if (t === 243) m.squash = 1;
       if (t === 251) burst(x(), m.y + 16, "#ffbcd9", 22);
@@ -502,15 +480,14 @@ const Lunar = (() => {
       security(s);
       if (endState) return;
       checkpoint(s);
-      const goal = clamp(x() - 340, 0, collision.width - VIEW_W);
+      const goal = Pneumatics.camera(s,x(),clamp(x() - 340, 0, collision.width - VIEW_W));
       s.camera += (goal - s.camera) * .128;
       if (!s.base && !s.discovered && x() >= 10700 && s.support) {
         s.discovered = true;
         player.hidden=false;
         startScene(s, "discovery");
-      } else if (!s.base && Math.abs(x() - s.cart) <= 98 && player.hidden) {
-        startScene(s, "dispatch");
-      } else if (s.base && x() >= 9520 && feet() === floor) startScene(s, "resonance");
+      } else if (s.base && x() >= 12820 && feet() === floor) startScene(s, "resonance");
+      else Pneumatics.approach(s,x(),feet(),startScene);
     }
     animateMomo();
   }

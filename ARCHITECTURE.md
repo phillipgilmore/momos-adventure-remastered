@@ -81,9 +81,11 @@ Glacier Sleepers are Grabwell’s cold-weather specialists. In `tickSleeper`, on
 
 The tunnel warnings follow `icicleNow`. The Warden and two Rookies at the rocket use the shared Grabwell patrol logic until boarding. The launch doors and the guards’ reactions follow the rocket clock. Run `node tools/check_ice_world.cjs` against the preview to test the Sleepers, aurora, both exits, all three checkpoints and the patrol. See the [Ice World review and captures](docs/ice-world/README.md).
 
-Moonrise (`moon`) and Moon Base (`moonBase`) use `js/lunar.js` and `js/lunar-art.js`. The terrain, moving shelves, inverted corridors and scanner endpoints in `shared.lunar` drive both collision and drawing. The old `art/moon.png` and `maps/moon_block.png` are unused. Keep the two levels together when editing the ore cart handoff.
+Moonrise (`moon`) and Moon Base (`moonBase`) use `js/lunar.js` and `js/lunar-art.js`. The terrain, moving shelves, inverted corridors and scanner endpoints in `shared.lunar` drive both collision and drawing. The old `art/moon.png` and `maps/moon_block.png` are unused. The waste chute at the end of Moonrise and the intake in Moon Base share the pneumatic system. Keep both scenes in sync when changing the airlock.
 
 Edit the Moonrise crater profiles in `bowls`. The contour heights drive the cached rock painting, contact, tilt and slide acceleration. The low point in each bowl marks a seam. The survey team watches the samples and never enters the security checks. `finds` records one bit per sample for retries and the trip through the airlock. Rebuild Momo’s close-up in `art/lunar/startle.svg` with `node tools/build_momo.cjs space`.
+
+In `js/pneumatics.js`, each tube has one path for the glass, moving samples and Momo. The sorting rooms sit between the stealth sections. A route ending at `outlet` carries Momo past the partition. The other routes lead to specimen vats. The final operator swaps connections behind the closed shutters. Charging a pad locks the current routing through the trip and any return from a vat. A checkpoint on the far side marks the room complete on retry.
 
 Run `node tools/check_lunar.cjs` against the preview to play both stages through to Ruby Mine and check retries. See the [lunar playtest notes](docs/lunar/README.md) for controls and in-game frames.
 

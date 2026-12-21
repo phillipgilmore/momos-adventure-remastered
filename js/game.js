@@ -2123,7 +2123,8 @@ function drawMomo(view, sheet = momoSheet) {
   ctx.scale((m.roll > 0.5 && !level.lavaRun ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
   const row = (MOMO.rows[m.action] ?? MOMO.winterRows[m.action]) * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
-  const passenger = (level.lunar && shared.lunar.sled) || (level.caldera && Volcano.carrying()) || (level.firstSteps && shared.meadow.scene === "flight");
+  const passenger = (level.lunar && (shared.lunar.sled || shared.lunar.ride)) ||
+    (level.caldera && Volcano.carrying()) || (level.firstSteps && shared.meadow.scene === "flight");
   if (m.hidden && !passenger) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
   drawMomoFrame(sheet, m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {

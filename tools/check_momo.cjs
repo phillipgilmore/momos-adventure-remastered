@@ -59,7 +59,7 @@ async function check() {
         // check_hidden_jungle.cjs covers the swim, change of clothes and bows.
         if (id==="jungle") continue;
         if (id==="underwaterCave" || id==="cloud" || id==="falling" || id==="moonBase") {
-          // The cart and the sky levels demonstrate the pillow pose during their openings.
+          // The tube and the sky levels demonstrate the pillow pose during their openings.
           // Check the player's version once control has been handed over.
           for (let t=0;t<450 && (anyScripted() || !player.hidden);t++) step(anyScripted() ? "" : "down");
         } else if (id==="sea") {
