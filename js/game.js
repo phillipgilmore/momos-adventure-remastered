@@ -193,6 +193,10 @@ function cellAt(x, y) {
   if (level.abyss) return y <= collision.roof[x] || y >= collision.bed[x] ? SOLID : EMPTY;
   if (level.sections) {
     const shaft = level.depthShaft;
+    const p=level.passage;
+    if (p && x>=p.left && x<p.right && y>=p.roof) {
+      return y>=p.steps.findLast(([at])=>x>=at)[1] ? SOLID : EMPTY;
+    }
     if (level.ledges.some(([left, top, right, bottom]) => x >= left && x < right && y >= top && y < bottom)) return SOLID;
     if (x >= shaft.left && x < shaft.right) return y >= shaft.bottom ? SOLID : EMPTY;
     // The gallery is entered from the bottom of the lift, through the catwalk opening.
@@ -628,7 +632,10 @@ function catchMomo(e) {
   if (anyScripted()) return;
   // Rideables only burn if she hits their belly from below — not when landing on the back.
   if (e.kind.ride && onSunCarpet(e)) return;
-  if (touching(e, player, e.catchFull || e.kind.catchFull)) finish("caught");
+  if (touching(e, player, e.catchFull || e.kind.catchFull)) {
+    if(level.galleryMemories && Ruby.deflect(e)) return;
+    finish("caught");
+  }
 }
 
 // One tick of a catcher who is after Momo. `how` is his speed, his grip on bare ice if the level has any,
@@ -751,6 +758,7 @@ function sunScripted() {
 
 function anyScripted() {
   if (level?.lunar) return Lunar.scripted();
+  if (level?.galleryMemories) return Ruby.scripted();
   if (level?.firstSteps) return Meadow.scripted();
   return tubeScripted() || sunScripted() || beachScripted() || (!!level?.cavern && Cavern.scripted()) ||
     (!!level?.abyss && Deep.scripted()) || (!!level?.flight && Cloud.scripted()) ||
@@ -1302,6 +1310,7 @@ function tickGuardNet(e) {
     return;
   }
   if (!anyScripted() && touching({ x: net.x - radius, y: net.y - radius, w: radius * 2, h: radius * 2 }, player, true)) {
+    if(level.galleryMemories && Ruby.deflect(e)) return;
     finish("netted");
   }
 }
@@ -2217,6 +2226,7 @@ function caveJump(s) {
 
 function controlMomo() {
   if (anyScripted()) return;
+  if (shared.geode?.flight) {jumpHeld=keys.up;return;}
   if (level.rescue) return Sea.swim();
   const p = level.player;
   if (level.slide) {
@@ -2231,6 +2241,13 @@ function controlMomo() {
   if (player.rubyRide != null) {
     const b = level.rubies[player.rubyRide].box;
     if (player.x + player.w <= b[0] || player.x >= b[2]) player.rubyRide = null;
+  }
+  // Holding forward through the landing should not immediately walk
+  // Momo off a moving ore car. She steps off when it reaches the dock.
+  if (shared.geode && keys.right) {
+    const car=riddenShuttle();
+    if (car && (car.transfer || car.x<car.right-8) && player.x+player.w/2>=car.x+CART_WIDTH/2)
+      player.speed=0;
   }
   if (player.rubbleStun > 0) {
     player.rubbleStun -= 1;
@@ -2250,10 +2267,7 @@ function controlMomo() {
       keys.up && !jumpHeld && (onGround(player) || shared.beachFloating || player.rubyRide != null)) {
     player.rubyRide = null;
     const cart = level.oreSorters && riddenShuttle();
-    if (cart && level.oreSorters.some(bar => bar.x > cart.left && bar.x < cart.right &&
-        Math.abs(player.x - bar.x) < 150)) {
-      player.sorterJump = cart.speed;
-    }
+    if (cart && Ruby.takeoff(cart)) {jumpHeld=true;return;}
     player.downwardForce = p.jump;
     player.jumpHeight = 0;
     player.squash = -1;  // stretch as she takes off
@@ -2914,6 +2928,7 @@ function tickRubies() {
       player.x + player.w > b[0] + 2 && player.x < b[2] - 2 &&
       feet >= b[1] - 1 && feet <= b[1] + level.standOffset + 2;
     if (standing) {
+      Ruby.ring(gem,st,i);
       st.stood += 1;
       const shaky = st.stood > (gem.hold || 38) * 0.45;
       if (tickCount % (shaky ? 2 : 4) === 0) {
@@ -2938,6 +2953,7 @@ function tickRubies() {
       }
     } else {
       st.stood = 0;
+      st.quiet = false;
     }
   }
 }
@@ -3115,7 +3131,7 @@ function tickMineCarts() {
     }
     if (blocked || cart.x === cart.left || cart.x === cart.right) {
       cart.speed *= -1;
-      cart.wait = blocked ? 14 : cart.transfer ? 240 : 90;
+      cart.wait = blocked ? 14 : cart.transfer ? (cart.ramp ? 78 : 150) : 90;
       if (cart.x === cart.left) {
         cart.departed = false;
         cart.stopIndex = 0;
@@ -3468,6 +3484,7 @@ async function preloadRubyArt() {
   await Promise.all([RUBY_STRATA_ART, RUBY_WALL_ART, RUBY_GEODE_ART].map(async function (path) {
     spriteImages[path] ||= await loadImage(path);
   }));
+  return Ruby.load();
 }
 
 function drawGemPlatform(x, y, w, h, shake) {
@@ -3494,10 +3511,11 @@ function tickRubyDiscovery() {
   const center = player.x + player.w / 2;
   const lift = level.lifts.find(cab => cab.descent);
   const feet = player.y + player.h;
-  const atLanding = shared.service?.[lift.x]?.phase === "hold" &&
+  const atLanding =
     center >= lift.x && center < lift.x + lift.w && Math.abs(feet - lift.low) <= 2;
   if (!rubyStorySeen.arrival && atLanding) {
     shared.rubyStory = { start: tickCount };
+    playEffect("art/lunar/reveal.mp3");
     player.speed = 0;
     player.hidden = false;
     player.facing = 1;
@@ -4034,7 +4052,7 @@ function drawGalleryEcho(view) {
   if (!fade) return;
   const { carving } = echo;
   const x = carving.x - view.x;
-  const y = level.galleryWalk - 80 - view.y;
+  const y = level.galleryWalk + 117 - view.y;
   ctx.save();
   halo(x, y + 15, 112, carving.glow, fade * 0.42);
   const stone = level.galleryFloor - 145 - view.y;
@@ -4055,59 +4073,6 @@ function drawGalleryEcho(view) {
     visionZebra(x + 34, y + 26, 0.51, true, 1);
   } else {
     drawAncestralVision(carving.kind, x, y, 28 + age * 1.7, fade);
-  }
-  ctx.restore();
-}
-
-function drawRubyDiscovery() {
-  const scene = shared.rubyStory;
-  if (!scene) return;
-  const age = tickCount - scene.start;
-  const duration = RUBY_STORY.duration;
-  const opening = RUBY_STORY.walk + 4;
-  const veil = clamp(Math.min((age - opening) / 17, (duration - age) / 30), 0, 1);
-  if (!veil) return;
-  const centerX = VIEW_W * 0.57, centerY = VIEW_H * 0.49;
-  ctx.save();
-  ctx.fillStyle = "rgba(24, 13, 51, " + veil * 0.32 + ")";
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  halo(centerX, centerY, VIEW_H * 0.38, "210, 140, 253", veil * 0.42);
-  const beat = age - opening;
-  const ring = clamp(beat / 76, 0, 1);
-  if (ring < 1) {
-    ctx.save();
-    ctx.globalAlpha = veil * Math.sin(Math.PI * ring) * 0.64;
-    ctx.strokeStyle = "#f4c8fa";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(centerX, centerY, 10 + ring * 270, 8 + ring * 132, -0.23, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-  const drift = Math.sin(age * 0.025) * 5;
-  const figureScale = 0.90 * VIEW_H / 675;
-  const adult = clamp((beat - 40) / 45, 0, 1), foal = clamp((beat - 84) / 45, 0, 1);
-  const thread = clamp((beat - 125) / 46, 0, 1);
-  ctx.globalAlpha = veil * 0.79;
-  visionZebra(centerX - 57 * figureScale, centerY + drift, figureScale * 1.45, false, adult);
-  visionZebra(centerX + (72 - 18 * thread) * figureScale, centerY + 39 * figureScale + drift,
-    figureScale * 0.86, true, foal);
-  if (thread > 0) {
-    ctx.globalAlpha = veil * thread * 0.72;
-    ctx.strokeStyle = "#f3ccec";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(centerX - 30 * figureScale, centerY + 56 * figureScale + drift);
-    ctx.bezierCurveTo(centerX + 18, centerY + 139 * figureScale,
-      centerX + 108 * figureScale, centerY + 21, centerX + 157 * figureScale, centerY + 135 * figureScale);
-    ctx.stroke();
-  }
-  const scale = VIEW_H / 675;
-  for (let i = 0; i < 8; i++) {
-    const angle = i * 2.4 + age * 0.009;
-    const radius = (85 + (i % 3) * 25) * scale;
-    glint(centerX + Math.cos(angle) * radius, centerY + Math.sin(angle) * radius * 0.57,
-      4 + i % 3, "#ffdcfa", veil * (0.25 + 0.25 * Math.sin(age / 13 + i)));
   }
   ctx.restore();
 }
@@ -4133,6 +4098,7 @@ function drawRubies(view) {
     const x = b[0] - view.x + shake, w = b[2] - b[0], h = b[3] - b[1];
     const top = y - view.y;
     drawGemPlatform(x, top, w, h, 0);
+    Ruby.crystal(x,top,w,st);
     crystalGlint(x + w * 0.40, top + h * 0.26, i * 1.7, 10, "#fff1fb", "255, 120, 186");
     crystalGlint(x + w * 0.69, top + h * 0.47, i * 1.7 + 2.2, 6, "#ffd0f0");
   });
@@ -4911,7 +4877,8 @@ function tickGalleryChase() {
 function saveSpot() {
   level.checkpoints.forEach(function (spot) {
     if (player.x < spot[0] || (spot[3] && (player.y < spot[3][0] || player.y > spot[3][1]))) return;
-    const changedRoute = spot[3] && savedSpot?.spot[3] && spot !== savedSpot.spot;
+    const changedRoute = spot[3] && savedSpot?.spot[3] && spot !== savedSpot.spot &&
+      (!level.passage || spot[0]===savedSpot.spot[0]);
     if (!savedSpot || savedSpot.level !== levelId || savedSpot.spot[0] < spot[0] || changedRoute) {
       savedSpot = { level: levelId, spot: spot };
     }
@@ -4933,6 +4900,7 @@ function tick() {
   if (level.cavern && Cavern.story()) return;
   if (level.lavaRun && LavaRun.story()) return;
   if (level.sanctuary) return Jungle.tick();
+  if (shared.geode && Ruby.film()) return;
   if (shared.rubyStory) {
     tickRubyStory();
     return;
@@ -4954,8 +4922,8 @@ function tick() {
   } else if (riding) {
     rideDino();
   } else if (!scripting) {
-    if (touchesKind(player, EXIT)) return finish("win");
-    if (touchesKind(player, BLUE_EXIT)) return finish("blue");
+    if (touchesKind(player, EXIT)) return shared.geode ? Ruby.portal("win") : finish("win");
+    if (touchesKind(player, BLUE_EXIT)) return shared.geode ? Ruby.portal("blue") : finish("blue");
     if (overPit(player)) return finish("pit");
     if (level.fields) {
       feelFields();
@@ -4970,12 +4938,11 @@ function tick() {
   }
   tickServiceLifts();
   if (shared.mineCarts) tickMineCarts();
-  if (!passenger && !riding && !shared.sunBelly && shared.sunIntro?.phase !== "hop") {
+  if (shared.geode?.flight) Ruby.vault();
+  else if (!passenger && !riding && !shared.sunBelly && shared.sunIntro?.phase !== "hop") {
     // A conveyor carries her along on top of whatever she is doing herself.
     const own = player.speed;
     const carried = beltUnder(player);
-    if (player.sorterJump && (player.downwardForce < 0 || !onGround(player))) player.speed += player.sorterJump;
-    else player.sorterJump = 0;
     player.speed += carried;
     walk(player);
     if (beachPlanted()) poseBeachIntro();
@@ -4992,6 +4959,10 @@ function tick() {
   }
   // Her hooves make a noise when she trots, which wakes sleepers. Gliding along with the keys let go does not.
   if (!riding && !scripting && (keys.left || keys.right) && onGround(player)) player.loud = Math.max(player.loud, 1);
+  if (shared.geode) {
+    Ruby.drive();
+    if(Ruby.settle()) return;
+  }
   if (level.rubies) tickRubies();
   if (level.rubblePits) tickMineRubble();
   if (level.mineScanners) tickMineSecurity();
@@ -5034,21 +5005,35 @@ function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
 }
 
+// The stair tunnel can expose several slivers of a single stone tile.
+// Crop and grade it once instead of filtering the full image per step.
+function stoneTile(material) {
+  const art=shared.geode.art;
+  const tiles=art.tiles ||= {};
+  if(tiles[material]) return tiles[material];
+  const bedrock=material==="ore" || material==="geode";
+  const source=spriteImages[bedrock ? RUBY_STRATA_ART : RUBY_WALL_ART];
+  const tile=document.createElement("canvas");
+  tile.width=bedrock?1180:1570;
+  tile.height=bedrock?310:515;
+  const g=tile.getContext("2d");
+  g.filter=material==="geode" ? "hue-rotate(-30deg) saturate(75%)" : "saturate(87%)";
+  if(bedrock) g.drawImage(source,0,source.height*.16,source.width,source.height*.67,0,0,tile.width,tile.height);
+  else g.drawImage(source,0,0,tile.width,tile.height);
+  tiles[material]=tile;
+  return tile;
+}
+
 function paintRubyRock(view, left, top, right, bottom, shade, material = "wall") {
   const x = Math.max(view.x, left), y = Math.max(view.y, top);
   const w = Math.min(view.x + view.w, right) - x;
   const h = Math.min(view.y + view.h, bottom) - y;
   if (w <= 0 || h <= 0) return;
-  const bedrock = material === "ore" || material === "geode";
-  const image = spriteImages[bedrock ? RUBY_STRATA_ART : RUBY_WALL_ART];
-  const tileW = bedrock ? 1180 : 1570;
-  const tileH = bedrock ? 310 : 515;
-  const grade = material === "geode" ? "hue-rotate(-30deg) saturate(75%)" : "saturate(87%)";
+  const image=stoneTile(material),tileW=image.width,tileH=image.height;
   ctx.save();
   ctx.beginPath();
   ctx.rect(x - view.x, y - view.y, w, h);
   ctx.clip();
-  ctx.filter = grade;
   for (let row = Math.floor((y - top) / tileH); top + row * tileH < y + h; row++) {
     for (let col = Math.floor(x / tileW); col * tileW < x + w; col++) {
       const invert = (row + col) % 2;
@@ -5056,15 +5041,10 @@ function paintRubyRock(view, left, top, right, bottom, shade, material = "wall")
       ctx.translate(col * tileW - view.x + (invert ? tileW : 0),
         top + row * tileH - view.y + (row % 2 ? tileH : 0));
       ctx.scale(invert ? -1 : 1, row % 2 ? -1 : 1);
-      if (bedrock) {
-        ctx.drawImage(image, 0, image.height * 0.16, image.width, image.height * 0.67, 0, 0, tileW, tileH);
-      } else {
-        ctx.drawImage(image, 0, 0, tileW, tileH);
-      }
+      ctx.drawImage(image,0,0);
       ctx.restore();
     }
   }
-  ctx.filter = "none";
   ctx.fillStyle = shade;
   ctx.fillRect(x - view.x, y - view.y, w, h);
   ctx.restore();
@@ -5220,8 +5200,23 @@ function drawDeepRubyArt(view) {
     const rockBase = part.depth + 607;
     const bottom = Math.min(rockBase, view.y + view.h);
     if (part.left === shaft.right) drawGeodeCeiling(view, part);
+    const passage=level.passage;
+    const tunnel=passage && left<passage.right && right>passage.left;
+    if(tunnel) {
+      ctx.save();ctx.beginPath();ctx.rect(0,0,view.w,view.h);
+      ctx.rect(passage.left-view.x,passage.roof-view.y,passage.right-passage.left,rockBase-passage.roof);
+      ctx.clip("evenodd");
+    }
     if (bottom > top) ctx.drawImage(artImage, part.source + left - part.left, top - part.depth,
       right - left, bottom - top, left - view.x, top - view.y, right - left, bottom - top);
+    if(tunnel) {
+      ctx.restore();
+      for(const [i,[x,y]] of passage.steps.entries()) {
+        const end=passage.steps[i+1]?.[0] ?? passage.right;
+        drawHaulageRock(view,x,y,end,rockBase,3);
+        ctx.fillStyle="#95ffd6";ctx.fillRect(x-view.x,y-view.y,end-x,3);
+      }
+    }
     if (part.left === shaft.right) {
       drawHaulageRock(view, part.left, rockBase, part.right, collision.height, 3);
       continue;
@@ -5783,6 +5778,7 @@ function draw() {
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35 + (arrival ? 230 * ease : 0), 0, Math.max(0, bounds.width - view.w));
   if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp + (arrival ? 98 * ease : 0), 0, Math.max(0, bounds.height - view.h));
+  if (shared.geode) Ruby.camera(view);
   if (level.glacier) IceWorld.camera(view);
   if (level.cavern) Cavern.camera(view);
   if (level.lavaRun) LavaRun.camera(view);
@@ -5798,6 +5794,7 @@ function draw() {
   ctx.save();
   ctx.scale(zoom, zoom);
   if (level.sections) {
+    Ruby.landscape(view);
     drawDeepRubyArt(view);
     drawGalleryAlarm(view);
   }
@@ -5865,10 +5862,11 @@ function draw() {
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, view.w, view.h);
   }
-  if (level.galleryMemories) drawGalleryEcho(view);
+  if (level.galleryMemories) {drawGalleryEcho(view);Ruby.foreground(view);}
   const shuttle = level.mineScanners ? riddenShuttle() : null;
   const oreCover = shuttle && coveredByOre(shuttle);
-  if (level.sunPerches && sunWingCover()) drawSunBellyMomo(view);
+  if (shared.geode?.scene==="gate") Ruby.depart(view);
+  else if (level.sunPerches && sunWingCover()) drawSunBellyMomo(view);
   else if (level.cavern && Cavern.winter()) Cavern.drawWinter(view);
   // Her pillow pose is already low. Let the hard hat peek out of the ore.
   else drawMomo(oreCover ? { ...view, y: view.y - (player.hidden ? 7 : 18) } : view);
@@ -5892,7 +5890,7 @@ function draw() {
   if (level.lights) drawLights(view);
   drawScenery(view, true);
   ctx.restore();
-  if (level.galleryMemories) drawRubyDiscovery();
+  if (level.galleryMemories) Ruby.vision();
   if (shared.sunIntro?.bangUntil) {
     ctx.save();
     ctx.scale(zoom, zoom);
@@ -5908,12 +5906,14 @@ function draw() {
     const x=player.x+player.w/2;
     // The rake's amber arrow marks the instant to jump. Stay tucked
     // through a scanner or a lookout's inspection, even if the cart stops.
-    if (shuttle.speed>0 && level.oreSorters.some(rake=>rake.x-x<=95 && rake.x-x>20))
+    if (shuttle.transfer && shuttle.right-shuttle.x<100) PictureCue.show("jump");
+    else if (shuttle.speed>0 && level.oreSorters.some(rake=>rake.x-x<=137 && rake.x-x>20))
       PictureCue.show("jump");
     else if (level.mineScanners.some(lamp=>lamp.x>x-player.w/2 && lamp.x-x<282) ||
       shared.mineInspections.some(i=>i.cart===shuttle && i.x-x<185 && i.x-x>-64))
       PictureCue.show("hide");
   }
+  else if (shared.geode) Ruby.cues();
   else if (tickCount<110) drawLabel(level.name);
   drawHeat();
   drawSunHint();
@@ -6014,6 +6014,7 @@ async function startLevel(id, retry) {
   enemies = level.enemies.map(makeEnemy);
   tickCount = 0;
   if (level.lunar) Lunar.begin(loaded[6], retry, ore);
+  if (level.galleryMemories) Ruby.begin(loaded[5], retry);
   if (level.firstSteps) Meadow.begin(loaded[6]);
   if (level.lavaRun) LavaRun.begin(loaded[6], retry);
   if (level.abyss) Deep.begin(loaded[6]);

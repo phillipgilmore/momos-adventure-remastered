@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, `js/cues.js`, `js/stride.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling, Lunar and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, `js/cues.js`, `js/stride.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling, Lunar, Ruby and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -58,7 +58,7 @@ Each level is a sequence of stages with different verbs, not one mechanic stretc
 
 Momo follows a golden leaf too far from home. When Grabwell cages a hatchling and orders the Catchers to follow her to the herd, she decides to warn the village. She stops to bring the hatchling home first.
 
-- The mine is Corp's dig. They broke into an older site while they were mining the moon. The gallery under the works is older than Corp: crystalline carvings of something like a proto-zebra. That is why the Catchers are zebra-mad. The sign says ancient relics. Momo looks down from a catwalk; she does not walk through the sculptures. A service lift takes her up.
+- The mine is Corp's dig. They broke into an older site while they were mining the moon. The gallery under the works is older than Corp: crystalline carvings of something like a proto-zebra. That is why the Catchers are zebra-mad. A service lift takes her down to a catwalk above the sculptures. The ancestral foal demonstrates gestures that wake three prisms. When Momo answers, she sees the promise that binds her family to the tiger spirits.
 - The site ends in ruby stairs cut before the mine. Down is the Earth gate, and it opens on the beach. Up is the Sun gate, which Corp tried to secure (a gap, cycling beams, a warden). The Sun gate leads to the Sun level. There is no locked door and no missing key.
 - The beach leads to Under the Sea, which surfaces in Hidden Jungle. The beach is sun, tide, and animals. Clouds and umbrellas are the shade. Gulls, crabs, and urchins are the trouble.
 - Hidden Jungle protects the village. Both routes lead to the kelp forest. Momo swims in from the sea or drops in from Falling. The first spirit sends a Grabwell Catcher back to shore and accepts Momo's bow. The next tests her timing. The canopy visions recall the promise made to the foal from the Ruby Mine and the day Mum brought Momo to meet a tiger cub. That cub grew into the great guardian. To be recognized, she must come out of hiding.
@@ -88,6 +88,10 @@ Edit the Moonrise crater profiles in `bowls`. The contour heights drive the cach
 In `js/pneumatics.js`, each tube has one path for the glass, moving samples and Momo. The sorting rooms sit between the stealth sections. A route ending at `outlet` carries Momo past the partition. The other routes lead to specimen vats. Each bridge names the tube that passes over its neighbour. The final operator switches once on entry. The assistant pursues until the intake latches. Both capture and a wrong delivery end the attempt. The entrance checkpoint restores the final wiring, and the far checkpoint marks the room complete.
 
 Run `node tools/check_lunar.cjs` against the preview to play both stages through to Ruby Mine and check retries. See the [lunar playtest notes](docs/lunar/README.md) for controls and in-game frames.
+
+`deepRubyMine` in `js/levels.js` places the painted sections, track profiles and exits in world space. The lower tunnel through the Earth stairs uses `passage` for both collision and clipping the old floor. `js/game.js` handles carts, guards, checkpoints and the shaft. `js/ruby.js` handles boarding jumps, the entrance and exits, lighting, the echoes on the catwalk and the foal. The two films and completed phrases survive retries via `rubyStorySeen`. The current phrase resets on retry.
+
+Run `node tools/check_ruby.cjs` to ride the five cars, answer the foal and take both gates. The [Ruby playtest notes](docs/ruby/README.md) describe the controls and the two routes.
 
 Lava Cave uses `js/cavern.js` and the three painted sheets in `art/cave/`. Edit the ledges in `js/cavern.js`. The cave also uses `js/magma.js` and three assets in `art/run/` for the egg, the vent rocks and the moth alarm. `Cavern.map()` builds basalt and magma collision directly from the coordinates used for drawing. `Cavern.floor()` handles the moving and one-way surfaces. Each waterfall and jet shares one clock between its warning, drawing and contact test. The old cave painting and drop-in map are unused.
 

@@ -293,8 +293,11 @@ const LEVELS = {
     ],
     netted: { ...MODALS.netted, action: "Try Again" },
     inspected: { ...MODALS.spotted, action: "Hide below the ore" },
+    spotted: { ...MODALS.spotted, action: "Hold ↓ in the light" },
     sorted: { ...MODALS.spotted, title: "Ouch!", action: "Jump over the ore rake at the amber arrow!" },
     scanned: { ...MODALS.spotted, action: "Hold ↓ in the ore cart to fool the scanner" },
+    win: { ...MODALS.win, title: "Earthbound!", action:"To the Beach" },
+    secretWin: { ...MODALS.win, title:"Sunrise!", action:"Through the Sun Gate" },
     next: "beach",
     blueNext: "sun"
   },
@@ -591,9 +594,9 @@ function deepRubyMine(mine) {
   const sections = [{ left: 0, right: districts[0].left, source: 0, depth: 0 }, ...districts,
     { left: shaftRight, right: 12500 + extra, source: 6390, depth: galleryDepth }];
   const tracks = [
-    { left: 2430, right: 3910, floor: 600, speed: 3.9 },
-    { left: 4300, right: 5135, floor: 920, speed: 4.1, stops: [[4640, 64], [4860, 105]] },
-    { left: 5290, right: 6130, floor: 920, speed: 4.25, stops: [[5590, 119], [5740, 67]] },
+    { left: 2430, right: 3910, floor: 600, speed: 4.3 },
+    { left: 4300, right: 5135, floor: 920, speed: 4.1, stops: [[4640, 50]] },
+    { left: 5290, right: 6130, floor: 920, speed: 4.25, stops: [[5590, 58]] },
     { left: 6390, right: 7255, floor: 1240, speed: 5.15,
       ramp: [[0, 0], [120, 0], [275, 125], [610, 125], [865, 255]] },
     { left: 7390, right: 8220, floor: 1495, speed: 5.45,
@@ -627,16 +630,21 @@ function deepRubyMine(mine) {
     const depth = galleryDepth;
     checkpoints.push([x + extra, spawn + extra, y + depth, band && band.map(value => value + depth)]);
   }
+  // Preserve the player's side of the fork when retrying beneath the stairs.
+  const fork=checkpoints.find(spot=>spot[0]===9540+extra);
+  fork[3]=[galleryDepth,galleryDepth+500];
+  checkpoints.push([fork[0],fork[1],galleryDepth+560,[galleryDepth+501,galleryDepth+600]]);
   checkpoints.push([8460 + extra, 8170 + extra, galleryDepth + 230]);
   const lifts = mine.lifts.filter(lift => lift.summon || lift.x >= 6390).map(lift => {
     if (lift.summon) return { ...lift, x: lift.x + extra, high: shaftTop, low: galleryLanding,
-      descent: true, speed: 1.7 };
+      descent: true, speed: 3.55 };
     const depth = galleryDepth;
     return { ...lift, x: lift.x + extra, high: lift.high + depth, low: lift.low + depth };
   });
   return {
     ...mine, sections, depthShaft: { left: shaftLeft, right: shaftRight, top: shaftTop, bottom: galleryLanding },
     signs, ledges, mineTracks: tracks, rubblePits: pits,
+    passage:{left:12030,right:12410,roof:2768,steps:[[12030,2840],[12180,2826],[12265,2812],[12350,2798]]},
     mineScanners: scanners, oreSorters: sorters, lifts, checkpoints,
     parkedCarts: mine.parkedCarts.filter(x => x < districts[0].left).map(x => { const [worldX, floor] = placed(x, 600); return { x: worldX, floor }; }),
     rubies: mine.rubies.filter(gem => gem.box[0] < districts[0].left || gem.box[0] >= end).map(gem => gem.box[0] >= end ? { ...gem, box: eastBox(gem.box) } : gem),
