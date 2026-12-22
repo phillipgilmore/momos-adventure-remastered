@@ -58,7 +58,7 @@ const PictureCue = (() => {
     // With a direction held, Down alone won't make a pillow. Show the
     // offending key crossed out until the player lets go of it.
     const moving=keys.right?"right":keys.left?"left":keys.up?"up":null;
-    const stop=action==="hide" && !level.rescue && moving && keys.down;
+    const stop=action==="hide" && !level.rescue && !level.solar && moving && keys.down;
     const buttons=stop ? [moving,"down"] : action==="release" && moving ? [moving] : caps[action];
     const width=buttons.length*53+127;
     const t=tickCount%90;

@@ -4,7 +4,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 
 ## How the game is put together
 
-- `index.html` loads `js/levels.js`, `js/cues.js`, `js/stride.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Cloud, Falling, Lunar, Ruby and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
+- `index.html` loads `js/levels.js`, `js/cues.js`, `js/stride.js`, the Volcano, Meadow, Ice, Lava Cave, Lava Run, Deep Sea, Beach, Sea, Jungle, Sun, Cloud, Falling, Lunar, Ruby and Home scripts, `js/game.js`, `js/scenery.js`, and `js/extras.js`. Bump the `?v=` on those tags whenever the scripts change, or the browser keeps the old file.
 - `js/levels.js` is what the game actually plays: art path, collision path, player start, enemies, rubies, lifts, heat, intros. Paths starting with `art/` or `maps/` load from this folder. Everything else loads from the original game next door.
 - `js/game.js` is the engine: movement, collision, enemies, lifts, rubies, heat, intros. Enemy pictures live on `e.left` and `e.right`. Never store anything else in those fields.
 - A level's shape is built in `tools/build_*.py` as a collision PNG (`maps/`). `tools/paint_*.py` paints `art/<level>.png` from that map. After either script, bump the art and collision query strings in `levels.js` (`ruby.png?10`, `ruby_block.png?5`).
@@ -48,8 +48,8 @@ Each level is a sequence of stages with different verbs, not one mechanic stretc
 
 - Entrances are readable. If the way on is a lift, the bay is open at floor height, the platform sits on the floor, and a sign says to step on. A full-height wall in front of a shaft is a dead end, even if the shaft is open on the far side.
 - Do not softlock. Test the path a body of Momo's size can actually walk, not just the gap in the drawing.
-- Rideable things are safe to stand on (sun carpets, lifts, gem tops until they fall). Hazards are a different creature or a different surface, and they look it. Touching the belly of a carpet can still hurt. Standing on its back cannot.
-- Teach a new body mechanic with a short beat before the player has control. The sun opens with Momo hopping on burning feet, then hands over with a hint to ride the carpets.
+- Rideable things are safe to stand on (sun rays, lifts, gem tops until they fall). Hazards are a different creature or a different surface, and they look it.
+- Let the player see a new move before they need it. The little sun ray flattens out and dives a beat before Momo needs to do the same.
 - Catchers are part of the scene. Put them where they change how you cross a stage. Do not sprinkle them on a path the player is not meant to walk.
 - Ice's secret shaft leads to Lava Cave, then Lava Run. The rocket in the ice hideout leads to Moonrise, then Moon Base and Ruby Mine.
 - The exit should make the next level feel like the answer. Ruby's Earth stair leads to the beach. The Sun stair is the harder climb and leads to the Sun.
@@ -63,7 +63,7 @@ Momo follows a golden leaf too far from home. When Grabwell cages a hatchling an
 - The beach leads to Under the Sea, which surfaces in Hidden Jungle. The beach is sun, tide, and animals. Clouds and umbrellas are the shade. Gulls, crabs, and urchins are the trouble.
 - Hidden Jungle protects the village. Both routes lead to the kelp forest. Momo swims in from the sea or drops in from Falling. The first spirit sends a Grabwell Catcher back to shore and accepts Momo's bow. The next tests her timing. The canopy visions recall the promise made to the foal from the Ruby Mine and the day Mum brought Momo to meet a tiger cub. That cub grew into the great guardian. To be recognized, she must come out of hiding.
 - In Under the Sea, Momo hides in kelp while the hatchling slips into each winch. Swimming through the brass rings releases Mom. Hold Down and swim right in their wake to slip past the last patrol. The checkpoints remember opened latches and freed ropes. A fresh visit resets the family.
-- Heat on the Sun is the stage's rule. The crust burns, air and high ground cool her, and riding a sun carpet cools her fastest. Sparks and the guardians at the tear are the things that toast on touch.
+- The Sun echoes the promise in Ruby Mine. Momo frees a young ray. Its mother carries her across the Sun, and the constellation at the eclipse reflects the bond Momo shares with Mum.
 
 ## Stage notes already in the game
 
@@ -111,6 +111,10 @@ Deep Sea keeps the `underwaterCave` level ID. Its paintings, score and effects l
 
 Up swims toward the surface. Release to sink, or hold Down to hide and glide quietly at the same depth. Up still works in hiding. Touch the three shell notes with the light on to part the flowers and wake the whale. Jellyfish and anglers push Momo away without taking notes. Run `node tools/check_deep_sea.cjs` to exercise the missed shell, both hazards, a clean swim, the ride and the handoff to the reef.
 
+Sun uses `js/sun.js` and the paintings in `art/sun/`. It keeps the original soundtrack and shades. The garden uses `pads` and `padY()` for the landings. During flight `pace` measures distance, `reefs` sets the safe lanes and `lane()` moves the pup ahead of Momo. On the eclipse `angle` measures radians clockwise from the top and `lift` measures height above the rim. Each activated flower saves the last safe angle and all open flowers. The final five rays use `perch()` for drawing and contact.
+
+Run `node tools/check_sun.cjs` for the heat rebound, garden and flight retries, both shield choices, both directions around the eclipse, a missed jump at dawn and the handoff to Cloud. See the [Sun playtest notes](docs/sun/README.md).
+
 Cloud sits between Sun and Falling. Edit `course`, `friends`, `heads` and `chimes` in `js/cloud.js` to change the flight path, animal clouds, thunderclouds and feathers. Positions use the centres of the sprites. The moving clouds share coordinates for drawing and contact. This flight uses the paintings and effects in `art/cloud/` and the original Cloud music. The old static painting and collision map are unused.
 
 Hold Up to flap, release to glide, or press Down for a pillow dive. Flying with the flock builds a rainbow tailwind. The animals and feathers are optional. Thunderclouds push Momo away once and drift off. Reach the swallow to open the way through the storm. Missing the bird gives Momo another pass. Run `node tools/check_cloud.cjs` to check the Sun and Falling handoffs, a missed rescue, a full melody and the farewell.
@@ -135,7 +139,7 @@ Run `node tools/check_home.cjs` to check the three approaches, a perfect chain, 
 
 - Moonrise opens on a quiet stretch of rock and starlight. Keep the domes out of the landing shot. The survey team gives the first hint of Grabwell’s presence. Hold the full reveal until Momo sees the domes from the ridge.
 - Ruby: working mine, then the restricted lift, then the gallery over the relics, then the chamber of two gates.
-- Sun: hot-foot intro, rideable carpets (gold), ribbons (pink), sails (blue), sparks that burn (red), guardians around the tear.
+- Sun opens on a sea of fire and ends with the ray family launching Momo into Cloud.
 
 ## When you change a level
 
