@@ -20,6 +20,7 @@ const Ruby = (() => {
     ore:"ruby_mine/vein.png", chute:"ruby_mine/rubble-chute.png", cluster:"ruby_mine/geode-floor.png",
     mine:"ruby_mine/extraction.webp", shrine:"ruby_mine/embrace.webp", sky:"ruby_mine/orrery.webp",
     drill:"ruby_mine/breach.webp", ruby:"ruby_mine/ruby.png", cart:"ruby_mine/ore-cart.png",
+    motor:"ruby_mine/borer.webp", skip:"ruby_mine/skip.webp",
     sun:"cloud/sunset.webp", earth:"beach/lagoon.webp",
     cub:"jungle/tiger.webp", child:"fall/momo.webp",
     family:"leaf/reunion.webp", gear:"lunar/gear.webp"
@@ -35,6 +36,7 @@ const Ruby = (() => {
   function begin(art,retry) {
     shared.geode={art,scene:retry?null:"freight",age:0,flight:null,phrase:0,held:0,
       camera:null,ward:0,exposure:0,quiet:0,charge:0,opened:center()>fence? -100:null,
+      broken:center()>level.bore.trigger,breakAt:null,impact:null,drillStart:null,
       songs:retry?rubyStorySeen.songs||0:0};
     if(!retry) player.y=-100;
     jumpHeld=keys.up;
@@ -82,6 +84,60 @@ const Ruby = (() => {
   }
   function spray(x,y,color) {
     for(let i=0;i<15;i++) addEffect("sparkle",x,y,cos(2.4*i)*(2+i%5),sin(2.4*i)*3-1,3+i%5,color);
+  }
+
+  // Use the same arc for the hook, the landing strip and the rider. The
+  // sling below the hook keeps a level rim as the cable changes angle.
+  function sling(l,time) {
+    const theta=Math.asin(l.reach/l.chain)*sin(tau*(time+l.phase)/l.period);
+    const x=l.pivot+l.chain*sin(theta);
+    const y=l.low-l.chain*(1-cos(theta));
+    return {x0:x-l.w/2,x1:x+l.w/2,y};
+  }
+  function carryCargo() {
+    if(player.downwardForce!==0 || center()<2900 || center()>6100) return;
+    for(const l of level.lifts) {
+      if(!l.crane && !l.basket) continue;
+      const prev=liftFloor(l,tickCount-1);
+      if(Math.abs(feet()-prev.y)>1 || player.x+player.w<=prev.x0+4 || player.x>=prev.x1-4) continue;
+      const cur=liftFloor(l);
+      player.x+=cur.x0-prev.x0;
+      player.y=cur.y-player.h;
+      return;
+    }
+  }
+
+  // A full turn includes a long clear interval. The motor first breaks
+  // the rail, then returns to the same hole on every stroke.
+  function drillStroke() {
+    const s=state(),d=level.bore;
+    const age=s.drillStart===null?0:tickCount-s.drillStart;
+    const phase=age%244;
+    const low=ease((phase-35)/35)*(1-ease((phase-107)/34));
+    const tip=d.floor-348+low*469;
+    return {phase,tip,low,warning:phase<56 || phase>224,open:phase>=140 && phase<=224};
+  }
+  function boreHazard(s) {
+    const d=level.bore;
+    if(s.drillStart===null) {
+      if(center()<d.trigger || center()>d.x+190) return;
+      s.drillStart=tickCount;
+    }
+    if(Math.abs(center()-d.x)>570 || s.sinking) return;
+    const {phase,tip}=drillStroke();
+    if(phase===1 || phase===225) sound("lunar/scan");
+    if(phase===109) sound("lunar/vent");
+    if(tip>=d.floor && (s.impact===null || tickCount-s.impact>150)) {
+      s.impact=tickCount;
+      if(!s.broken) s.breakAt=tickCount;
+      s.broken=true;
+      sound("cave/rumble");
+      for(const k of [-1,1]) spray(d.x+k*40,d.floor,"#ffd282");
+    }
+    // The hit width is the radius of the cone at Momo's head, with a
+    // small margin around her ears. The wide housing never reaches ground.
+    const reach=tip-player.y-6;
+    if(reach>0 && Math.abs(center()-d.x)<14+Math.min(105,reach*.51)) finish("drilled");
   }
 
   // A short hop keeps the car's momentum, including over changes of slope.
@@ -177,18 +233,22 @@ const Ruby = (() => {
     if(s.scene || shared.rubyStory) return;
     if(s.ward) s.ward--;
     security(s);
+    boreHazard(s);
+    if(endState) return;
     inspect(s);
     player.jumpLimit=center()<2370?2.25:3;
     // Settle her into the descending cage on boarding. Hold the descent
     // through the narrow rock throat even if Right is still held.
-    const shaft=level.lifts.find(l=>l.descent);
+    const shaft=center()>level.forkLift.x ? level.forkLift : level.lifts.find(l=>l.descent && !l.fork);
     const cage=shared.service?.[shaft.x];
     if(cage?.phase==="depart" && feet()>=shaft.high-10 && center()>shaft.x-20 && center()<shaft.x+shaft.w+20) {
       player.x=toward(player.x,shaft.x+(shaft.w-player.w)/2,6);
       player.y=cage.y-player.h;
       player.downwardForce=player.speed=0;
       player.hidden=false;
-      if(!s.sinking) {s.sinking=true;sound("lunar/cart");}
+      if(shaft.fork) {
+        if(!s.descending) {s.descending=true;sound("cave/chime");}
+      } else if(!s.sinking) {s.sinking=true;sound("lunar/cart");}
     }
     if(!rubyStorySeen.arrival || s.songs===stations.length) return;
     const next=stations[s.songs], dx=next.x-center();
@@ -253,11 +313,14 @@ const Ruby = (() => {
     const age=tickCount-shared.rubyStory.start;
     return ease((age-35)/87)*(1-ease((age-198)/80));
   }
+  function atFork() {
+    return ease((center()-10120)/270)*(1-ease((center()-10610)/355));
+  }
   function zoom() {
     const s=state();
     if(s.scene==="gate") return 1+.52*ease((s.age-10)/103);
     if(s.scene==="freight") return 1+.23*(1-ease((s.age-60)/62));
-    return 1-.16*reveal();
+    return 1-.16*reveal()-.24*atFork();
   }
   function camera(view) {
     const s=state();
@@ -265,12 +328,15 @@ const Ruby = (() => {
     else if(center()<2325) view.y=clamp((feet()-270)*.94,-195,267);
     else if(center()<8270) {
       const cart=riddenShuttle() || s.flight?.target;
-      if(cart) view.y=cart.floor-view.h*.76;
+      if(center()>=7680) view.y=level.bore.floor-368;
+      else if(cart) view.y=cart.floor-view.h*.76;
+      else if(center()>2990 && center()<3900) view.y=clamp(feet()-288,118,246);
       else if(center()>5200 && center()<6100) view.y=clamp(feet()-300,398,575);
     } else if(shared.rubyStory || center()>8570 && center()<10450) {
       view.x+=view.w*.23*reveal();
       view.y=level.galleryWalk-view.h*.76;
     }
+    view.y=mix(view.y,level.galleryWalk-186,atFork());
     if(s.scene==="gate") {
       const p=ease(s.age/79);
       view.x=mix(view.x,s.gate.x-view.w/2,p);
@@ -280,6 +346,11 @@ const Ruby = (() => {
     s.camera=s.camera==null ? view.y : mix(s.camera,view.y,1-.885**dt);
     s.lastDraw=tickCount;
     view.y=clamp(s.camera,-195,collision.height-view.h);
+    if(s.impact!==null && center()<8300) {
+      const shock=1-ease((tickCount-s.impact)/24);
+      view.x+=shock*sin(tickCount*1.93)*4;
+      view.y+=shock*cos(tickCount*1.1)*6;
+    }
   }
 
 
@@ -329,21 +400,311 @@ const Ruby = (() => {
     ctx.fillRect(0,0,view.w,view.h);
   }
 
-  // Scroll through the drilling works, then back past the other face of
-  // the vein as the rails double back. The drill bites into the cut.
+  // The winch drums turn as the hoist takes up cable. These run both
+  // on the distant painted booms and on the live payloads.
+  function drum(x,y,r,turn) {
+    ctx.save();ctx.translate(x,y);ctx.rotate(turn);
+    dot(0,0,r,"#2c1428");loop(0,0,r*.86,r*.86,"#d47a30",r*.13);
+    for(let i=0;i<6;i++) {
+      ctx.rotate(PI/3);
+      stroke(0,0,r*.78,0,r*.13,"#a94926");
+      stroke(0,0,r*.72,0,r*.055,"#ffd36d");
+      dot(r*.79,0,r*.062,"#ffda70");
+    }
+    dot(0,0,r*.35,"#873a2f");dot(0,0,r*.21,"#ffce6d");
+    ctx.restore();
+  }
+
+  function cable(x,y,u,v,w) {
+    stroke(x,y,u,v,w,"#25142a");
+    stroke(x-1,y,u-1,v,w*.28,"#ca8551");
+  }
+
+  function crane(l,view,cab) {
+    const t=tickCount,px=l.pivot-view.x,py=l.low-l.chain-60-view.y;
+    const x=(cab.x0+cab.x1)/2-view.x,y=cab.y-view.y,w=l.w;
+    // The spreader hangs vertically under the moving point of the cable.
+    for(const d of [-1,1]) {
+      cable(px+d*12,py,x+d*4,y-63,5);
+      cable(x,y-60,x+d*w*.44,y+1,4.5);
+    }
+    const phase=(x-px)*.043;
+    drum(px,py,22,phase);
+    drum(x,y-60,11,-phase);
+    image(state().art.skip,x,y+w*.327,w*1.03);
+    light(x,y+6,59,gold,.27);
+    for(const d of [-1,1]) {
+      light(x+w*.29*d,y+13,20,gold,.65);
+      dot(x+w*.29*d,y+13,2.7,"#fff3aa");
+    }
+    star(x-13,y-7,7,"#fff5ca",.6+.4*sin(t*.11+l.phase));
+    drawGrabwellPlate(x,y+20,.93);
+  }
+
+  function gantry(view) {
+    if(view.x+view.w<2990 || view.x>4020) return;
+    for(const l of level.lifts) {
+      if(!l.crane) continue;
+      const x=l.pivot,y=l.low-l.chain-60;
+      for(const v of [y,y-22]) {
+        stroke(x-119,v,x+119,v,7,"#36182b");
+        stroke(x-119,v-2,x+119,v-2,2,"#b86745");
+      }
+      for(let j=-112;j<112;j+=28) {
+        stroke(x+j,y,x+j+14,y-21,5,"#7c3e41");
+        stroke(x+j+14,y-21,x+j+28,y,5,"#7c3e41");
+      }
+      for(const d of [-1,1]) {
+        cable(x+104*d,y-22,x+104*d,y-440,9);
+        dot(x+104*d,y,6,"#ed9f3e");
+        light(x+104*d,y,30,gold,.58);
+      }
+    }
+  }
+
+  // A tapered steel core with a turning helical cutting edge. The outer
+  // flights and the darker return faces pass around the same spindle.
+  function auger(x,y,length,radius,angle,turn) {
+    ctx.save();
+    ctx.translate(x,y);ctx.rotate(angle);
+    const steel=ctx.createLinearGradient(-radius,0,radius,0);
+    for(const [p,c] of [[0,"#301e39"],[.15,"#8b4840"],[.31,"#ffc27d"],[.43,"#975742"],
+      [.55,"#663442"],[.78,"#211328"],[.94,"#367586"],[1,"#c1fdff"]]) steel.addColorStop(p,c);
+    const brass=ctx.createLinearGradient(-radius,0,radius,0);
+    for(const [p,c] of [[0,"#a15036"],[.18,"#ffbd45"],[.32,"#fff4bd"],[.48,"#f7a434"],
+      [.75,"#81352d"],[.92,"#3b404c"],[1,"#72e4e7"]]) brass.addColorStop(p,c);
+    const pitch=length/5;
+    paintMineFacet([[-radius,0],[radius,0],[0,length]],steel,"#261733",2);
+    ctx.beginPath();ctx.moveTo(-radius,0);ctx.lineTo(radius,0);ctx.lineTo(0,length);
+    ctx.closePath();ctx.clip();
+    for(let j=-1;j<6;j++) {
+      const start=(j+(turn/tau%1))*pitch;
+      const points=[];
+      for(let i=0;i<=20;i++) {
+        const a=PI*i/20,v=start+i*pitch/40;
+        const f=1-v/length;
+        points.push([-cos(a)*radius*f,v+sin(a)*radius*f*.13]);
+      }
+      const lip=points.map(([u,v])=>[u*.92,v+.28*pitch]);
+      paintMineFacet([...points,...lip.reverse()],brass,"#532534",1.7);
+      ctx.beginPath();
+      for(const [u,v] of points) ctx.lineTo(u,v);
+      ctx.lineWidth=Math.max(1,radius*.025);ctx.strokeStyle="#ffe7ab";ctx.stroke();
+      // Three studs per revolution, visible only on the facing side.
+      for(let i=0;i<3;i++) {
+        const a=turn+i*tau/3;
+        if(sin(a)<0) continue;
+        const u=cos(a)*radius*(1-j/5),v=j*pitch+pitch*.52;
+        dot(u,v,radius*.032,"#481d31");dot(u-1,v-1,radius*.014,"#ffc179");
+      }
+    }
+    ctx.restore();
+  }
+
+  function vapor(x,y,w,dir,phase) {
+    for(let i=0;i<8;i++) {
+      const u=(phase+i/8)%1;
+      light(x+dir*w*(u+sin(i*7+u*4)*.16),y-w*(u*u+.19*u),
+        8+w*(.2+.48*u),"209,234,255",.28*(1-u));
+    }
+  }
+
+  function powerHouse(view) {
+    const s=state(),t=tickCount,d=level.bore;
+    if(view.x+view.w<d.x-190 || view.x>d.x+230 || view.y>d.floor+120) return;
+    const {phase,tip,low,warning,open}=drillStroke();
+    const quiet=s.drillStart===null || s.sinking;
+    const pulse=.6+.4*sin(t*.32), hue=quiet?gold:warning?rose:open?mint:gold;
+    const x=d.x,y=d.floor,r=d.radius;
+    if(!s.broken) {
+      for(const h of [1,13]) {
+        stroke(x-r,y+h,x+r,y+h,9,"#301b30");
+        stroke(x-r,y+h,x+r,y+h,4,"#f1b763");
+      }
+      for(let j=-3;j<=3;j++) stroke(x+j*23,y+6,x+j*23,y+23,8,"#93483d");
+    } else {
+      const crack=t-s.breakAt;
+      if(s.breakAt!==null && crack<45) {
+        for(let j=-3;j<=3;j++) {
+          ctx.save();ctx.translate(x+j*(19+crack*.51),y+crack*(.24*crack-2+sin(j*2)*2.3));
+          ctx.rotate(j*crack*.079);
+          paintMineFacet([[-14,0],[14,0],[9,23],[-11,30]],"#582d4f","#db8278",2);
+          stroke(-13,0,13,0,5,"#fac068");ctx.restore();
+        }
+      }
+      const g=ctx.createLinearGradient(0,y-29,0,y+164);
+      g.addColorStop(0,"#92faff00");g.addColorStop(.36,"#428fdc44");g.addColorStop(1,"#7efaff99");
+      ctx.fillStyle=g;ctx.fillRect(x-r,y,r*2,200);
+      light(x,y+65,184,mint,.67);
+      for(let i=0;i<24;i++) {
+        const u=(t/141+i*.417)%1;
+        star(x+r*.91*sin(i*13.1+u),y+98-192*u,2+i%5,"#c1ffff",.9*sin(PI*u));
+      }
+    }
+    const top=tip-202;
+    if(!quiet && warning) {
+      const g=ctx.createLinearGradient(x-r,0,x+r,0);
+      g.addColorStop(0,"#ff174047");g.addColorStop(.5,"#ff144112");g.addColorStop(1,"#ff174047");
+      ctx.fillStyle=g;ctx.fillRect(x-r,top,r*2,Math.max(0,y-top));
+      for(const dir of [-1,1]) stroke(x+r*dir,top,x+r*dir,y,2,"#ff656090");
+    }
+    for(const dir of [-1,1]) {
+      const u=x+dir*(r+8);
+      drawMineLiftDeck(u-17,y,34,18);
+      dot(u,y-7,7,"#2c1831");
+      dot(u,y-7,4.8,quiet?"#ffc363":open?"#69ffe8":"#ff474a");
+      light(u,y-7,39,quiet?gold:open?mint:rose,.6+.37*pulse);
+      if(open || low>.8) vapor(x+dir*r,y+9,46,dir,t*.021);
+    }
+    ctx.save();
+    ctx.translate(x+low*1.5*sin(t*1.5),top);
+    for(const dir of [-1,1]) {
+      const u=67*dir-19;
+      const steel=ctx.createLinearGradient(u,0,u+38,0);
+      for(const [k,c] of [[0,"#190f25"],[.1,"#934e36"],[.21,"#ffcb77"],[.35,"#985033"],
+          [.52,"#462636"],[.8,"#201222"],[.92,"#78423a"],[1,"#1c1025"]]) steel.addColorStop(k,c);
+      ctx.fillStyle=steel;
+      ctx.fillRect(u,-540,38,394);
+    }
+    auger(0,0,202,105,0,t*.39);
+    drawMineLiftDeck(-112,-15,224,28);
+    image(s.art.motor,0,-4,225);
+    light(0,-112,96,hue,.38+pulse*.36);
+    star(0,-112,16,"#fff5bb",pulse);
+    drawGrabwellPlate(0,-46,1.36);
+    if(phase>=107 && phase<150)
+      for(const dir of [-1,1]) vapor(91*dir,-70,112,dir,t*.031);
+    ctx.restore();
+    if(low>.73) {
+      light(x,y,155,gold,.88);
+      for(let j=0;j<47;j++) {
+        const u=(t*.049+j*.33)%1,dir=j%2?1:-1;
+        const v=y-11-u*(135+58*sin(j*4))+153*u*u;
+        const z=x+dir*(34+u*(70+60*cos(j)));
+        stroke(z,v,z+dir*9,v-5+u*13,2,"#ffb15a");
+        star(z,v,j%4+2,"#fff6c9",1-u);
+      }
+    }
+  }
+
+
+  function animateWorks(pic,x,y,w,h,alpha,deep) {
+    const t=tickCount;
+    ctx.save();ctx.translate(x,y);ctx.scale(w/910,h/(deep?455:364));
+    ctx.globalAlpha=alpha;
+    const cranes=deep?[[515,118,182,26]]:[[380,80,170,33],[775,43,107,31]];
+    for(const [px,py,base,r] of cranes) {
+      const angle=t*.025+px;
+      const u=px+3*sin(angle),v=base+2.5*cos(1.27*angle);
+      // A taut hoist and a short pair of slings under the block.
+      for(const dir of [-1,1]) {
+        stroke(px+dir*2,py,u+dir*1.6,v-25,1.4,"#491e32");
+        stroke(u,v-25,u+dir*r*.79,v-6,1.6,"#522038");
+      }
+      drum(px,py,9,angle*.56);
+      drum(u,v-25,5,-angle);
+      image(pic,u,v+r*.61,r*2.17);
+      light(u,v-7,23,rose,.28+.17*cos(t*.063));
+      star(u-4,v-8,3.2,"#ffddad",.5+.45*sin(t*.046));
+    }
+    if(deep) {
+      drum(582,218,17,t*.019);
+      vapor(637,79,74,-1,t*.0068);
+      vapor(617,103,45,-1,t*.008);
+      ctx.save();
+      ctx.globalAlpha*=.36;
+      auger(746,207,113,46,-PI/2,t*.205);
+      ctx.restore();
+      for(let j=0;j<6;j++) {
+        const a=t*.07+j*.93;
+        light(859+12*cos(a),209+29*sin(a),36,mint,.42);
+      }
+    } else {
+      drum(296,146,14,t*.023);
+      vapor(156,68,52,-1,t*.008);
+      vapor(542,136,38,-1,t*.01);
+      ctx.globalAlpha*=.42;
+      auger(574,158,39,11,-1.74,t*.22);
+    }
+    ctx.restore();
+  }
+
+  // An ancient disc replaces the industrial lift. Stepping on it carries
+  // Momo to the sea route. A running leap reaches the solar gallery.
+  function portalLift(x,y,w) {
+    const t=tickCount;
+    ctx.save();ctx.translate(x+w/2,y);
+    for(const d of [-1,1]) {
+      const u=d*w*.38;
+      light(u,17,40,mint,.53);
+      for(let i=0;i<8;i++) {
+        const f=(t*.014+i*.125)%1;
+        star(u+sin(i+f*5)*11,21+71*f,4,"#a4fffc",1-f);
+      }
+    }
+    const rim=ctx.createLinearGradient(0,0,0,39);
+    for(const [n,c] of [[0,"#fff8cb"],[.08,"#efaa62"],[.21,"#402443"],[.64,"#241638"],[.72,"#e29250"],[1,"#5d283b"]]) rim.addColorStop(n,c);
+    paintMineFacet([[-w/2,0],[w/2,0],[w*.37,29],[0,42],[-w*.37,29]],rim,"#e7ac6a",2);
+    for(let i=-3;i<=3;i++) {
+      const v=23*i;
+      paintMineFacet([[v,9],[v+5,16],[v,23],[v-5,16]],i===0?"#ffbb74":"#7dfdf0","#ffe198",1);
+    }
+    ctx.restore();
+  }
+
+  function fork(view) {
+    const {x,w,low,high}=level.forkLift,t=tickCount;
+    if(view.x>x+w+135 || view.x+view.w<x-4) return;
+    // A carved, solid end wall on the lower side of the bridge.
+    const pier=ctx.createLinearGradient(x-98,0,x,0);
+    for(const [u,c] of [[0,"#25113300"],[.27,"#251230"],[.8,"#56334e"],[1,"#211733"]]) pier.addColorStop(u,c);
+    ctx.fillStyle=pier;ctx.fillRect(x-98,high+30,98,low-high-29);
+    stroke(x-6,high+23,x-6,low,8,"#432039");
+    stroke(x-4,high+23,x-4,low,2,"#e0a05b");
+    for(let j=0;j<5;j++) {
+      const v=high+56+j*57;
+      paintMineFacet([[x-23,v-17],[x-13,v],[x-23,v+17],[x-33,v]],"#341531","#ae6a49",2);
+      star(x-23,v,7,"#ffde84",.65);
+    }
+    const u=x+w+26;
+    if(!rubyStorySeen.promise) return;
+    for(const sun of [true,false]) {
+      const y=(sun?high:low)-90+sin(t*.04)*5,c=sun?gold:mint;
+      light(u,y,56,c,.58);
+      dot(u,y,19,"#230f34");loop(u,y,20,20,sun?"#ffd46b":"#a9fff1");
+      if(sun) {
+        dot(u,y,9,"#ffdb78");
+        for(let i=0;i<8;i++) {
+          const a=i*PI/4+t*.013;
+          stroke(u+11*cos(a),y+11*sin(a),u+15*cos(a),y+15*sin(a),2.7,"#fff4b7");
+        }
+      } else {
+        for(const dy of [-6,1,8]) {
+          ctx.beginPath();ctx.moveTo(u-12,y+dy);
+          ctx.bezierCurveTo(u-4,y+dy-8,u+4,y+dy+8,u+12,y+dy);
+          ctx.strokeStyle="#8affee";ctx.lineWidth=2.5;ctx.stroke();
+        }
+      }
+    }
+  }
+
+
   function works(view) {
     const {art}=state(),t=tickCount;
     const lower=ease((view.x-3820)/1110);
     const h=600,w=h*art.mine.width/art.mine.height;
     const x=(view.w-w)*ease((view.x+750)/4240),y=-clamp((view.y+195)*.087,0,h-view.h);
     const width=h*art.drill.width/art.drill.height;
-    const u=(view.w-width)*ease((view.x-3990)/3710);
+    // Bring the distant head out of frame as the crossing takes over.
+    const u=(view.w-width)*ease((view.x-3990)/3710)*(1-.65*ease((view.x-7130)/490));
     if(lower<1) ctx.drawImage(art.mine,x,y,w,h);
     if(lower>0) {
       ctx.save();ctx.globalAlpha=lower;
       ctx.drawImage(art.drill,u,y,width,h);
       ctx.restore();
     }
+    if(lower<1) animateWorks(art.skip,x,y,w,h,1-lower,false);
+    if(lower>0) animateWorks(art.skip,u,y,width,h,lower,true);
     const drill=mix(x+w*.668,u+width*.946,lower),bore=y+h*mix(.42,.46,lower);
     const heat=Math.max(0,sin(t/17))*Math.abs(1-2*lower);
     light(drill,bore,104,gold,heat*.55);
@@ -355,21 +716,6 @@ const Ruby = (() => {
     const shade=ctx.createLinearGradient(0,0,0,view.h);
     shade.addColorStop(0,"#160d3300");shade.addColorStop(.68,"#12082864");shade.addColorStop(1,"#10062299");
     wash(view,shade);
-    // Near cable carrying sealed ore. Ends at the open basket crossing.
-    if(view.x>1830 && view.x<4500) {
-      const v=37-sin(view.x/700)*19;
-      ctx.save();ctx.globalAlpha=.65*ease((view.x-1830)/320)*ease((4500-view.x)/335);
-      for(const dy of [0,6]) stroke(0,v+dy,view.w,v+dy,3,"#200f28");
-      for(let i=-1;i<3;i++) {
-        const u=(t*.9-view.x*.66)%410+i*410;
-        if(u+view.x>4850) continue;
-        for(const d of [-1,1]) stroke(u,v,u+19*d,v+37,3,"#2e132f");
-        frame(art.gear,[575,579,400,406],u,v+73,46);
-        drawGrabwellPlate(u,v+52,.7);
-        light(u,v+73,33,gold,.77);dot(u,v+73,2,"#fff6ca");
-      }
-      ctx.restore();
-    }
     for(let i=0;i<45;i++) {
       const f=(t*.004+i*.173)%1;
       const u=((i*481+5000-view.x*.47)%870)-33;
@@ -466,7 +812,7 @@ const Ruby = (() => {
   // The thin inlaid viaduct replaces the mine's steel decking here.
   function bridge(view) {
     const t=tickCount,y=level.galleryWalk;
-    const left=level.depthShaft.right,right=10420;
+    const left=level.depthShaft.right,right=level.forkLift.x;
     if(view.x>right || view.x+view.w<left) return;
     ctx.save();ctx.translate(left,y);
     const w=right-left;
@@ -545,24 +891,20 @@ const Ruby = (() => {
       }
     }
     bridge(view);
-    if(view.x<10490 && view.x+view.w>10434) {
-      const x=10434,y=level.galleryWalk;
-      stroke(x+6,y,x+6,2710,12,"#382040");
-      stroke(x+6,y,x+6,2710,2,"#da9466");
-      drawMineLiftDeck(x-4,y,20,15);
-    }
+    gantry(view);
+    fork(view);
     ctx.restore();
   }
 
   // Exposed edges of the carved flight, with the interrupted lower step
   // following the same tunnel cut as the collision map.
   const terraces=[
-    [10890,2540,11250],[11250,2596,11570],[11570,2652,11750],
+    [10610,2510,10990],[10890,2540,11250],[11250,2596,11570],[11570,2652,11750],
     [11750,2710,12090],[12090,2580,12330],[12330,2520,12570],
     [12570,2460,12810],[12810,2416,13270],[12410,2798,13810]
   ];
   function frieze(view) {
-    if(view.x+view.w<10890) return;
+    if(view.x+view.w<10610) return;
     ctx.save();ctx.translate(-view.x,-view.y);
     for(const [x,y,end] of terraces) {
       if(x>view.x+view.w || end<view.x || y>view.y+view.h || y+40<view.y) continue;
@@ -820,6 +1162,7 @@ const Ruby = (() => {
       light(78,y-21,108,gold,.4);
     }
     if(view.x+view.w>880 && view.x<1190) curtain();
+    powerHouse(view);
     if(view.x<8430) {
       for(const part of level.sections) if(part.pit && part.left<view.x+view.w && part.right>view.x) {
         const [lo,hi]=part.pit,c=[gold,violet,mint][part.district];
@@ -877,22 +1220,6 @@ const Ruby = (() => {
       }
     }
     if(view.x+view.w>8630 && view.x<10280) choir(view);
-    if(view.x+view.w>10400 && view.x<10660 && rubyStorySeen.promise) {
-      // A gold arc over the lift and a trail of green leaves into it.
-      const x=10503,y=2420;
-      light(x,y,77,gold,.52);dot(x,y,17,"#ffdf6d");loop(x,y,20,20,"#ffe7a4");
-      for(let j=0;j<10;j++) {
-        const a=t*.013+tau*j/10;
-        stroke(x+24*cos(a),y+24*sin(a),x+30*cos(a),y+30*sin(a),3,"#ffe8a8");
-        const f=(t/102+j*.1)%1;
-        star(x-108+218*f,y-64*sin(f*PI),5,"#fff2b8",sin(PI*f));
-        if(j%2===0) {
-          const v=2518+195*f;
-          light(x,v,28,mint,.53*sin(PI*f));
-          leaf(x+14*sin(f*tau),v,.71,f*6);
-        }
-      }
-    }
     if(view.x<lamp.x+230 && view.x+view.w>lamp.x-230) {
       const {x,y,floor}=lamp, v=beamX(),off=s.quiet===12;
       const c=off || player.hidden?mint:s.exposure?rose:gold;
@@ -934,7 +1261,8 @@ const Ruby = (() => {
   function cues() {
     const s=state(), b=stations[s.songs];
     if(scripted()) return;
-    if(s.opened===null && atRelay()) PictureCue.show("hide",{progress:s.charge/chargeTime});
+    if(center()>level.bore.x-168 && center()<level.bore.x-71 && onGround(player) && drillStroke().open) PictureCue.show("leap");
+    else if(s.opened===null && atRelay()) PictureCue.show("hide",{progress:s.charge/chargeTime});
     else if(s.spent && !s.ward && shared.ruby.at(-1).stood) PictureCue.show("hide");
     else if(s.waiting) {
       const dx=b.x-210-center();
@@ -1031,5 +1359,6 @@ const Ruby = (() => {
     }
   }
   return {begin,load,portal,scripted,film,takeoff,vault,ring,drive,settle,deflect,camera,zoom,
+    sling,carryCargo,crane,drillStroke,portalLift,
     landscape,basket,windows,crystal,wagon,foreground,cues,vision,depart};
 })();

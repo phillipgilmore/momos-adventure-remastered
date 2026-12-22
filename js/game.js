@@ -193,6 +193,14 @@ function cellAt(x, y) {
   if (level.abyss) return y <= collision.roof[x] || y >= collision.bed[x] ? SOLID : EMPTY;
   if (level.sections) {
     const shaft = level.depthShaft;
+    const fork = level.forkLift;
+    // The viaduct has a closed abutment at the portal lift. There is
+    // no playable corridor under the memories on the lower floor.
+    if (x >= shaft.right && x < fork.x && y >= level.galleryWalk) return SOLID;
+    if (x >= fork.x && x < fork.x + fork.w) return y >= fork.low ? SOLID : EMPTY;
+    const bore = level.bore;
+    if (shared.geode?.broken && Math.abs(x-bore.x) < bore.radius)
+      return y >= bore.floor + 110 ? PIT : EMPTY;
     const p=level.passage;
     if (p && x>=p.left && x<p.right && y>=p.roof) {
       return y>=p.steps.findLast(([at])=>x>=at)[1] ? SOLID : EMPTY;
@@ -2828,14 +2836,15 @@ function poseBeachIntro() {
   }
 }
 
-function liftFloor(L) {
+function liftFloor(L, time = tickCount) {
+  if (L.crane) return Ruby.sling(L, time);
   if (L.summon) {
     const st = shared.service && shared.service[L.x];
     return { x0: L.x, x1: L.x + L.w, y: st ? st.y : L.descent ? L.high : L.low };
   }
   const move = Math.max(1, L.period - 2 * L.hold);
   const half = move / 2;
-  const at = (tickCount + (L.phase || 0)) % L.period;
+  const at = (time + (L.phase || 0)) % L.period;
   let y;
   if (at < L.hold) {
     y = L.low;
@@ -2859,7 +2868,7 @@ function stepSummon(L) {
   st.prev = st.y;
   const feet = player.y + player.h;
   const aboard = player.x + player.w > L.x + 4 && player.x < L.x + L.w - 4 &&
-    feet >= st.y - 10 && feet <= st.y + 14;
+    feet >= st.y - 10 && feet <= st.y + 14 && (!L.fork || player.x >= L.x+15);
   if (st.phase === "wait") {
     if (aboard && player.downwardForce >= 0) st.phase = "depart";
   } else if (st.phase === "depart") {
@@ -3123,7 +3132,7 @@ function tickMineCarts() {
       }
       cart.x = next;
       cart.floor = floor;
-      cart.angle = (cart.angle + step / 12) % (Math.PI * 2);
+      cart.angle = (cart.angle + Math.sign(step) * Math.hypot(step, rise) / 11) % (Math.PI * 2);
       if (atStop) {
         cart.stopIndex++;
         cart.wait = stop[1];
@@ -3276,34 +3285,41 @@ function paintMineCart(x, y, angle) {
 
 function drawIncline(view, track) {
   const center = CART_WIDTH / 2;
-  if (track.right + center < view.x || track.left > view.x + view.w) return;
+  if (track.right + CART_WIDTH < view.x || track.left > view.x + view.w) return;
   const profile = track.ramp || [[0, 0], [track.right - track.left, 0]];
   const points = profile.map(([offset, rise]) =>
     [track.left + offset + center - view.x, track.floor + rise - view.y]);
+  points.unshift([track.left - view.x, points[0][1]]);
+  points.push([track.right + CART_WIDTH - view.x, points.at(-1)[1]]);
   ctx.save();
   ctx.lineJoin = "round";
-  for (let offset = 90; offset < track.right - track.left - 55; offset += 64) {
+  for (let offset = 26; offset < track.right - track.left; offset += 64) {
     const x = track.left + offset + center - view.x;
     const y = mineTrackFloor(track, track.left + offset) - view.y;
-    paintMineFacet([[x - 11, y - 1], [x + 8, y - 1], [x + 11, y + 14], [x - 7, y + 14]],
-      "#a36b4e", "#392c3b", 2);
-    disc(x - 1, y + 9, 1.6, "#e6b77c", 1);
-    ctx.fillStyle = "#4a3442";
-    ctx.fillRect(x - 4, y, 8, 340);
-    ctx.fillStyle = "#a66f59";
-    ctx.fillRect(x - 4, y, 3, 340);
+    if (x < -75 || x > view.w + 75) continue;
+    if (offset >= 64) {
+      const last = mineTrackFloor(track, track.left + offset - 64) - view.y;
+      for (const [dy, width, color] of [[0, 8, "#2c1b36"], [-1, 4, "#794148"], [-3, 1, "#d08151"]]) {
+        ctx.beginPath();
+        ctx.moveTo(x - 64, last + 18 + dy);
+        ctx.lineTo(x, y + 74 + dy);
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+    }
+    const iron = ctx.createLinearGradient(x - 6, 0, x + 6, 0);
+    iron.addColorStop(0, "#221426");
+    iron.addColorStop(.24, "#bd6d48");
+    iron.addColorStop(.45, "#693241");
+    iron.addColorStop(1, "#20182a");
+    ctx.fillStyle = iron;
+    ctx.fillRect(x - 6, y, 12, view.h);
+    drawMineLiftDeck(x - 10, y + 68, 20, 12, true);
+    drawMineLiftDeck(x - 14, y + 4, 28, 20);
   }
-  for (let offset = 154; offset < track.right - track.left - 55; offset += 128) {
-    const x = track.left + offset + center - view.x;
-    const y = mineTrackFloor(track, track.left + offset) - view.y;
-    ctx.beginPath();
-    ctx.moveTo(x - 62, mineTrackFloor(track, track.left + offset - 64) - view.y + 29);
-    ctx.lineTo(x, y + 78);
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = "#604451";
-    ctx.stroke();
-  }
-  for (const [dy, weight, color] of [[2, 10, "#352638"], [0, 4, "#d2a270"], [14, 4, "#80545a"]]) {
+  for (const [dy, weight, color] of [[14, 7, "#301932"], [13, 3, "#aa5950"],
+      [3, 12, "#291628"], [3, 7, "#934547"], [0, 4, "#dda261"], [-1, 1.5, "#ffebad"]]) {
     ctx.beginPath();
     points.forEach(([x, y], i) => i ? ctx.lineTo(x, y + dy) : ctx.moveTo(x, y + dy));
     ctx.lineWidth = weight;
@@ -3354,11 +3370,29 @@ function drawMineInspections(view) {
   }
 }
 
+// Hubs are 44px apart. Pitch both layers and the passenger together,
+// using the line between the wheels to round the crests of the ramps.
+function pitchCart(view, cart) {
+  const rear = mineTrackFloor(cart, cart.x - 22);
+  const front = mineTrackFloor(cart, cart.x + 22);
+  const tilt = Math.atan2(front - rear, 44);
+  const x = cart.x + CART_WIDTH / 2 - view.x;
+  ctx.translate(x, (front + rear) / 2 - view.y);
+  ctx.rotate(tilt);
+  // Compress the suspension on the steepest drops to keep Momo over the cart.
+  ctx.translate(-Math.sin(tilt) * CART_HEIGHT / 2, 0);
+  ctx.scale(1, (1 + Math.cos(tilt)) / 2);
+  ctx.translate(-x, view.y - cart.floor);
+}
+
 function drawMineCarts(view) {
   for (const track of level.mineTracks) drawIncline(view, track);
   for (const cart of shared.mineCarts) {
     if (cart.x + CART_WIDTH < view.x || cart.x > view.x + view.w) continue;
+    ctx.save();
+    if (cart.ramp) pitchCart(view, cart);
     Ruby.wagon(cart.x - view.x, cart.floor - CART_HEIGHT - view.y, cart.angle);
+    ctx.restore();
   }
 }
 
@@ -3409,9 +3443,6 @@ function drawOreSorter(view, sorter) {
   const x = sorter.x - view.x;
   const y = sorter.floor - CART_HEIGHT - 33 - view.y;
   if (x < -108 || x > view.w + 108 || y < -90 || y > view.h + 90) return;
-  const cart = riddenShuttle();
-  const center = player.x + player.w / 2;
-  const ready = cart && cart.speed > 0 && center >= sorter.x - 95 && center < sorter.x - 20;
   ctx.save();
 
   // The powered rake sits at ore height, just above the cart rim.
@@ -3443,17 +3474,7 @@ function drawOreSorter(view, sorter) {
   }
   disc(x + 6, y + 34, 3, tickCount % 36 < 20 ? "#ffd083" : "#996443", 1);
 
-  // The amber marker gives a fixed point to watch from the approaching cart.
-  ctx.fillStyle = ready ? "#ffd76e" : "#ad7951";
-  ctx.fillRect(x - 96, y + 42, 6, 22);
-  ctx.beginPath();
-  ctx.moveTo(x - 103, y + 46);
-  ctx.lineTo(x - 93, y + 36);
-  ctx.lineTo(x - 83, y + 46);
-  ctx.closePath();
-  ctx.fill();
-  mineWarning(x + 7, y + 67, "↑");
-  if (ready) halo(x - 93, y + 45, 22, "255, 191, 81", 0.26);
+  drawMineLiftDeck(x - 18, y + 92, 36, 14);
   ctx.restore();
 }
 
@@ -3599,7 +3620,9 @@ function drawLifts(view) {
     const cab = liftFloor(L);
     if (cab.x1 < view.x - 20 || cab.x0 > view.x + view.w + 20) return;
     const x = cab.x0 - view.x, y = cab.y - view.y;
+    if (L.crane) return Ruby.crane(L, view, cab);
     if (L.basket) return Ruby.basket(x, y, L.w);
+    if (L.fork) return Ruby.portalLift(x,y,L.w);
     const top = L.high - (L.descent ? 96 : 112) - view.y;
     ctx.save();
     // Twin cables stay attached to the same deck. The rollers ride the painted guide rails.
@@ -4412,6 +4435,7 @@ function tick() {
   } else if (riding) {
     rideDino();
   } else if (!scripting) {
+    if (shared.geode) Ruby.carryCargo();
     if (touchesKind(player, EXIT)) return shared.geode ? Ruby.portal("win") : finish("win");
     if (touchesKind(player, BLUE_EXIT)) return shared.geode ? Ruby.portal("blue") : finish("blue");
     if (overPit(player)) return finish("pit");
@@ -4558,7 +4582,11 @@ function drawHaulageRock(view, left, top, right, bottom, district) {
 function drawHaulageBanks(view, part) {
   const [gapLeft, gapRight] = part.pit;
   drawHaulageRock(view, part.left, part.floor, gapLeft, collision.height, part.district);
-  drawHaulageRock(view, gapRight, part.exitFloor, part.right, collision.height, part.district);
+  const bore = level.bore;
+  if (part.district===2 && shared.geode.broken) {
+    drawHaulageRock(view, gapRight, part.exitFloor, bore.x-bore.radius, collision.height, part.district);
+    drawHaulageRock(view, bore.x+bore.radius, part.exitFloor, part.right, collision.height, part.district);
+  } else drawHaulageRock(view, gapRight, part.exitFloor, part.right, collision.height, part.district);
   const left = Math.max(gapLeft, view.x) - view.x;
   const right = Math.min(gapRight, view.x + view.w) - view.x;
   if (right > left) {
@@ -4569,74 +4597,6 @@ function drawHaulageBanks(view, part) {
     ctx.fillStyle = shadow;
     ctx.fillRect(left, lip, right - left, view.h - lip);
   }
-}
-
-function drawRestrictedPlate() {
-  paintMineFacet([[-49, -17], [49, -17], [49, 17], [-49, 17]], "#6e626a", "#342936", 3);
-  ctx.fillStyle = "#ba9d87";
-  ctx.fillRect(-46, -15, 92, 3);
-  disc(-23, 0, 13, "#332937", 1);
-  disc(-23, 0, 10, "#e9bb99", 1);
-  ctx.strokeStyle = "#b7494e";
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(-23, 0, 11, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-30, 7); ctx.lineTo(-16, -7); ctx.stroke();
-  paintMineFacet([[14, -11], [34, -11], [34, 7], [24, 12], [14, 7]], "#403647", "#ccaa76", 2);
-  paintMineFacet([[24, -8], [30, -2], [24, 5], [18, -2]], "#f0c783");
-  for (const bolt of [-43, 43]) disc(bolt, 11, 1.7, "#e9c3a0", 1);
-}
-
-function drawCarvedMineSign(view, sign) {
-  const x = sign.x - view.x, y = sign.y - view.y;
-  if (x < -100 || x > view.w + 100 || y < -64 || y > view.h + 38) return;
-  const crystal = sign.mark === "beam";
-  const ink = sign.color || "#ffdcaa";
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.lineJoin = "round";
-  paintMineFacet([[-45, 9], [-35, 11], [-37, 52], [-47, 52]], "#564050");
-  paintMineFacet([[40, 9], [48, 8], [47, 52], [39, 52]], "#564050");
-  if (sign.mark === "restricted") {
-    drawRestrictedPlate();
-    ctx.restore();
-    return;
-  }
-  paintMineFacet([[-67, -10], [-52, -19], [56, -17], [69, -3], [60, 18], [-61, 16]],
-    crystal ? "#695086" : "#795442", "#392b3c", 3);
-  paintMineFacet([[-66, -9], [-52, -18], [56, -16], [66, -5], [43, -11], [-55, -11]],
-    crystal ? "#ac80c0" : "#b7855a");
-  for (const bolt of [-55, 54]) disc(bolt, 4, 2.3, "#d8a976", 1);
-  ctx.fillStyle = ink;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = "bold 11px system-ui, sans-serif";
-  if (!sign.mark) {
-    ctx.fillText(sign.title, 0, 1);
-  } else {
-    ctx.fillText(sign.title, 13, 1);
-    const sx = -37;
-    ctx.strokeStyle = "#3e3146";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(sx, 0, 11, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    if (sign.mark === "rake") {
-      ctx.moveTo(sx - 6, 5); ctx.quadraticCurveTo(sx, -13, sx + 6, 5);
-      ctx.moveTo(sx - 4, 6); ctx.lineTo(sx + 4, 6);
-    } else if (sign.mark === "beam") {
-      ctx.moveTo(sx, -8); ctx.lineTo(sx, -2);
-      ctx.moveTo(sx - 6, 5); ctx.lineTo(sx + 6, 5);
-      ctx.moveTo(sx - 5, 2); ctx.lineTo(sx + 5, 2);
-    } else {
-      ctx.moveTo(sx, -7); ctx.lineTo(sx, 7);
-      ctx.moveTo(sx - 4, 3); ctx.lineTo(sx, 7); ctx.lineTo(sx + 4, 3);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
 }
 
 function drawDeepRubyArt(view) {
@@ -4653,7 +4613,7 @@ function drawDeepRubyArt(view) {
     const bottom = Math.min(rockBase, view.y + view.h);
     // The old composite includes purple statues, a ceiling and scaffolds.
     // Keep the original physical stairs and the portal surrounds beyond the lift.
-    const artLeft = part.left === shaft.right ? Math.max(left, 10560) : left;
+    const artLeft = part.left === shaft.right ? Math.max(left, level.forkLift.x+level.forkLift.w) : left;
     const artTop = Math.max(top, part.left === shaft.right ? part.depth + 164 : 410);
     if (part.left === shaft.right && right>13000 && left<13300) {
       // The crown of the Sun portal rises above the top step.
@@ -4664,8 +4624,8 @@ function drawDeepRubyArt(view) {
     const geode=part.left===shaft.right;
     if(geode) {
       ctx.save();ctx.beginPath();ctx.rect(0,0,view.w,view.h);
-      // Mask only the old pastel crystal clusters, leaving the step tops
-      // and the arch of the Earth gate in front of the observatory.
+      // Replace the timber rail at the fork and the old pastel clusters.
+      ctx.rect(10610-view.x,2240-view.y,380,300);
       ctx.rect(11545-view.x,2760-view.y,230,80);
       ctx.rect(13005-view.x,2718-view.y,190,80);
       ctx.rect(13621-view.x,2718-view.y,211,80);
@@ -4684,7 +4644,7 @@ function drawDeepRubyArt(view) {
       }
     }
     if (part.left === shaft.right) {
-      drawHaulageRock(view, part.left, rockBase, part.right, collision.height, 3);
+      drawHaulageRock(view, level.forkLift.x, level.forkLift.low, part.right, collision.height, 3);
       continue;
     }
     const underfloor = rockBase;
@@ -4751,7 +4711,6 @@ function drawDeepRubyArt(view) {
     ctx.fillStyle = "#996850";
     ctx.fillRect(x - 5, y - 106, 110, 14);
   }
-  for (const sign of level.signs) drawCarvedMineSign(view, sign);
 }
 
 function drawGalleryAlarm(view) {
@@ -5200,7 +5159,7 @@ function draw() {
   if (level.abyss) return Deep.draw();
   if (level.sanctuary) return Jungle.draw();
   // The part of the level on screen. Levels that show more than 675 of their height are drawn smaller to fit.
-  const serviceLift = level.rubyPortals && level.lifts.find(lift => lift.summon);
+  const serviceLift = level.rubyPortals && level.lifts.find(lift => lift.summon && !lift.fork);
   let shaftDepth = 0;
   let zoom = VIEW_H / level.viewHeight;
   if (level.glacier) zoom *= IceWorld.zoom();
@@ -5297,17 +5256,22 @@ function draw() {
   if (level.rubyPortals) Ruby.foreground(view);
   const shuttle = level.mineScanners ? riddenShuttle() : null;
   const oreCover = shuttle && coveredByOre(shuttle);
+  if (shuttle?.ramp) {
+    ctx.save();
+    pitchCart(view, shuttle);
+  }
   if (shared.geode?.scene==="gate") Ruby.depart(view);
   else if (level.sunPerches && sunWingCover()) drawSunBellyMomo(view);
   else if (level.cavern && Cavern.winter()) Cavern.drawWinter(view);
   // Her pillow pose is already low. Let the hard hat peek out of the ore.
   else drawMomo(oreCover ? { ...view, y: view.y - (player.hidden ? 7 : 18) } : view);
+  if (oreCover) drawOreCover(view, shuttle);
+  if (shuttle?.ramp) ctx.restore();
   if (level.beachIntro) Beach.foreground(view);
   if (level.rescue) Sea.foreground(view);
   if (level.caldera) Volcano.foreground(view);
   if (level.cavern) Cavern.foreground(view);
   if (level.lavaRun) LavaRun.foreground(view);
-  if (oreCover) drawOreCover(view, shuttle);
   if (level.sunPerches) drawSunShadeCue(view);
   const startled = age - RUBY_STORY.walk;
   if (arrival && startled > 0 && startled < RUBY_STORY.surprise) {

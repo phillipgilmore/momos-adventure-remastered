@@ -91,9 +91,11 @@ In `js/pneumatics.js`, each tube has one path for the glass, moving samples and 
 
 Run `node tools/check_lunar.cjs` against the preview to play both stages through to Ruby Mine and check retries. See the [lunar playtest notes](docs/lunar/README.md) for controls and in-game frames.
 
-`deepRubyMine` in `js/levels.js` places the track profiles, paired basket lifts and exits in world space. The lower tunnel through the Earth stairs uses `passage` for collision and clipping. `js/game.js` handles carts, guards, checkpoints and lift movement. Basket pairs share the lift clock with a half-period offset. `js/ruby.js` handles the camera, ruby relay, boarding jumps, the four panoramas in `art/ruby_mine`, the shrine and both gate films. The discovery, promise and completed memories survive retries via `rubyStorySeen`. The current gesture resets on retry.
+`deepRubyMine` in `js/levels.js` places the tracks, cranes, baskets, drill and exits in world space. `js/game.js` handles carts, guards, checkpoints and lift movement. `liftFloor` samples the same arc for each crane’s hook, landing surface and rider. Basket pairs share the lift clock with a half-period offset. The drill breaks the crossing on first impact. The collision map and both banks read `shared.geode.broken` and the lamps and hazard use `Ruby.drillStroke()`.
 
-Run `node tools/check_ruby.cjs` to ride the four carts, cross the counterweighted baskets, answer the foal and take both gates. The [Ruby playtest notes](docs/ruby/README.md) describe the controls and the two routes.
+`js/ruby.js` handles the camera, ruby relay, boarding jumps, the machinery in the four panoramas, the shrine and both gate films. The discovery, promise and completed memories survive retries via `rubyStorySeen`. The current gesture resets on retry. The catwalk ends at `forkLift`. A solid wall closes off the space under the bridge. The tunnel through the Earth stairs beyond the lift uses `passage` for collision and clipping.
+
+Run `node tools/check_ruby.cjs` to ride the four carts, cross the cranes and counterweighted baskets, clear the drill, answer the foal and take both gates. The [Ruby playtest notes](docs/ruby/README.md) describe the controls and the two routes.
 
 Lava Cave uses `js/cavern.js` and the three painted sheets in `art/cave/`. Edit the ledges in `js/cavern.js`. The cave also uses `js/magma.js` and three assets in `art/run/` for the egg, the vent rocks and the moth alarm. `Cavern.map()` builds basalt and magma collision directly from the coordinates used for drawing. `Cavern.floor()` handles the moving and one-way surfaces. Each waterfall and jet shares one clock between its warning, drawing and contact test. The old cave painting and drop-in map are unused.
 

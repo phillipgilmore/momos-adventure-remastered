@@ -298,6 +298,7 @@ const LEVELS = {
     inspected: { ...MODALS.spotted, action: "Hide below the ore" },
     spotted: { ...MODALS.spotted, action: "Hold ↓ in the light" },
     sorted: { ...MODALS.spotted, title: "Ouch!", action: "Jump over the ore rake at the amber arrow!" },
+    drilled: { ...MODALS.dizzy, title: "Whoa!", action: "Try Again" },
     scanned: { ...MODALS.spotted, action: "Hold ↓ in the ore cart to fool the scanner" },
     win: { ...MODALS.win, title: "Earthbound!", action:"To the Beach" },
     secretWin: { ...MODALS.win, title:"Sunrise!", action:"Through the Sun Gate" },
@@ -587,40 +588,35 @@ function deepRubyMine(mine) {
   const shaftLeft = 8400, shaftRight = 8500, extra = shaftLeft - end;
   const shaftTop = 1700, galleryLanding = galleryDepth + 270;
   const districts = [
-    { left: 2340, right: 4050, depth: 0, district: 0, color: "#eeb478",
-      pit: [2580, 3890], floor: 600, exitFloor: 600, title: "TIMBER", mark: "rake" },
-    { left: 4050, right: 6270, depth: 320, district: 1, color: "#d2a3fa",
-      pit: [4450, 6100], floor: 920, exitFloor: 920, title: "AMETHYST", mark: "beam" },
-    { left: 6270, right: shaftLeft, depth: 640, district: 2, color: "#a9dadb",
-      pit: [6540, 8200], floor: 1240, exitFloor: shaftTop, title: "BOTTOM WORKS", mark: "descent" }
+    { left:2340, right:4050, depth:0, district:0, pit:[2580,3900], floor:600, exitFloor:600 },
+    { left:4050, right:6270, depth:320, district:1, pit:[4450,6100], floor:920, exitFloor:920 },
+    { left:6270, right:shaftLeft, depth:640, district:2, pit:[6540,7660], floor:1240, exitFloor:shaftTop }
   ];
+  const bore = {x:8050, radius:84, floor:shaftTop, trigger:7520};
+  const forkLift = {x:10420,w:190,high:galleryLanding,low:galleryDepth+600,
+    summon:true,descent:true,fork:true,speed:4.6};
   const sections = [{ left: 0, right: districts[0].left, source: 0, depth: 0 }, ...districts,
     { left: shaftRight, right: 12500 + extra, source: 6390, depth: galleryDepth }];
   const tracks = [
-    { left: 2430, right: 3910, floor: 600, speed: 4.3 },
+    { left: 2430, right: 2990, floor: 600, speed: 4.3, basketDock: true },
     { left: 4300, right: 5135, floor: 920, speed: 4.1, stops: [[4640, 50]], basketDock: true },
     { left: 6390, right: 7255, floor: 1240, speed: 5.15, transfer: true,
       ramp: [[0, 0], [120, 0], [275, 125], [610, 125], [865, 255]] },
-    { left: 7390, right: 8220, floor: 1495, speed: 5.45, receiver: true,
-      ramp: [[0, 0], [115, 0], [195, 66], [645, 66], [830, 205]] }
+    { left: 7390, right: 7660, floor: 1495, speed: 5.45, receiver: true,
+      ramp: [[0, 0], [65, 0], [206, 172], [270, 205]] }
   ].map(track => ({
     ...track, start: track.left, shuttle: true, gated: true
   }));
   const pits = [...mine.rubblePits,
     { left: 4450, right: 6100, chuteX: 4750, period: 219, offset: 22, floor: 920 }
   ];
-  const scanners = [[3250, 600], [4560, 920], [4970, 920],
-    [7170, 1465], [8150, 1680]].map(([x, floor]) => ({ x, floor }));
-  const sorters = [[2860, 600], [3595, 600], [6785, 1365], [7755, 1561]]
+  const scanners = [[4560, 920], [4970, 920], [7170, 1465]].map(([x, floor]) => ({ x, floor }));
+  const sorters = [[2740, 600], [6785, 1365]]
     .map(([x, floor]) => ({ x, floor }));
   const ledges = [[4050, 731, 4125, 750], [4165, 824, 4245, 843],
     [6270, 1035, 6345, 1054]];
   const checkpoints = [[2338, 2340, 560], [4060, 4190, 880], [6285, 6305, 1200],
-    [8330, 8300, 1660]];
-  const signs = [{ x: 154, y: 368, title: "GRABWELL" },
-    ...districts.map(part => ({ x: part.left + 51, y: part.floor - 52, title: part.title, color: part.color, mark: part.mark })),
-    { x: 8346, y: 1648, mark: "restricted" },
-  ];
+    [7720, 7740, shaftTop-40], [8330, 8300, 1660]];
   const eastBox = ([x, y, right, bottom]) => [x + extra, y + galleryDepth, right + extra, bottom + galleryDepth];
   const placed = (x, y) => x >= end
     ? [x + extra, y + galleryDepth] : [x, y];
@@ -633,12 +629,16 @@ function deepRubyMine(mine) {
   fork[3]=[galleryDepth,galleryDepth+500];
   checkpoints.push([fork[0],fork[1],galleryDepth+560,[galleryDepth+501,galleryDepth+600]]);
   checkpoints.push([8460 + extra, 8170 + extra, galleryDepth + 230]);
-  const lifts = mine.lifts.filter(lift => lift.summon || lift.x >= 6390).map(lift => {
-    if (lift.summon) return { ...lift, x: lift.x + extra, high: shaftTop, low: galleryLanding,
-      descent: true, speed: 3.55 };
-    const depth = galleryDepth;
-    return { ...lift, x: lift.x + extra, high: lift.high + depth, low: lift.low + depth };
-  });
+  const shaft=mine.lifts.find(l=>l.summon);
+  const lifts=[{...shaft,x:shaft.x+extra,high:shaftTop,low:galleryLanding,descent:true,speed:3.55},forkLift];
+  // The hook hangs at a fixed radius. Adjacent loads swing toward one
+  // another, opening and closing the gap instead of sliding on rails.
+  const cranes = [
+    {pivot:3244,low:500,w:126,reach:66,phase:0},
+    {pivot:3525,low:443,w:116,reach:76,phase:116},
+    {pivot:3801,low:508,w:116,reach:61,phase:4}
+  ];
+  for(const crane of cranes) lifts.push({...crane,crane:true,chain:242,period:232});
   // Two counterweighted pairs. Each landing is reachable even at the
   // extremes, but riding the high basket makes the next leap much easier.
   for (const [x,high,low,phase] of [[5320,748,872,0],[5525,700,810,112],
@@ -647,7 +647,7 @@ function deepRubyMine(mine) {
   }
   return {
     ...mine, sections, depthShaft: { left: shaftLeft, right: shaftRight, top: shaftTop, bottom: galleryLanding },
-    signs, ledges, mineTracks: tracks, rubblePits: pits,
+    bore, forkLift, ledges, mineTracks: tracks, rubblePits: pits,
     passage:{left:12030,right:12410,roof:2768,steps:[[12030,2840],[12180,2826],[12265,2812],[12350,2798]]},
     mineScanners: scanners, oreSorters: sorters, lifts, checkpoints,
     parkedCarts: mine.parkedCarts.filter(x => x < districts[0].left).map(x => { const [worldX, floor] = placed(x, 600); return { x: worldX, floor }; }),
