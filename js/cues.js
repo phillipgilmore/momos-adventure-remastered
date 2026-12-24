@@ -160,5 +160,5 @@ const PictureCue = (() => {
     ctx.fill(p);ctx.strokeStyle="#fff2b3";ctx.lineWidth=2.5;ctx.stroke(p);
     disc(-9,-9,3,"#ffcdce");ctx.restore();
   }
-  return {show, memory, heart, rays};
+  return {show, actor, memory, heart, rays};
 })();

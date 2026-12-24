@@ -69,7 +69,9 @@ Momo follows a golden leaf too far from home. When Grabwell cages a hatchling an
 
 The First Leaf keeps the original `meadow` level ID. In `js/meadow.js`, the same banks, logs, crates and release plate define the painted route and the collision surfaces. Running and jumping lead to the first Rookie. Stop and hold Down to hide. Landing on the gold plate frees Pip, who demonstrates hiding at the searchlight. The last Rookie accepts a jump or a hide. Hold Down in the nest for the flight to Volcano.
 
-Water returns Momo to the last ledge. A capture repeats the current patrol. Both preserve the rescue. `node tools/check_meadow.cjs` plays both routes from the title, checks missed jumps, captures and the foreground grass height as the camera scrolls, and follows the win screen through the landing in Volcano. The soundtrack menu keeps the original intro alongside the new score.
+The first Rookie appears before Pip's capture. The `imagine` scene plays once when Momo reaches his bank. A catch returns her to that spot with a puzzled expression. Only hiding until the Rookie passes unlocks `remember`, where Mom does the same thing while a younger Momo plays with a butterfly. Patrols use movement and behavior for clues. Movement keys still appear at the opening jumps and the nest.
+
+Water returns Momo to the last ledge. A capture repeats the current patrol. Both preserve the rescue. `node tools/check_meadow.cjs` plays both routes from the title, checks the first encounter with and without misses, the order of the memories and the foreground grass height as the camera scrolls, and follows the win screen through the landing in Volcano. The soundtrack menu keeps the original intro alongside the new score.
 
 Volcano uses `js/volcano.js` and `LEVELS.volcano.caldera`. The game paints each bank from the collision map over the panorama in `art/volcano/`. Run `python3 tools/build_volcano_dino.py` to rebuild the ground, lava and long-neck. The gold cloud rims and leafy crowns use the same one-way floors for drawing and landing. Each vent has one clock for its warning, flight, contact and splash.
 

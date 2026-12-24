@@ -25,7 +25,19 @@ async function check() {
         // camera zooms, and catch text panels creeping back into the story.
         const offsets=new Set(), heights=new Set();
         const {drawImage,fillText}=ctx;
+        const show=PictureCue.show, beats=[], pictures=new Set();
+        let choice, questions=0;
+        PictureCue.show=(action,opts)=>{
+          expect(!s.threat && s.scene==="run","Prompt during an encounter");
+          show(action,opts);
+        };
         ctx.drawImage=function(sheet,...args) {
+          if(sheet===s.art.thoughts[0]) pictures.add("gift");
+          if(sheet===s.art.thoughts[3]) pictures.add("cheer");
+          if(sheet===s.art.mum[1]) {
+            expect(s.scene==="remember" && s.clear===1,"Gave away the memory");
+            pictures.add("mum");
+          }
           if(sheet===s.art.ground[2]) {
             offsets.add(args[0]);
             heights.add(args[1]);
@@ -33,14 +45,25 @@ async function check() {
           return drawImage.call(this,sheet,...args);
         };
         ctx.fillText=function(text,...args) {
+          if(text==="?" && !s.clear && s.threat?.retry) questions++;
           expect(text==="GRABWELL CORP." || !/[a-z]/i.test(text),"Caption: "+text);
           return fillText.call(this,text,...args);
         };
         function step(input="") {
           for(const k in keys)keys[k]=input.includes(k);
-          const before=s.scene;
+          const before=s.scene, wasHidden=player.hidden;
           tick();
-          if(s.scene!==before || tickCount%96===0) draw();
+          if(s.scene!==before) {
+            if(s.scene==="imagine") choice=x();
+            if(s.scene==="remember") expect(wasHidden && !s.met,"Unearned memory");
+            if(["imagine","remember","capture"].includes(s.scene)) beats.push(s.scene);
+            if(before==="snag" && !s.clear) {
+              expect(x()===choice && s.ground && s.threat.retry,"Wrong retry position");
+              beats.push("retry");
+            }
+          }
+          if(s.scene!==before || tickCount%96===0 ||
+              (!s.met && [24,42,105,130,186].includes(s.age))) draw();
         }
         expect(s.scene==="lost" && !s.met && !s.freed && !s.flowers.size,"Stale meadow");
         draw();
@@ -62,6 +85,19 @@ async function check() {
           const h=s.threat;
           if(h && !h.passed) {
             const d=h.x-x();
+            if(!s.clear) {
+              // Solve at once, or trust him, try jumping, and only then
+              // try cover. Let Momo stop and think after both catches.
+              if(!practice) {step("down");continue;}
+              if(h.retry && h.age<92) {
+                expect(x()===choice && !h.searching,"Unsafe pause");
+                step();continue;
+              }
+              if(s.misses===1) {
+                step(d<220 && s.ground?"rightup":"right");
+                continue;
+              }
+            }
             if(practice && !failures.has(s.clear)) {step("right");continue;}
             if(!practice && s.clear===2) {
               const jump=d<200 && s.ground;
@@ -86,13 +122,17 @@ async function check() {
           step(jump?"rightup":"right");
         }
         expect(s.freed && s.reunited && s.clear===3,"Rescue or patrol bypassed");
+        const order=practice?"imagine,retry,retry,remember,capture":"imagine,remember,capture";
+        expect(beats.join()===order,"Unexpected order: "+beats);
+        expect(pictures.size===3 && !!questions===practice,"Missing encounter art or reaction");
         expect(peek && paired,"Pip did not demonstrate and share cover");
         expect(["capture","unlock","family","flight"].every(id=>seen.has(id)),"Missing story beat");
-        expect(practice ? failures.size===3 && s.wet===2 && s.misses===3 :
+        expect(practice ? failures.size===3 && s.wet===2 && s.misses===4 :
           leapt && !s.wet && !s.misses,"Unexpected crossing result");
         expect(endState==="win" && modalEl.textContent.includes("Pip"),"Lost win screen");
         ctx.drawImage=drawImage;
         ctx.fillText=fillText;
+        PictureCue.show=show;
         expect(offsets.size>20 && heights.size===1,"Foreground grass drift");
         // The card starts its entrance animation at scale zero. Check the
         // SVG itself before the next animation frame, in local coordinates.
@@ -100,7 +140,7 @@ async function check() {
         expect(getComputedStyle(arrow).display!=="none" && arrow.getBBox().width>0 &&
           getComputedStyle(modalEl.querySelector(".retry")).display==="none","Wrong advance icon");
         document.getElementById("modal-button").click();
-        return {practice,leapt,patrolRetries:s.misses,splashes:s.wet};
+        return {practice,beats,leapt,patrolRetries:s.misses,splashes:s.wet};
       },practice));
       await page.waitForFunction(()=>running && levelId==="volcano",null,{polling:50});
       await page.evaluate(async()=>{
