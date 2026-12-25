@@ -26,16 +26,22 @@ async function check() {
         const offsets=new Set(), heights=new Set();
         const {drawImage,fillText}=ctx;
         const show=PictureCue.show, beats=[], pictures=new Set();
-        let choice, questions=0;
+        let choice, questions=0, hints=0;
         PictureCue.show=(action,opts)=>{
-          expect(!s.threat && s.scene==="run","Prompt during an encounter");
+          expect(action==="leap" && s.scene==="run" && !s.clearedLog && s.logWait>=420,
+            "Unexpected or premature key prompt");
+          hints++;
           show(action,opts);
         };
         ctx.drawImage=function(sheet,...args) {
           if(sheet===s.art.thoughts[0]) pictures.add("gift");
           if(sheet===s.art.thoughts[3]) pictures.add("cheer");
-          if(sheet===s.art.mum[1]) {
-            expect(s.scene==="remember" && s.clear===1,"Gave away the memory");
+          if(sheet===s.art.truck) pictures.add("truck");
+          if(sheet===s.art.herd[3]) pictures.add("herd");
+          if(sheet===s.art.faces[4] && s.scene==="wish") pictures.add("call");
+          if(sheet===s.art.faces[1] && s.threat?.retry) pictures.add("puzzle");
+          if(sheet===s.art.mum[1] && s.scene!=="lost") {
+            expect(s.scene==="remember" && s.clear===1,"Early memory");
             pictures.add("mum");
           }
           if(sheet===s.art.ground[2]) {
@@ -56,18 +62,17 @@ async function check() {
           if(s.scene!==before) {
             if(s.scene==="imagine") choice=x();
             if(s.scene==="remember") expect(wasHidden && !s.met,"Unearned memory");
-            if(["imagine","remember","capture"].includes(s.scene)) beats.push(s.scene);
+            if(["wish","imagine","remember","capture"].includes(s.scene)) beats.push(s.scene);
             if(before==="snag" && !s.clear) {
               expect(x()===choice && s.ground && s.threat.retry,"Wrong retry position");
               beats.push("retry");
             }
           }
-          if(s.scene!==before || tickCount%96===0 ||
-              (!s.met && [24,42,105,130,186].includes(s.age))) draw();
+          if(s.scene!==before || tickCount%96===0 || (!s.met && s.age%30===0)) draw();
         }
         expect(s.scene==="lost" && !s.met && !s.freed && !s.flowers.size,"Stale meadow");
         draw();
-        while(tickCount<425) step();
+        while(s.scene==="lost" && tickCount<1500) step();
         expect(s.scene==="run" && s.ground && !s.met,"Opening did not release Momo");
         const start=x();
         step("down");
@@ -77,10 +82,24 @@ async function check() {
         let paired=false,peek=false,leapt=false;
         const seen=new Set(), failures=new Set();
         const hops=[636,1108,1704,3080,3533,4010,4869,5485,6280,6930,7370,7800,8210,9150,9370,9983,10546];
-        while(tickCount<6500 && !endState) {
+        while(tickCount<10000 && !endState) {
           seen.add(s.scene);
           if(s.scene==="snag") failures.add(s.clear);
           if(s.scene!=="run") {step();continue;}
+          if(practice && !s.clearedLog && s.logWait!==null && s.logWait<421) {
+            step("right");
+            if(s.logWait>=418) draw();
+            continue;
+          }
+          if(practice && !s.clearedLog && s.logWait===421) {
+            // Follow the hint against the end of the log. Releasing
+            // Right just before landing should still catch the large ring.
+            step("rightup");
+            for(let i=0;i<34;i++) step("right");
+            for(let i=0;i<24;i++) step();
+            expect(s.clearedLog && s.flowers.has(0),"Missed the charm from the foot of the log");
+            continue;
+          }
           if(s.reunited && x()>=11440) {step("down");continue;}
           const h=s.threat;
           if(h && !h.passed) {
@@ -122,9 +141,11 @@ async function check() {
           step(jump?"rightup":"right");
         }
         expect(s.freed && s.reunited && s.clear===3,"Rescue or patrol bypassed");
-        const order=practice?"imagine,retry,retry,remember,capture":"imagine,remember,capture";
+        const order=practice?"wish,imagine,retry,retry,remember,capture":"wish,imagine,remember,capture";
         expect(beats.join()===order,"Unexpected order: "+beats);
-        expect(pictures.size===3 && !!questions===practice,"Missing encounter art or reaction");
+        expect(s.clearedLog && s.flowers.has(0) && !!hints===practice,"First jump or delayed hint");
+        expect(["truck","herd","call","gift","cheer","mum"].every(id=>pictures.has(id)) &&
+          pictures.has("puzzle")===practice && !!questions===practice,"Missing art: "+[...pictures]);
         expect(peek && paired,"Pip did not demonstrate and share cover");
         expect(["capture","unlock","family","flight"].every(id=>seen.has(id)),"Missing story beat");
         expect(practice ? failures.size===3 && s.wet===2 && s.misses===4 :
@@ -140,7 +161,7 @@ async function check() {
         expect(getComputedStyle(arrow).display!=="none" && arrow.getBBox().width>0 &&
           getComputedStyle(modalEl.querySelector(".retry")).display==="none","Wrong advance icon");
         document.getElementById("modal-button").click();
-        return {practice,beats,leapt,patrolRetries:s.misses,splashes:s.wet};
+        return {practice,beats,delayedHint:!!hints,leapt,patrolRetries:s.misses,splashes:s.wet};
       },practice));
       await page.waitForFunction(()=>running && levelId==="volcano",null,{polling:50});
       await page.evaluate(async()=>{

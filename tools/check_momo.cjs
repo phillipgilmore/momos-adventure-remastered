@@ -56,6 +56,11 @@ async function check() {
         expect(running && momoSheet.src===asset("art/"+momoSheetPath(outfit)),"incorrect outfit");
         checkSheet(outfit);
         draw();
+        if(id==="meadow") {
+          // Let the herd escape and the wind pick up the leaf first.
+          for(let t=0;t<1500 && anyScripted();t++) step();
+          expect(!anyScripted(),"Still watching the herd");
+        }
         // check_hidden_jungle.cjs covers the swim, change of clothes and bows.
         if (id==="jungle") continue;
         if (id==="underwaterCave" || id==="cloud" || id==="falling" || id==="moonBase") {

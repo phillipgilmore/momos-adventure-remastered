@@ -69,7 +69,9 @@ Momo follows a golden leaf too far from home. When Grabwell cages a hatchling an
 
 The First Leaf keeps the original `meadow` level ID. In `js/meadow.js`, the same banks, logs, crates and release plate define the painted route and the collision surfaces. Running and jumping lead to the first Rookie. Stop and hold Down to hide. Landing on the gold plate frees Pip, who demonstrates hiding at the searchlight. The last Rookie accepts a jump or a hide. Hold Down in the nest for the flight to Volcano.
 
-The first Rookie appears before Pip's capture. The `imagine` scene plays once when Momo reaches his bank. A catch returns her to that spot with a puzzled expression. Only hiding until the Rookie passes unlocks `remember`, where Mom does the same thing while a younger Momo plays with a butterfly. Patrols use movement and behavior for clues. Movement keys still appear at the opening jumps and the nest.
+Momo follows a butterfly into the trees and misses the herd hiding from Grabwell. When she returns, the wind carries off Mom's leaf. At the first log, `wish` shows what Momo expects the butterfly to do. The only key prompt in the meadow appears after seven seconds of control at that log. Landing on it retires the prompt for the visit. `node tools/build_momo.cjs plain` also builds the close-ups in `art/meadow/expressions.svg` from Momo's normal rig.
+
+The first Rookie appears before Pip's capture. The `imagine` scene plays once when Momo reaches his bank. A catch returns her to that spot with a puzzled expression. Only hiding until the Rookie passes unlocks `remember`, where Mom does the same thing while a younger Momo plays with a butterfly. Patrols use movement and behavior for clues.
 
 Water returns Momo to the last ledge. A capture repeats the current patrol. Both preserve the rescue. `node tools/check_meadow.cjs` plays both routes from the title, checks the first encounter with and without misses, the order of the memories and the foreground grass height as the camera scrolls, and follows the win screen through the landing in Volcano. The soundtrack menu keeps the original intro alongside the new score.
 

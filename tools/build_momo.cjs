@@ -394,17 +394,34 @@ function rowsFor(outfit) {
 
 // The camera comes close enough here to see her pupils shrink.
 // Keep these poses separate from the standard five gameplay rows.
+function closeup(name,frames) {
+  const width=frames.length*224;
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+2*width+'" height="448" viewBox="0 0 '+width+' 224"><defs>'+
+    defs.join("")+'</defs><g stroke-linejoin="round" stroke-linecap="round">'+
+    frames.map((frame,i)=>at(224*i,0,frame)).join("")+'</g></svg>';
+  writeFileSync(join(__dirname,"../art",name+".svg"),svg);
+}
 function moonCloseup(){
-  const frames=[
+  closeup("lunar/startle",[
     stand("space",1,"blink"),
     pose("space",125,[44,-48,-5,-9],[[4,49,-4],[9,46,1],[-4,52,-5],[-4,51,2]],10,"startle",0,0,-7),
     pose("space",122,[36,-50,-9,-18],[[6,52,-4],[18,33,9],[-4,56,-5],[22,34,5]],28,"gasp",0,0,14),
     pose("space",124,[43,-49,-4,-11],[[6,50,-4],[7,49,2],[-4,54,-5],[2,53,2]],13,"gasp",0,0,3)
-  ];
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1792" height="448" viewBox="0 0 896 224"><defs>'+
-    defs.join("")+'</defs><g stroke-linejoin="round" stroke-linecap="round">'+
-    frames.map((frame,i)=>at(224*i,0,frame)).join("")+'</g></svg>';
-  writeFileSync(join(__dirname,"../art/lunar/startle.svg"),svg);
+  ]);
+}
+
+// Plant the same three hooves as the regular stand cycle. She tips
+// her head, lifts a forehoof to ask, then calls up to the butterfly.
+function meadowCloseup(){
+  const ask=(neck,leg,face)=>pose("plain",126,neck,
+    [[10,48,-4],[9,48,1],[-4,52,-5],leg],-18,face);
+  closeup("meadow/expressions",[
+    ask([49,-44,5,8],[3,48,4],"surprise"),
+    ask([47,-41,12,23],[13,30,10],"surprise"),
+    ask([47,-45,-6,3],[10,38,7],"idle"),
+    ask([46,-47,-13,-3],[22,22,11],"run"),
+    ask([45,-47,-16,0],[26,16,10],"joy")
+  ]);
 }
 
 const outfits=["plain","winter","miner","shades","wings","space","scuba"];
@@ -413,6 +430,7 @@ const root=join(__dirname,"../art/sprites");
 for (const outfit of requested.length ? requested : outfits) {
   if (!outfits.includes(outfit)) throw new Error("Unknown outfit: "+outfit);
   if (outfit==="space") moonCloseup();
+  if (outfit==="plain") meadowCloseup();
   const rows=rowsFor(outfit);
   const frames=rows.map((row,i)=>row.map((frame,j)=>at(224*j,224*i,frame)).join("\n")).join("\n");
   const height=224*rows.length;
