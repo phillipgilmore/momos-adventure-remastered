@@ -20,9 +20,9 @@ const Volcano = (() => {
     return route().clouds.some(top) || route().crowns.some(top);
   }
 
-  function begin(ferns,fromMeadow) {
+  function begin(ferns,fromMeadow,hasLeaf=false) {
     const s=shared.volcano={
-      height:[], banks:[], pools:[], trip:null, wait:0,
+      height:[], banks:[], pools:[], trip:null, wait:0, hasLeaf,
       herdDone:cx()>1400, flown:cx()>3860, landed:0, takeoff:0, startX:0
     };
     // The dino's feet and neck are also solids. Past the last tree use
@@ -508,7 +508,14 @@ const Volcano = (() => {
   function summit(view) {
     g.drawImage(artImage,0,0,artImage.width,artImage.height,-view.x*(artImage.width-1080)/(collision.width-1080),0,artImage.width,675);
     const x=1028-view.x*(artImage.width-1080)/(collision.width-1080), y=272;
-    glow(x,y,118,"255,132,20",.28+.13*sin(tickCount*.09));
+    plume(x,y);
+  }
+  // Both sides of the flight use the same moving plume. The distant
+  // valley fades in gradually, including the glow and drifting ash.
+  function plume(x,y) {
+    g=ctx;
+    const opacity=g.globalAlpha;
+    glow(x,y,118,"255,132,20",opacity*(.28+.13*sin(tickCount*.09)));
     for (let i=0;i<35;i++) {
       const u=frac(tickCount*.007+chance(i+69));
       const a=x+(chance(i+71)-.5)*226*u+33*sin(i);
@@ -519,7 +526,7 @@ const Volcano = (() => {
     for (let i=0;i<12;i++) {
       const u=frac(tickCount*.0026+i/12);
       g.save();puff(x+u*140+sin(i*2)*38,y-60-240*u,45+67*u,
-        i%2 ? "255,199,167":"169,101,133",.18*sin(PI*u));g.restore();
+        i%2 ? "255,199,167":"169,101,133",opacity*.23*sin(PI*u));g.restore();
     }
   }
 
@@ -822,7 +829,7 @@ const Volcano = (() => {
     g.restore();
   }
 
-  function pterosaur(x,y,turn,grip) {
+  function pterosaur(x,y,turn,grip,call=0) {
     const phase=tickCount*.18;
     local(x,y,()=>{
       local(0,-9,()=>wing(phase+.22,true));
@@ -830,7 +837,7 @@ const Volcano = (() => {
       shape("M-51 5 Q-23 -25 12 -19 Q23 -17 37 -35 L50 -25 Q40 8 19 11 Q-10 19 -51 5Z",
         tone(-26,12,"#ffc865","#ff7554","#c83655"),ink,3);
       shape("M-27 7 Q20 7 38 -23 L45 -22 Q37 17 -16 12Z","#ffeab3");
-      local(37,-34,()=>pteroHead(tickCount%181<7,0),1,.15+.37*(1-grip));
+      local(37,-34,()=>pteroHead(tickCount%181<7,call),1,.15+.37*(1-grip));
       local(-7,-10,()=>wing(phase,false));
       for(const i of [-1,1]) {
         local(i*15,7,()=>{
@@ -892,6 +899,7 @@ const Volcano = (() => {
     g.save();g.translate(-view.x,0);
     g.lineJoin=g.lineCap="round";
     if (view.x+view.w>2950 && view.x<4110) rookery(true);
+    if (state().hasLeaf) Meadow.keepsake();
     g.restore();
   }
 
@@ -906,13 +914,13 @@ const Volcano = (() => {
   }
 
   // The family at the meadow cliff is the one that helps at the lava vents.
-  function visitor(x,y,turn,grip,scale=1) {
+  function visitor(x,y,turn,grip,scale=1,call=0) {
     g=ctx;
-    local(x,y,()=>pterosaur(0,0,turn,grip),scale);
+    local(x,y,()=>pterosaur(0,0,turn,grip,call),scale);
   }
   function cradle(x,y,front) {
     g=ctx;
     nest(x,y,front);
   }
-  return {load,begin,floor,carrying,step,ride,scatter,landscape,wildlife,foreground,cues,visitor,cradle};
+  return {load,begin,floor,carrying,step,ride,scatter,landscape,wildlife,foreground,cues,visitor,cradle,plume};
 })();

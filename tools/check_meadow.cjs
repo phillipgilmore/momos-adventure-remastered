@@ -26,7 +26,7 @@ async function check() {
         const offsets=new Set(), heights=new Set();
         const {drawImage,fillText}=ctx;
         const show=PictureCue.show, beats=[], pictures=new Set();
-        let choice, questions=0, hints=0;
+        let choice, questions=0, hints=0, pipLed=false, stoppedAtWater=false;
         PictureCue.show=(action,opts)=>{
           expect(action==="leap" && s.scene==="run" && !s.clearedLog && s.logWait>=420,
             "Unexpected or premature key prompt");
@@ -36,7 +36,11 @@ async function check() {
         ctx.drawImage=function(sheet,...args) {
           if(sheet===s.art.thoughts[0]) pictures.add("gift");
           if(sheet===s.art.thoughts[3]) pictures.add("cheer");
-          if(sheet===s.art.truck) pictures.add("truck");
+          if(sheet===s.art.truck && s.scene==="lost") pictures.add("truck");
+          if(sheet===s.art.truck && s.scene==="directions") pictures.add("mining");
+          if(sheet===s.art.leap[1] && s.scene==="jumpMemory") pictures.add("jump");
+          if(sheet===s.art.faces[4] && s.scene==="jumpMemory") pictures.add("recognition");
+          if(sheet===s.art.please && s.scene==="family") pictures.add("appeal");
           if(sheet===s.art.herd[3]) pictures.add("herd");
           if(sheet===s.art.faces[4] && s.scene==="wish") pictures.add("call");
           if(sheet===s.art.faces[1] && s.threat?.retry) pictures.add("puzzle");
@@ -59,16 +63,29 @@ async function check() {
           for(const k in keys)keys[k]=input.includes(k);
           const before=s.scene, wasHidden=player.hidden;
           tick();
+          if(s.freed && s.scene!=="unlock") {
+            expect(s.hasLeaf,"Lost the leaf after the rescue");
+            if(s.scene==="run" && x()>7000 && x()<8300 && s.pipX>x()+130) pipLed=true;
+          }
+          if(s.clear===2 && s.threat) {
+            const e=s.threat;
+            for(const foot of [e.x-36,e.x+36]) {
+              expect(Meadow.solid(foot,e.y) && !Meadow.solid(foot,e.y-1),"Rookie left the bank");
+            }
+            if(e.passed && e.x===e.shore && !e.stepSpeed) stoppedAtWater=true;
+          }
           if(s.scene!==before) {
             if(s.scene==="imagine") choice=x();
+            if(s.scene==="jumpMemory") expect(s.clearedLog && s.ground,"Premature memory");
             if(s.scene==="remember") expect(wasHidden && !s.met,"Unearned memory");
-            if(["wish","imagine","remember","capture"].includes(s.scene)) beats.push(s.scene);
+            if(["wish","jumpMemory","imagine","remember","capture","directions","family","flight"]
+                .includes(s.scene)) beats.push(s.scene);
             if(before==="snag" && !s.clear) {
               expect(x()===choice && s.ground && s.threat.retry,"Wrong retry position");
               beats.push("retry");
             }
           }
-          if(s.scene!==before || tickCount%96===0 || (!s.met && s.age%30===0)) draw();
+          if(s.scene!==before || tickCount%96===0 || (s.scene!=="run" && s.age%30===0)) draw();
         }
         expect(s.scene==="lost" && !s.met && !s.freed && !s.flowers.size,"Stale meadow");
         draw();
@@ -118,6 +135,9 @@ async function check() {
               }
             }
             if(practice && !failures.has(s.clear)) {step("right");continue;}
+            // Hide immediately on the far bank. The old run-out took
+            // this Rookie past the edge long after he had missed Momo.
+            if(practice && s.clear===2 && h.retry) {step("down");continue;}
             if(!practice && s.clear===2) {
               const jump=d<200 && s.ground;
               step(jump?"rightup":"right");
@@ -141,12 +161,15 @@ async function check() {
           step(jump?"rightup":"right");
         }
         expect(s.freed && s.reunited && s.clear===3,"Rescue or patrol bypassed");
-        const order=practice?"wish,imagine,retry,retry,remember,capture":"wish,imagine,remember,capture";
+        const order="wish,jumpMemory,imagine,"+(practice?"retry,retry,":"")+
+          "remember,capture,directions,family,flight";
         expect(beats.join()===order,"Unexpected order: "+beats);
         expect(s.clearedLog && s.flowers.has(0) && !!hints===practice,"First jump or delayed hint");
-        expect(["truck","herd","call","gift","cheer","mum"].every(id=>pictures.has(id)) &&
+        expect(["truck","herd","call","gift","cheer","mum","jump","recognition","mining","appeal"]
+          .every(id=>pictures.has(id)) &&
           pictures.has("puzzle")===practice && !!questions===practice,"Missing art: "+[...pictures]);
-        expect(peek && paired,"Pip did not demonstrate and share cover");
+        expect(peek && paired && pipLed,"Pip did not lead and share cover");
+        if(practice) expect(stoppedAtWater,"Rookie did not stop at the water");
         expect(["capture","unlock","family","flight"].every(id=>seen.has(id)),"Missing story beat");
         expect(practice ? failures.size===3 && s.wet===2 && s.misses===4 :
           leapt && !s.wet && !s.misses,"Unexpected crossing result");
@@ -166,15 +189,30 @@ async function check() {
       await page.waitForFunction(()=>running && levelId==="volcano",null,{polling:50});
       await page.evaluate(async()=>{
         if(shared.volcano.trip!=="arrival")throw Error("Missing flight into Volcano");
+        const pin=Meadow.keepsake;
+        let pinned=false;
+        Meadow.keepsake=()=>{pinned=true;pin();};
         for(let i=0;i<155;i++) {
           if(Volcano.carrying() && !player.hidden)throw Error("Lost passenger");
           tick();
-          if(i%20===0)draw();
+          if(i%20===0) {
+            pinned=false;
+            draw();
+            if(!pinned) throw Error("Missing leaf during arrival");
+          }
         }
         if(endState || player.hidden || !onGround(player) || !shared.volcano.arrived)
           throw Error("Unsafe dismount");
         await startLevel("volcano",true);
         if(Volcano.carrying())throw Error("Retry repeated the entrance");
+        pinned=false;
+        draw();
+        if(!pinned) throw Error("Lost the leaf on a Volcano retry");
+        await startLevel("volcano",false);
+        pinned=false;
+        draw();
+        if(pinned) throw Error("Unexpected leaf on a standalone start");
+        Meadow.keepsake=pin;
       });
     }
     if(errors.length)throw Error(errors.join("\n"));

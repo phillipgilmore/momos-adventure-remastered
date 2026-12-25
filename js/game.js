@@ -4407,6 +4407,7 @@ async function startLevel(id, retry) {
   const myLoad = ++loadId;
   const ore = id==="moonBase" && levelId==="moon" ? shared.lunar?.finds : 0;
   const fromMeadow = level?.firstSteps && cameFrom === "meadow" && !retry;
+  const keepsLeaf = fromMeadow ? shared.meadow?.hasLeaf : retry && shared.volcano?.hasLeaf;
   levelId = id;
   level = Object.assign({}, LEVEL_DEFAULTS, LEVELS[id]);
   if (id === "ruby") level = deepRubyMine(level);
@@ -4486,7 +4487,7 @@ async function startLevel(id, retry) {
   }
   if (level.sanctuary) Jungle.begin(loaded[6], retry);
   if (level.rescue) Sea.begin(loaded[6], retry);
-  if (level.caldera) Volcano.begin(loaded[6], fromMeadow);
+  if (level.caldera) Volcano.begin(loaded[6], fromMeadow, keepsLeaf);
   if (level.glacier) IceWorld.begin(loaded[6]);
   if (level.cavern) Cavern.begin(loaded[6], retry);
   startLoop();

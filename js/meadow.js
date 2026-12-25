@@ -44,7 +44,7 @@ const Meadow=(()=>{
   async function load() {
     const files={beyond:"volcano/valley",family:"leaf/reunion",mum:"leaf/mother",
       thoughts:"meadow/first-impressions",crossing:"meadow/crossing"};
-    for (const id of ["grove","banks","yard","pip","lost","collector"]) files[id]="meadow/"+id;
+    for (const id of ["grove","banks","yard","pip","lost","collector","kin"]) files[id]="meadow/"+id;
     const imgs=await Promise.all(Object.values(files).map(p=>loadImage("art/"+p+".webp")));
     const rookie=await Promise.all(Array.from({length:8},(_,i)=>loadImage("art/sprites/rookie_r."+(i+1)+".png")));
     const faces=await loadImage("art/meadow/expressions.svg");
@@ -65,6 +65,8 @@ const Meadow=(()=>{
       valley:a.beyond,rookie:a.rookie,
       family:cut(a.family,[[640,26,614,525]])[0],
       mum:cut(a.mum,[[89,0,482,612,216],[625,866,621,287,310]]),
+      leap:cut(a.kin,[[124,27,406,580,171],[663,55,577,494,230],[58,702,515,496,198]]),
+      please:cut(a.kin,[[764,818,324,340,153]])[0],
       faces:cut(a.faces,Array.from({length:5},(_,i)=>[i*448,0,448,448,224])),
       truck:cut(a.crossing,[[0,0,1254,550,850]])[0],
       herd:cut(a.crossing,[[51,562,396,415,184],[475,562,360,415,171],[884,624,319,353,146],
@@ -80,7 +82,7 @@ const Meadow=(()=>{
         [30,578,451,355,240],[535,646,444,325,238],[31,1219,439,200,203],[536,1176,456,238,204]])
     };
     shared.meadow={art,scene:"lost",age:0,camera:0,ground:true,grace:0,buffer:0,
-      met:false,freed:false,reunited:false,clear:0,threat:null,tucked:0,misses:0,
+      met:false,freed:false,hasLeaf:false,reunited:false,clear:0,threat:null,tucked:0,misses:0,
       logWait:null,clearedLog:false,charmAt:null,wet:0,flowers:new Set(),pipX:0,pipY:0,pose:0,face:-1};
     jumpHeld=false;
   }
@@ -142,7 +144,6 @@ const Meadow=(()=>{
       }
     }
     s.ground=!!landing;
-    if(landing===logs[0]) s.clearedLog=true;
     if(landing) player.downwardForce=0;
     player.y=next-player.h;
     player.hidden=!!landing && keys.down && !dir;
@@ -155,7 +156,15 @@ const Meadow=(()=>{
       scene("splash");
       burst(cx(),water,27,"#a4ffff");
       sound("paddle");
+    } else if(landing===logs[0] && !s.clearedLog) {
+      s.clearedLog=true;
+      player.facing=1;
+      scene("jumpMemory");
+      collect(s,0);
+      burst(cx(),next-9,17);
+      sound("answer");
     } else if(landing===plate) {
+      player.facing=1;
       scene("unlock");
       burst(cx(),next);
       sound("trap");
@@ -167,9 +176,16 @@ const Meadow=(()=>{
     {start:5890,top:525,pace:4.2},
     {start:8600,top:538,pace:3.6}
   ];
+  const bootClearance=40;
   function patrol(s) {
     const i=s.clear, l=lessons[i];
     s.threat={x:i?cx()+505:post,home:cx(),y:l.top,age:0,alarm:0,passed:false};
+    if(i===2) {
+      const bank=banks.find(([left,right])=>l.start>=left && l.start<right);
+      s.threat.shore=bank[0]+bootClearance;
+      s.threat.y=bank[2];
+      s.threat.x=Math.min(s.threat.x,crates.find(b=>b[0]>l.start)[0]-46);
+    }
     if(i) sound(i===1?"hush":"pip");
   }
   function snag(s) {
@@ -205,25 +221,29 @@ const Meadow=(()=>{
     if(!e) return;
     e.age++;
     if(i===0) return firstRookie(s,e);
+    // Both the search and the run-out need the same support under his
+    // boots. Only the airship is free to keep going over open water.
+    const limit=e.shore??-Infinity;
     if (e.passed) {
-      e.x-=6;
+      e.x=Math.max(limit,e.x-6);
       if(e.age>84 || cx()-e.x>470) {s.threat=null;s.clear++;}
       return;
     }
     const dx=e.x-cx(), reach=i===1?130:97, close=abs(dx)<reach;
     // At the last Rookie a well timed jump over his low sweep also works.
     const over=i===2 && feet()<e.y-81;
-    if (close && !player.hidden && !over) {
+    const onBank=cx()>=limit-bootClearance;
+    if (close && !player.hidden && !over && onBank) {
       if(!e.alarm) sound("hush");
       e.alarm++;
       if(e.alarm>=(i===2?16:42)) {
         return snag(s);
       }
-      e.x+=clamp(cx()-e.x,-5,5);
+      e.x=Math.max(limit,e.x+clamp(cx()-e.x,-5,5));
     } else {
       e.alarm=0;
-      e.x-=dx>555?7:l.pace;
-      if(dx< -reach-4) {
+      e.x=Math.max(limit,e.x-(dx>555?7:l.pace));
+      if(dx< -reach-4 || (e.x===limit && onBank && player.hidden)) {
         e.passed=true;e.age=0;
         burst(cx(),feet()-39,15,"#84ffcc");
         sound("answer");
@@ -270,16 +290,19 @@ const Meadow=(()=>{
         player.hidden=true;
       }
     }
-    // Little bells reward landing on a new flower, once per visit.
     if(!s.ground || s.threat || s.scene!=="run") return;
-    for(const [i,x] of blooms.entries()) if(abs(cx()-x)<(i===0?49:34) && !s.flowers.has(i)) {
-      s.flowers.add(i);
-      if(i===0) s.charmAt=tickCount;
-      burst(cx(),feet()-14,13);
-      playEffect("art/cloud/bell"+i%7+".mp3");
-    }
+    for(let i=0;i<blooms.length;i++) collect(s,i);
   }
   const blooms=[867,1510,2010,3257,3811,5355,6451,7280,7710,8120,9450,10370];
+  // Touching a flower earns its bell once, even on a landing that
+  // starts a memory. Keep the close-up clear of the floating charm.
+  function collect(s,i) {
+    if(abs(cx()-blooms[i])>=(i===0?49:34) || s.flowers.has(i)) return;
+    s.flowers.add(i);
+    if(i===0 && s.scene==="run") s.charmAt=tickCount;
+    burst(cx(),feet()-14,13);
+    playEffect("art/cloud/bell"+i%7+".mp3");
+  }
   function flight(s) {
     const t=s.age, u=ease(t,107,259);
     const x=s.start+1690*u;
@@ -309,6 +332,11 @@ const Meadow=(()=>{
         if(at(222)) sound("pip");
         if(at(263)) wind("rustle");
         if(t>=350) {s.logWait=0;scene("run");}
+        break;
+      case "jumpMemory":
+        if(at(30)) playEffect("art/cloud/twinkle.mp3");
+        if(at(135)) playEffect("art/cloud/bell4.mp3");
+        if(t>=208) scene("run");
         break;
       case "imagine":
         if(at(98)) sound("pip");
@@ -363,12 +391,21 @@ const Meadow=(()=>{
         place(s.start,mix(468,536,ease(t,0,18)));
         if(at(19)) {s.freed=true;sound("answer");burst(cage,451);}
         if(at(70)) sound("pip");
-        if(at(138)) {s.pipX=s.start+92;s.pipY=536;scene("run");}
+        if(at(159)) {s.hasLeaf=true;playEffect("art/cloud/bell5.mp3");}
+        if(at(176)) {s.pipX=cx()+126;s.pipY=536;scene("directions");}
+        break;
+      case "directions":
+        if(at(28)) playEffect("art/cloud/twinkle.mp3");
+        if(at(112)) playEffect("art/cave/rumble.mp3");
+        if(at(198)) sound("pip");
+        if(at(250)) wind("caw");
+        if(at(324)) scene("run");
         break;
       case "family":
         if(at(68)) wind("caw");
-        if(at(137)) {sound("answer");burst(roost,359);}
-        if(at(208)) scene("run");
+        if(at(113)) sound("pip");
+        if(at(248)) {sound("answer");burst(roost+7,384);}
+        if(at(348)) scene("run");
         break;
       case "flight": {
         const p=flight(s);
@@ -385,15 +422,27 @@ const Meadow=(()=>{
 
   function companion(s) {
     if(!s.freed || s.scene==="unlock" || s.reunited) return;
+    if(s.scene==="directions") {
+      const t=s.age,up=ease(t,262,324);
+      s.pipX=cx()+126+95*up;
+      s.pipY=536-98*up-13*sin(PI*ease(t,190,214));
+      s.pose=t<262?1:2;
+      s.face=t<273?-1:1;
+      return;
+    }
     const h=s.threat;
-    const hide=h && !h.passed && h.x-cx()<339;
-    // Pip makes the first move under the searchlight, then copies Momo when
-    // she hides from the final patrol.
-    const cover=player.hidden || (hide && s.clear===1);
-    const x=cx()-player.facing*(cover?90:82);
-    const y=feet()-(cover?0:73+11*sin(tickCount/10));
-    s.pipX=mix(s.pipX,x,.135);s.pipY=mix(s.pipY,y,.15);
-    s.face=cx()>s.pipX?1:-1;
+    // Pip leads by air, waiting over the next ledge. Only come down
+    // beside Momo if there's actually a place to fold those wings.
+    const hide=h && !h.passed && h.x-cx()<339 && s.clear===1;
+    const perch=s.ground && (player.hidden || hide) &&
+      [86,-86].find(dx=>solid(cx()+dx,feet()) && !solid(cx()+dx,feet()-1));
+    const cover=!!perch;
+    const x=cover?cx()+perch:Math.min(roost-185,cx()+225);
+    const surface=terrain.filter(b=>present(b) && x>=b[0]-46 && x<=b[1]+46)
+      .reduce((top,b)=>Math.min(top,b[2]),506);
+    const y=cover?feet():surface-83+13*sin(tickCount/14);
+    s.pipX=mix(s.pipX,x,cover ? .16:.082);s.pipY=mix(s.pipY,y,cover ? .18:.094);
+    s.face=cover?(perch>0?-1:1):x-s.pipX>19?1:-1;
     s.pose=cover ? (player.hidden?4:5) : 2;
   }
   function tick() {
@@ -414,7 +463,7 @@ const Meadow=(()=>{
     const t=s.age;
     let target=Math.max(0,cx()-357);
     if(s.scene==="capture") target+=116*ease(t,50,130)*(1-ease(t,280,370));
-    if(s.scene==="family") target+=111*ease(t,0,82)*(1-ease(t,160,206));
+    if(s.scene==="family") target+=144*ease(t,0,90)*(1-ease(t,290,348));
     if(s.scene==="flight") target-=ease(t,174,250)*960;
     s.camera=mix(s.camera,target,.13);
     animateMomo();
@@ -461,13 +510,14 @@ const Meadow=(()=>{
     if(line) {ctx.lineWidth=size*.17;ctx.strokeStyle=line;ctx.strokeText(str,x,y);}
     ctx.fillStyle=fill;ctx.fillText(str,x,y);ctx.restore();
   }
-  function leaf(x,y,r,angle) {
+  function leaf(x,y,r,angle,outline=false) {
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);
     const g=ctx.createLinearGradient(0,-r*.58,0,r*.58);
     g.addColorStop(0,"#fffa77");g.addColorStop(.49,"#ffbd25");g.addColorStop(1,"#ef5c1c");
     ctx.beginPath();ctx.moveTo(-r,0);
     ctx.quadraticCurveTo(-r*.4,-r,r,0);
     ctx.quadraticCurveTo(-r*.19,r,-r,0);
+    if(outline) {ctx.strokeStyle="#833622";ctx.lineWidth=r*.28;ctx.stroke();}
     ctx.fillStyle=g;ctx.fill();ctx.lineWidth=r*.086;ctx.strokeStyle="#fff9a7";ctx.stroke();
     wire(-r*1.27,r*.06,r*.69,0,"#874129",Math.max(1,r*.08));
     for(const d of [-1,1]) wire(-r*.34,0,r*.1,d*r*.33,"#fff1a3",r*.054);
@@ -482,13 +532,26 @@ const Meadow=(()=>{
       star(x+cos(a)*r*1.52,y+sin(a)*r,3+2*sin(a*3));
     }
   }
+  // A pin in Momo's mane. Use the same attachment on both sides of
+  // the handoff to Volcano, even when she folds into pillow mode.
+  function keepsake() {
+    const unit=player.h/56, dir=player.facing;
+    const height=player.hidden?24:player.speed?54:60;
+    const x=cx()-dir*3*unit;
+    const y=feet()-height*unit;
+    glow(x,y,21*unit,.48);
+    leaf(x,y,14*unit,dir*(-.7+.09*sin(tickCount/7)),true);
+    star(x+6*unit,y-7*unit,(3+2*sin(tickCount/11))*unit);
+  }
   function sky(s) {
     const x=s.camera,t=tickCount;
     ctx.drawImage(artImage,-x*.054,0,1730,681);
     const caldera=ease(x,6880,10760);
     if(caldera) {
       ctx.save();ctx.globalAlpha=caldera;
-      ctx.drawImage(s.art.valley,-mix(160,616,ease(x,6760,11960)),0,2100,700);
+      const left=-mix(160,616,ease(x,6760,11960));
+      ctx.drawImage(s.art.valley,left,0,2100,700);
+      Volcano.plume(left+1001,278);
       ctx.restore();
     }
     // The airborne shadow reaches the grass before the ship.
@@ -714,11 +777,12 @@ const Meadow=(()=>{
     }
     if(s.scene==="unlock" && t>=49) {
       const f=ease(t,49,103);
-      const x=mix(cage,s.start+92,f);
+      const x=mix(cage,s.start+126,f);
       const base=mix(496,536,f)-126*sin(PI*f);
       pip(s,x,base,f===1?1:2,1,-1);
-      token(x-28,base-66,15);
-      if(f===1) heart(x-47,436,t-103);
+      const give=ease(t,106,159);
+      if(!s.hasLeaf) token(mix(x-35,cx()-3,give),mix(base-51,476,give)-65*sin(PI*give),15-give);
+      if(t>136) heart(x-41,435,t-136);
     }
   }
   function lineArrow(x,y) {
@@ -760,7 +824,9 @@ const Meadow=(()=>{
       foot(s.art.field[1],x,bottom+96+depth*191,95);
     } else {
       oval(x,y,44,6,"#3f163962");
-      if (snag || alarm || !e.stepSpeed) {
+      if(x===e.shore && !snag && !alarm) {
+        foot(s.art.rookie[7],x+10,y+2,157,-1);
+      } else if (snag || alarm || !e.stepSpeed) {
         foot(s.art.rookie[snag?3:alarm?2:0],x+10,y+2,157,-1);
       } else {
         const running=passed || s.clear===2;
@@ -783,31 +849,43 @@ const Meadow=(()=>{
   }
   function nest(s,front) {
     if(!visible(roost,730)) return;
-    const t=s.age;
+    const t=s.age, family=s.scene==="family", flying=s.scene==="flight";
     Volcano.cradle(roost,474,front);
     if(front || !s.reunited) return;
-    const rising=s.scene==="family", flying=s.scene==="flight";
-    const approach=rising?ease(t,0,126):1;
+    const approach=family?ease(t,0,92):1;
     const landing=flying?ease(t,57,91):0;
-    const x=mix(s.pipX,roost+57,approach);
-    const hop=flying?sin(PI*ease(t,73,106)):0;
-    const y=mix(s.pipY,452,approach)-173*sin(PI*approach)-19*hop;
-    const wingX=roost+161+18*sin(tickCount/26);
-    const wingY=292+11*sin(tickCount/13)+70*sin(PI*ease(t,65,194))*Number(rising);
+    // Pip looks back at Momo, then folds both wings together to ask.
+    // His mother bows to the little one and reaches towards the nest.
+    const appeal=family?ease(t,94,133)*(1-ease(t,235,279)):0;
+    const x=mix(s.pipX,roost+57,approach)-85*appeal;
+    const hop=family?sin(PI*ease(t,92,134))+sin(PI*ease(t,235,286)):
+      flying?sin(PI*ease(t,73,106)):0;
+    const y=mix(s.pipY,452,approach)-126*sin(PI*approach)-39*hop;
+    const nod=family?sin(PI*ease(t,226,263))+sin(PI*ease(t,266,300)):0;
+    const offer=family?ease(t,232,302):1;
+    const wingX=roost+161+18*sin(tickCount/26)-91*offer;
+    const wingY=291+11*sin(tickCount/13)+34*nod+51*appeal;
     const parentX=mix(wingX+660*(1-approach),cx(),landing);
     ctx.save();
     ctx.translate(parentX,0);
     if(!flying || t<66)ctx.scale(-1,1);
     Volcano.visitor(0,mix(wingY,feet()-52,landing),
-      flying?-.17*sin(ease(t,86,183)*PI):.05,landing,1.34);
+      flying?-.17*sin(ease(t,86,183)*PI):.05+.31*nod,landing,1.34,nod);
     ctx.restore();
-    pip(s,x,y,approach<1?2:1,1.06,-1);
-    if(rising && t>=124)heart(roost+17,334,t-124);
-    if(flying) {
-      const drop=ease(t,4,71);
-      token(mix(cx()-8,roost+23,drop),mix(feet()-32,y-40,drop)-73*sin(drop*PI),16);
+    if(family && t>=146 && t<247) {
+      foot(s.art.please,x,y,75,1,.07*sin(t/7));
+    } else {
+      const look=family && (t<94 || (t>130 && t<286));
+      pip(s,x,y,approach<1?2:1,1.06,look?1:-1);
+    }
+    if(family) {
+      if(t>94 && t<125) PictureCue.rays(x-39,y-48,-2.55,sin(PI*(t-94)/31));
+      if(t>133 && t<163) PictureCue.rays(x+36,y-63,-.8,sin(PI*(t-133)/30));
+      if(t>=245 && t<317) heart(roost+12,350,t-245);
+      if(t>=298) lineArrow(roost-22,393+5*sin(t/9));
+    } else if(flying) {
       if(t>71) heart(roost+111,377,t-71);
-    } else if(!rising) lineArrow(roost-23,358+6*sin(t/9));
+    } else lineArrow(roost-23,393+6*sin(t/9));
   }
   function expression(s,pose,x,y,size=92,dir=1) {
     const dy=size*(MOMO.ground/MOMO.frame-.5);
@@ -1029,7 +1107,22 @@ const Meadow=(()=>{
   }
   function reaction(s) {
     const t=s.age,x=cx(),y=feet(),poses=s.art.thoughts;
-    if(s.scene==="imagine" && t>6 && t<161) {
+    if(s.scene==="jumpMemory") {
+      const hop=sin(PI*ease(t,137,173));
+      if(t<112) expression(s,2,x,y);
+      else if(t<132) PictureCue.actor("stand",t<120?3:1,x,y,92);
+      else if(t<183) expression(s,4,x,y-20*hop);
+      else expression(s,2,x,y);
+      if(hop>0) PictureCue.rays(x-25,y-68-20*hop,-2.5,hop*.84);
+      if(t>158) heart(x-42,y-64,t-158);
+    } else if(s.scene==="directions") {
+      if(t>=101 && t<194) {
+        puzzled(s,x,y,t-101);
+        ctx.save();ctx.globalAlpha=ease(t,114,129)*(1-ease(t,169,191));
+        text("?",x+18,y-94,38);ctx.restore();
+      } else expression(s,t>272?4:2,x,y);
+      if(t>=184 && t<=213) PictureCue.rays(s.pipX-39,s.pipY-61,-2.3,sin(PI*(t-184)/29));
+    } else if(s.scene==="imagine" && t>6 && t<161) {
       const hop=sin(PI*ease(t,6,32));
       foot(poses[1],x,y-15*hop,60+2*sin(t/7),1,-.1*hop);
       if(t<38) PictureCue.rays(x+21,y-80,-1.05,sin(PI*ease(t,7,38))*.78);
@@ -1089,7 +1182,8 @@ const Meadow=(()=>{
       ctx.restore();
     }
     if(s.scene==="wish") askButterfly(s);
-    else if(s.scene==="imagine" || s.scene==="remember" || s.threat && !s.clear) reaction(s);
+    else if(["jumpMemory","directions","imagine","remember"].includes(s.scene) ||
+      (s.threat && !s.clear)) reaction(s);
     else if(s.scene!=="snag") drawMomo({x:0,y:0});
     else {
       const p=ease(s.age,0,23);
@@ -1151,9 +1245,74 @@ const Meadow=(()=>{
     butterfly(-195+45*sit+22*sin(t/10),-21+24*sin(t/8)-35*sit,1.13);
     if(t>183) PictureCue.heart(-68,-48-25*ease(t,183,219),25*ease(t,183,196));
   }
-  function thought(s,memory) {
-    const wish=s.scene==="wish";
-    const t=s.age,from=wish?35:memory?65:26,end=wish?175:memory?225:146;
+  // Match the log, charm and arc of the butterfly wish. This time Momo
+  // sees who made the leap, then recognizes her own landing in Mum's.
+  function firstLeap(s,t) {
+    const jump=ease(t,66,135), joy=ease(t,136,174);
+    const x=mix(-71,113,jump),y=116-68*jump-85*sin(PI*jump);
+    ctx.drawImage(s.art.ground[1],19,22,266,123);
+    daisy(201,9+4*sin(t/8),1.45);
+    oval(x,116-68*jump,50-18*sin(PI*jump),7,"#59214158");
+    if(t<66 || t>151) foot(s.art.mum[0],x,y,114,jump===0?-1:1);
+    else if(t<88) foot(s.art.leap[0],x,y,99);
+    else if(t<133) foot(s.art.leap[1],x,y,156,1,.28*(jump-.46));
+    else foot(s.art.leap[2],x,y,137);
+    expression(s,joy>0?4:2,-190,116-14*sin(PI*joy),118);
+    if(joy>0) PictureCue.heart(-139,-4-48*joy,20*ease(t,136,148));
+  }
+
+  // Reuse this picture at the nest so we can follow what Pip tells his
+  // mother. The one real leaf stays pinned to Momo throughout.
+  function returnHome(s,t) {
+    const give=ease(t,0,53);
+    foot(s.art.mum[0],106,112,176,1,.03*sin(t/10));
+    expression(s,give>.8?4:3,-90,111,168);
+    const x=mix(-61,64,give),y=mix(8,4,give)-80*sin(give*PI);
+    glow(x,y,44,.46);
+    leaf(x,y,23,-.67+.21*sin(t/11),true);
+    star(x+13,y-11,6+3*sin(t/4));
+    PictureCue.heart(-1,-101,25*ease(t,37,57));
+  }
+  function changedValley(s,t) {
+    const mine=ease(t,88,126);
+    // The flowering tree is a landmark. Leave just its stump as the
+    // drill from the opening rolls through the same clearing.
+    ctx.save();ctx.globalAlpha*=1-mine;
+    foot(s.art.trees[0],-220,119,240,1,-.85*mine);
+    returnHome(s,t-27);
+    ctx.restore();
+    if(mine===0) return;
+    ctx.save();ctx.globalAlpha*=mine;
+    ctx.fillStyle="#62264368";ctx.fillRect(-350,-200,700,400);
+    foot(s.art.field[3],169,105,278);
+    rect(-249,67,58,44,6,"#964830",ink,4);
+    for(const i of [-2,-1,0,1,2]) wire(-220+i*11,75,-220+i*15,108,"#662943",4);
+    oval(-220,65,32,10,"#ffbd62",ink,4);
+    for(const r of [9,21]) oval(-220,65,r,r*.28,null,"#c06431",2);
+    for(let i=0;i<6;i++) {
+      const p=wrap(t/52+i/6,1);
+      oval(-165+68*p,102-24*p,12+21*p,6+12*p,"rgba(255,181,86,"+.52*(1-p)+")");
+    }
+    ctx.save();
+    for(let i=0;i<7;i++) {
+      const p=wrap(t/72+i/7,1);
+      puff(11+74*p,-65-96*p,14+p*47,"93,51,62",.54*mine*sin(PI*p));
+    }
+    ctx.restore();
+    foot(s.art.truck,179-150*ease(t,87,187),113,362);
+    ctx.restore();
+  }
+  function askMum(s,t) {
+    Volcano.cradle(0,114,false);
+    pip(s,-33,103,1,1.44,1);
+    Volcano.cradle(0,114,true);
+    ctx.save();ctx.scale(-1,1);
+    Volcano.visitor(-89,-34+9*sin(t/12),.24,0,1.28);
+    ctx.restore();
+    if(t>225) PictureCue.heart(-76,-38,26*ease(t,225,241));
+  }
+  function thought(s,picture,from,end,{memory=true,x=592,y=223,tail=294,dir=1,size=1}={}) {
+    const t=s.age;
     const open=ease(t,from,from+21),close=ease(t,end,end+18);
     const a=open-close, tint=memory?"#ffbf47":"#ff9ead";
     ctx.save();
@@ -1163,14 +1322,14 @@ const Meadow=(()=>{
       const f=ease(t,from-13+i*5,from+i*5)*(1-close);
       if(!f) continue;
       ctx.globalAlpha=f;
-      const x=(wish?357:294)+31*i, y=450-33*i+4*sin(t/9+i), r=8+6*i;
-      oval(x,y,r,r,"#fffaca",tint,4);
-      oval(x-2,y-2,r-2,r-2,"#fff1dc",cream,3);
+      const u=tail+dir*31*i, v=y+227-33*i+4*sin(t/9+i), r=(8+6*i)*size;
+      oval(u,v,r,r,"#fffaca",tint,4);
+      oval(u-2,v-2,r-2,r-2,"#fff1dc",cream,3);
     }
     if(!a) {ctx.restore();return;}
     ctx.globalAlpha=a;
-    const k=(.63+.37*a+.035*sin(open*PI))*(wish ? .92:1);
-    ctx.translate((wish?521:592)-135*(1-a),223+4*sin(t/14)+83*(1-a));ctx.scale(k,k);
+    const k=(.63+.37*a+.035*sin(open*PI))*size;
+    ctx.translate(x-dir*135*(1-a),y+4*sin(t/14)+83*(1-a));ctx.scale(k,k);
     ctx.save();
     ctx.shadowColor="#46153e9e";ctx.shadowBlur=26;ctx.shadowOffsetY=9;
     ctx.strokeStyle=tint;ctx.lineWidth=21;ctx.stroke(cloud);
@@ -1192,9 +1351,7 @@ const Meadow=(()=>{
       const x=sin(i*42)*320, y=wrap(i*61-t*.51,345)-181;
       star(x,y,3+i%8,.56+.39*sin(t/11+i));
     }
-    if(wish) flowerWish(s,t);
-    else if(memory) lesson(s,t);
-    else greeting(s,t);
+    picture(s,t);
     for(const d of [-1,1]) foot(s.art.trees[2],287*d,180,164,d);
     ctx.restore();
     ctx.lineWidth=4;ctx.strokeStyle="#fff7b3";ctx.stroke(cloud);
@@ -1205,7 +1362,17 @@ const Meadow=(()=>{
   }
   function cues(s) {
     const x=cx(), t=s.age, px=x-s.camera;
-    if(["wish","imagine","remember"].includes(s.scene)) thought(s,s.scene==="remember");
+    if(s.scene==="wish") thought(s,flowerWish,35,175,{memory:false,x:521,tail:357,size:.92});
+    if(s.scene==="jumpMemory") thought(s,firstLeap,28,170,{x:548,y:179,tail:359,size:.79});
+    if(s.scene==="imagine") thought(s,greeting,26,146,{memory:false});
+    if(s.scene==="remember") thought(s,lesson,65,225);
+    if(s.scene==="directions") {
+      thought(s,changedValley,14,165,{x:514,tail:366,size:.88});
+      thought(s,askMum,199,287,{x:654,tail:525,size:.78});
+    }
+    if(s.scene==="family") {
+      thought(s,(s,t)=>returnHome(s,t-148),122,214,{x:402,y:158,tail:576,dir:-1,size:.68});
+    }
     if(!s.clear && ((s.scene==="snag" && t>31) ||
         (s.scene==="run" && s.threat?.retry && s.threat.age<14))) {
       // A flurry of leaves covers the cut back to the point of choice.
@@ -1228,10 +1395,6 @@ const Meadow=(()=>{
       }
       ctx.restore();
     }
-    if(s.scene==="flight" && t>117 && t<218) {
-      const a=ease(t,117,139)*(1-ease(t,185,218));
-      PictureCue.memory(s.art.family,px+138,137,73,-1,a);
-    }
     if(s.scene!=="run") return;
 
     // Offer one demonstration only if she has had time to try unassisted.
@@ -1252,12 +1415,15 @@ const Meadow=(()=>{
       s.scene==="snag" && !s.clear ? 1.16*ease(t,0,14):
       s.scene==="run" && !s.clear && s.threat?.retry ? .51*(1-ease(s.threat.age,14,54)):
       s.scene==="capture"?ease(t,0,51)*(1-ease(t,67,96)):
-      s.scene==="unlock"?ease(t,0,39)*(1-ease(t,92,138)):
+      s.scene==="unlock" ? .86*ease(t,0,47):
+      s.scene==="directions" ? .86*(1-ease(t,270,324)):
+      s.scene==="jumpMemory"?1.07*ease(t,0,40)*(1-ease(t,164,208)):
       s.scene==="flight" ? .54*ease(t,0,26)*(1-ease(t,81,129)) :
       s.scene==="wish" ? .66*ease(t,0,52)*(1-ease(t,296,350)):0;
     const focus=s.scene==="imagine"?640:498;
-    ctx.translate(focus,446);ctx.scale(1+.56*close,1+.56*close);
-    ctx.translate(-focus-s.camera,-446);
+    const pivot=s.scene==="jumpMemory"?282:446;
+    ctx.translate(focus,pivot);ctx.scale(1+.56*close,1+.56*close);
+    ctx.translate(-focus-s.camera,-pivot);
     river(s);
     works(s);
     ground(s);
@@ -1267,11 +1433,12 @@ const Meadow=(()=>{
     ctx.imageSmoothingQuality="high";
     friends(s);
     nest(s,true);
+    if(s.hasLeaf) keepsake();
     drawEffects({x:0,y:0});
     ctx.restore();
     front(s);
     cues(s);
     ctx.restore();
   }
-  return {map,solid,load,begin,scripted,tick,draw};
+  return {map,solid,load,begin,scripted,tick,draw,keepsake};
 })();
