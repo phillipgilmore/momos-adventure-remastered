@@ -24,9 +24,28 @@ async function check() {
         // Watch the real foreground strips through multiple wraps and
         // camera zooms, and catch text panels creeping back into the story.
         const offsets=new Set(), heights=new Set();
-        const {drawImage,fillText}=ctx;
+        const {drawImage,fillText,createLinearGradient}=ctx;
         const show=PictureCue.show, beats=[], pictures=new Set();
         let choice, questions=0, hints=0, pipLed=false, stoppedAtWater=false;
+        // Observe the actual opening draw calls. The first lamp beam
+        // must follow a frame with all four zebras on the ground.
+        const stride=Stride.draw, clearing=player.y+player.h;
+        const pillows=[s.art.mum[1],...s.art.herd.slice(3)], flat=new Set();
+        let hiddenAt, lightAt;
+        ctx.createLinearGradient=function(x,y,u,v) {
+          if(s.scene==="lost" && ctx.globalCompositeOperation==="lighter" && lightAt===undefined) {
+            lightAt=s.age;
+            expect(v===clearing && hiddenAt<lightAt,"Searchlight before cover or above the ground");
+          }
+          return createLinearGradient.call(this,x,y,u,v);
+        };
+        Stride.draw=(name,img,x,y,...args)=>{
+          if(s.scene==="lost" && name==="rookie") {
+            expect(y===clearing,"Floating Rookie in the convoy");
+            pictures.add("escort");
+          }
+          return stride(name,img,x,y,...args);
+        };
         PictureCue.show=(action,opts)=>{
           expect(action==="leap" && s.scene==="run" && !s.clearedLog && s.logWait>=420,
             "Unexpected or premature key prompt");
@@ -34,6 +53,14 @@ async function check() {
           show(action,opts);
         };
         ctx.drawImage=function(sheet,...args) {
+          if(s.scene==="lost") {
+            if(sheet===s.art.ground[0]) expect(args[1]===clearing-40,"Second bank under convoy");
+            if(pillows.includes(sheet)) flat.add(sheet);
+            if(sheet===s.art.escape[9]) pictures.add("signal");
+            if(sheet===s.art.faces[5]) pictures.add("gasp");
+            if(sheet===s.art.faces[6]) pictures.add("reach");
+            if(s.art.faces.indexOf(sheet)>=7) pictures.add("chase");
+          }
           if(sheet===s.art.thoughts[0]) pictures.add("gift");
           if(sheet===s.art.thoughts[3]) pictures.add("cheer");
           if(sheet===s.art.truck && s.scene==="lost") pictures.add("truck");
@@ -85,12 +112,20 @@ async function check() {
               beats.push("retry");
             }
           }
-          if(s.scene!==before || tickCount%96===0 || (s.scene!=="run" && s.age%30===0)) draw();
+          if(s.scene==="lost" && Math.floor(s.age)%15===0) {
+            flat.clear();
+            draw();
+            if(flat.size===pillows.length && hiddenAt===undefined) hiddenAt=s.age;
+          } else if(s.scene!==before || tickCount%96===0 || (s.scene!=="run" && s.age%30===0)) draw();
         }
         expect(s.scene==="lost" && !s.met && !s.freed && !s.flowers.size,"Stale meadow");
         draw();
         while(s.scene==="lost" && tickCount<1500) step();
         expect(s.scene==="run" && s.ground && !s.met,"Opening did not release Momo");
+        expect(hiddenAt<lightAt && ["escort","signal","gasp","reach","chase"].every(id=>pictures.has(id)),
+          "Missing opening action: "+[...pictures]);
+        Stride.draw=stride;
+        ctx.createLinearGradient=createLinearGradient;
         const start=x();
         step("down");
         expect(player.action==="hide","Pillow pose");

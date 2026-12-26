@@ -44,10 +44,10 @@ const Meadow=(()=>{
   async function load() {
     const files={beyond:"volcano/valley",family:"leaf/reunion",mum:"leaf/mother",
       thoughts:"meadow/first-impressions",crossing:"meadow/crossing"};
-    for (const id of ["grove","banks","yard","pip","lost","collector","kin"]) files[id]="meadow/"+id;
+    for (const id of ["grove","banks","yard","pip","lost","collector","kin","escape"]) files[id]="meadow/"+id;
     const imgs=await Promise.all(Object.values(files).map(p=>loadImage("art/"+p+".webp")));
     const rookie=await Promise.all(Array.from({length:8},(_,i)=>loadImage("art/sprites/rookie_r."+(i+1)+".png")));
-    const faces=await loadImage("art/meadow/expressions.svg");
+    const faces=await loadImage("art/meadow/expressions.svg?2");
     return {...Object.fromEntries(Object.keys(files).map((k,i)=>[k,imgs[i]])),rookie,faces};
   }
   function cut(img,boxes) {
@@ -67,7 +67,16 @@ const Meadow=(()=>{
       mum:cut(a.mum,[[89,0,482,612,216],[625,866,621,287,310]]),
       leap:cut(a.kin,[[124,27,406,580,171],[663,55,577,494,230],[58,702,515,496,198]]),
       please:cut(a.kin,[[764,818,324,340,153]])[0],
-      faces:cut(a.faces,Array.from({length:5},(_,i)=>[i*448,0,448,448,224])),
+      faces:cut(a.faces,Array.from({length:13},(_,i)=>[i*448,0,448,448,224])),
+      // The scarf, flower, sunhat and Mom each have a reaction,
+      // a full extension and a gathered gallop.
+      escape:cut(a.escape,[
+        [25,20,317,333,176],[343,59,389,251,228],[738,38,348,292,203],
+        [24,377,318,336,173],[343,413,389,257,216],[738,398,348,293,194],
+        [28,752,293,314,143],[365,779,355,247,177],[763,775,316,260,159],
+        [11,1149,331,285,268],[345,1106,395,298,301],[741,1106,345,308,270]
+      ]),
+      concerned:cut(a.mum,[[72,630,485,613,219],[698,42,512,575,240]]),
       truck:cut(a.crossing,[[0,0,1254,550,850]])[0],
       herd:cut(a.crossing,[[51,562,396,415,184],[475,562,360,415,171],[884,624,319,353,146],
         [19,1030,405,187,207],[445,1030,396,187,202],[863,1030,379,187,189]]),
@@ -317,14 +326,16 @@ const Meadow=(()=>{
         if(at(42)) sound("answer");
         if(at(135)) playEffect("art/cloud/bell3.mp3");
         if(at(227)) wind("rustle");
-        if(at(346)) playEffect("art/cave/rumble.mp3");
-        if(at(461)) wind("rotors");
-        if(at(560)) sound("hush");
-        if(at(801)) wind("rustle");
-        if(at(1004)) sound("pip");
-        if(at(1060)) playEffect("art/cloud/twinkle.mp3");
-        if(at(1130)) wind("gale");
-        if(t>=1250) scene("run");
+        if(at(362)) playEffect("art/cave/rumble.mp3");
+        if(at(426)) sound("hush");
+        if(at(515)) wind("rotors");
+        if(at(761)) wind("rustle");
+        if(at(842)) playEffect("art/cloud/bell3.mp3");
+        if(at(890)) wind("rustle");
+        if(at(1067)) sound("pip");
+        if(at(1128)) playEffect("art/cloud/twinkle.mp3");
+        if(at(1206)) wind("gale");
+        if(t>=1320) scene("run");
         break;
       case "wish":
         if(at(40)) playEffect("art/cloud/twinkle.mp3");
@@ -451,8 +462,8 @@ const Meadow=(()=>{
     // film beats without slowing controls, patrols or water recovery.
     const previous=s.age;
     const live=s.scene==="run" || s.scene==="splash" || s.scene==="wish";
-    const pauseForMum=s.scene==="lost" && ((previous>=705 && previous<915) ||
-      (previous>=990 && previous<1131));
+    const pauseForMum=s.scene==="lost" && ((previous>=771 && previous<910) ||
+      (previous>=1055 && previous<1235));
     s.age+=live || (s.scene==="lost" && !pauseForMum) ? 1:.75;
     if(scripted()) story(s,previous);
     else {
@@ -896,100 +907,186 @@ const Meadow=(()=>{
     else expression(s,t<20 || t>67?0:1,x,y,92,dir);
   }
 
-  // The truck runs along a higher bank. The Rookie on foot follows its
-  // lamp through the clearing, at the same height as the later patrol.
+  // Keep the wheels, boots and hooves on one strip of grass. Paint the
+  // herd last so we can see them staying very still as the light passes.
+  const clearing=banks[0][2];
   function convoy(s,t) {
-    const x=1610-5.2*(t-350), y=427+1.3*sin(t/2);
-    const truck=s.art.truck;
-    ctx.save();
-    ctx.globalAlpha=ease(t,333,417)*(1-ease(t,702,808));
-    ctx.drawImage(s.art.ground[0],-180,384,1470,220);
-    if(x>-420 && x<1550) {
+    if(t<488 || t>806) return;
+    const x=1690-7.2*(t-488), y=clearing, truck=s.art.truck;
+    if(x>-416) {
+      const bounce=1.25*sin(t*.51);
       for(let i=0;i<16;i++) {
         const f=wrap(i/16+t/90,1);
         oval(x+198+f*205+43*(i%2),y-236-f*129,11+42*f,8+34*f,
           "rgba(89,54,64,"+.62*(1-f)+")");
       }
-      ctx.save();ctx.translate(x,y);ctx.scale(.48,.48);ctx.translate(-627,-550);
-      ctx.drawImage(truck,0,0,1254,550);
+      oval(x+60,y,221,8,"#43253c69");
+      // Let the cab bounce on its suspension without lifting the tyres.
+      ctx.save();ctx.translate(x,y);ctx.scale(.48,.48);
+      ctx.drawImage(truck,-627,-543+bounce,1254,550);
       for(const wheel of [448,1061]) {
-        ctx.save();ctx.translate(wheel,428);
-        ctx.beginPath();ctx.arc(0,0,109,0,PI*2);ctx.clip();
-        ctx.rotate(x/53);
+        ctx.save();ctx.translate(wheel-627,-115);
+        ctx.beginPath();ctx.arc(0,0,112,0,PI*2);ctx.clip();
+        ctx.rotate(x/54);
         ctx.drawImage(truck,-wheel,-428,1254,550);
         ctx.restore();
       }
       ctx.restore();
       const lamp=x-151, sweep=x-526+51*sin(t/24);
       ctx.save();ctx.globalCompositeOperation="lighter";
-      const g=ctx.createLinearGradient(lamp,y-191,sweep,476);
-      g.addColorStop(0,"#fff09caa");g.addColorStop(1,"#ffbd343b");
+      const g=ctx.createLinearGradient(lamp,y-191,sweep,y);
+      g.addColorStop(0,"#fff09caa");g.addColorStop(1,"#ffbd3447");
       ctx.fillStyle=g;
-      ctx.beginPath();ctx.moveTo(lamp,y-209);ctx.lineTo(sweep-155,476);
-      ctx.lineTo(sweep+94,476);ctx.lineTo(lamp,y-171);ctx.fill();
-      glow(lamp,y-191,81,.9);glow(sweep,479,141,.66);
+      ctx.beginPath();ctx.moveTo(lamp,y-209);ctx.lineTo(sweep-155,y);
+      ctx.lineTo(sweep+94,y);ctx.lineTo(lamp,y-171);ctx.fill();
+      glow(lamp,y-191,81,.9);glow(sweep,y-7,141,.66);
       ctx.restore();
     }
-    const guard=x+381;
-    if(guard<1230 && guard>-120) {
-      oval(guard,504,46,6,"#62274755");
-      Stride.draw("rookie",s.art.rookie[1],guard,504,171,139,-1,1500-guard);
+    const guard=x+412;
+    if(guard<1230 && guard>-150) {
+      oval(guard,y,46,6,"#62274755");
+      Stride.draw("rookie",s.art.rookie[1],guard,y,171,139,-1,1500-guard);
     }
-    ctx.restore();
   }
 
-  // A ripple of ears, then four pillows. Each takes a different moment
-  // to look up and leave. Mum stays behind to look into the trees.
-  function herd(s,t) {
-    if(t>951) return;
-    const cast=[
-      [0,454,536,119,480,746],[1,592,536,109,492,725],
-      [2,702,536,79,503,717],[3,289,536,146,468,771]
-    ];
-    for(const [i,start,y,w,drop,rise] of cast) {
-      const mum=i===3;
-      const duck=ease(t,drop,drop+19)*(1-ease(t,rise,rise+22));
-      const flee=ease(t,rise+(mum?56:20),rise+(mum?178:144));
-      if(flee===1) continue;
-      const x=start+flee*(1240-start);
-      const moving=flee>0, stride=sin((x-start)/19);
-      const base=y;
-      const dir=mum ? (t<429 || (t>rise && !moving)?1:-1) : t<420 && i!==0?-1:1;
-      const pic=mum?s.art.mum[0]:s.art.herd[i];
-      const flat=mum?s.art.mum[1]:s.art.herd[i+3];
-      const wide=w*(mum?1.37:1.19);
-      oval(x,base,wide*.44,7,"#39162c62");
-      if(duck>.74) {
-        foot(flat,x,base,wide,dir,.011*sin(t/13+i));
-      } else {
-        const hop=moving?12*abs(stride):0;
-        ctx.save();ctx.translate(x,base-hop);ctx.scale(dir,1-.56*duck);
-        const h=w*pic.height/pic.width;
-        if(moving) {
-          // Hooves swing in opposition below the barrel.
-          const hip=-h*.22;
-          for(const side of [-1,1]) {
-            ctx.save();ctx.translate(0,hip);ctx.transform(1,0,side*stride*.46,1,0,0);
-            ctx.beginPath();ctx.rect(side<0?-w:0,0,w,h);ctx.clip();
-            foot(pic,0,-hip,w);ctx.restore();
-          }
-          ctx.beginPath();ctx.rect(-w,-2*h,2*w,2*h+hip+1);ctx.clip();
-        }
-        foot(pic,0,0,w,1,moving?.028*stride:.018*sin(t/18+i));
-        ctx.restore();
+  // Position, standing width, ears up, drop, peek, bolt. The foal
+  // follows the adults into cover and is the first one out.
+  const family=[
+    [454,119,388,425,764,808],
+    [592,109,399,436,747,789],
+    [702,79,410,447,737,773],
+    [289,146,378,417,780,890]
+  ];
+  function gallop(s,i,start,w,elapsed) {
+    const run=elapsed<10?elapsed*elapsed/20:elapsed-5;
+    const x=start+run*(i===3?8.8:7.5);
+    const phase=wrap(run/(14+w*.052),1);
+    const reach=phase>.24 && phase<.76;
+    const pic=s.art.escape[3*i+(reach?1:2)];
+    const width=w*(i===3?1.42:1.32)*(reach?1:.89);
+    const lift=sin(phase*PI);
+    const y=clearing-21*lift;
+    oval(x,clearing,w*(.43-.13*lift),6,"#39162c55");
+    // Tip up on push-off, then reach for the ground on descent.
+    const tilt=-.09*sin(2*PI*phase);
+    foot(pic,x,y,width,1,tilt);
+    if(run>6) {
+      for(let j=0;j<4;j++) {
+        const u=wrap(phase+j/4,1);
+        oval(x-width*.39-u*64,clearing-3-14*u,9*u,5*u,"rgba(255,213,106,"+(.65*(1-u))+")");
       }
-      if(t>417 && t<470 && i===0) PictureCue.rays(x+33,base-127,-.85,sin(PI*(t-417)/53));
     }
   }
+
+  function herd(s,t) {
+    if(t>1000) return;
+    for(const [i,[x,w,alert,drop,rise,bolt]] of family.entries()) {
+      const mum=i===3;
+      if(t>=bolt) {
+        gallop(s,i,x,w,t-bolt);
+        continue;
+      }
+      const duck=ease(t,drop,drop+19)*(1-ease(t,rise,rise+22));
+      const flat=mum?s.art.mum[1]:s.art.herd[i+3];
+      const wide=w*(mum?1.37:1.19);
+      oval(x,clearing,wide*.44,7,"#39162c62");
+      if(duck>.74) {
+        foot(flat,x,clearing,wide,mum?-1:1,.011*sin(t/13+i));
+        continue;
+      }
+      const warned=t>=alert;
+      const startle=sin(PI*ease(t,alert,alert+23));
+      ctx.save();
+      ctx.translate(x,clearing-10*startle);
+      ctx.scale(1,1-.56*duck);
+      if(!warned) {
+        foot(mum?s.art.mum[0]:s.art.herd[i],0,0,w,i===1 || i===2?-1:1,.018*sin(t/18+i));
+      } else if(!mum) {
+        // One last worried glance back at the departing patrol.
+        foot(s.art.escape[i*3],0,0,w,t>rise && t<bolt-9?-1:1,.034*sin(t/7+i));
+      } else if(t<824) {
+        foot(s.art.concerned[0],0,0,w,t<rise?-1:1,.022*sin(t/10));
+      } else if(t<845) {
+        foot(s.art.concerned[1],0,0,156);
+      } else if(t<877) {
+        foot(s.art.escape[9],0,0,175);
+      } else {
+        foot(s.art.concerned[0],0,0,w);
+      }
+      ctx.restore();
+      if(t>alert && t<alert+23) PictureCue.rays(x+36,clearing-w-10,-.93,startle*.85);
+    }
+  }
+
+  // Mom touches her clasp and leaves a marker at the edge of the wood.
+  // Keep it on the same blade of grass through the pan back to Momo.
+  function signal(t) {
+    if(t<826) return;
+    const drop=ease(t,847,868), lift=ease(t,1129,1183), gust=ease(t,1222,1314);
+    const x=284-58*drop+lift*(42+12*sin(t/20))+900*gust;
+    const y=459+63*ease(t,840,861)-lift*(121+8*sin(t/12))-87*sin(PI*gust);
+    const r=15*ease(t,826,841)+8*lift;
+    const turn=-.69+.43*drop-.4*lift+gust*PI*2;
+    glow(x,y,r*2.6,.78);
+    leaf(x,y,r,turn,true);
+    star(x+.54*r,y-.41*r,(.31+.16*sin(t/5))*r);
+    if(t>849 && t<909) heart(204,390,t-849);
+    if(gust>0 && gust<1) for(let i=0;i<12;i++) {
+      const progress=wrap(gust+i*.19,1);
+      leaf(progress*1350-170,314+(i*97)%235+24*sin(i+t/14),5+i%5,i+t/18);
+    }
+  }
+
+  function wander(s,t) {
+    if(t>=334 && t<=910) return;
+    const chase=ease(t,149,331), back=ease(t,910,1067);
+    const f=t<334?chase:back;
+    const x=195-947*chase+871*back+52*ease(t,1137,1172)+(cx()-171)*ease(t,1268,1320);
+    const hop=62*sin(PI*ease(f,.27,.57));
+    const face=t<125 || t>910?1:-1;
+    oval(x,clearing,35,5,"#39162c55");
+    if(f>0 && f<1) {
+      const action=hop>1?(f<.42?"up":"down"):"run";
+      PictureCue.actor(action,Math.floor(t/5)%(action==="run"?6:4),x,clearing-hop,92,face);
+    } else if(t<334) {
+      PictureCue.actor("stand",Math.floor(t/19)%3,x,clearing,92,face);
+    } else if(t<1088) {
+      expression(s,0,x,clearing);
+      PictureCue.rays(x+48,475,-.51,sin(PI*ease(t,1067,1088)));
+    } else if(t<1137) {
+      puzzled(s,x,clearing,t-1077,t>1112?1:-1);
+    } else if(t<1172) {
+      PictureCue.actor("run",Math.floor(t/7)%6,x,clearing,92);
+    } else if(t<1218) {
+      expression(s,2,x,clearing);
+    } else if(t<1246) {
+      const gasp=sin(PI*ease(t,1218,1246));
+      expression(s,5,x-8*gasp,clearing-10*gasp);
+      PictureCue.rays(x-22,461,-2.32,.88*gasp);
+    } else if(t<1268) {
+      expression(s,6,x,clearing);
+    } else {
+      // Her first desperate strides lead directly into player control.
+      expression(s,7+Math.floor((x-171)/8)%6,x,clearing);
+    }
+    if(t>70 && t<323) {
+      const b=ease(t,130,316);
+      butterfly(182-968*b-164*(1-ease(t,70,124)),426+28*sin(t/14)-35*b,1.06);
+    }
+    if(t>1081 && t<1143) {
+      ctx.save();ctx.globalAlpha=sin(PI*(t-1081)/62);
+      text("?",x+7,435,39);ctx.restore();
+    }
+  }
+
   function opening(s) {
     const t=s.age;
-    const chase=ease(t,149,331), back=ease(t,823,1006);
-    const home=ease(t,1085,1240);
-    const truck=ease(t,360,454)*(1-ease(t,709,808));
-    const pan=335-686*ease(t,138,290)+843*ease(t,298,454)
-      -113*ease(t,663,783)-430*ease(t,821,900)+345*ease(t,900,1011)+246*home;
-    const zoom=1.84-.65*ease(t,86,194)+.22*ease(t,551,673)
-      -.28*ease(t,728,858)+.57*ease(t,911,1005)-.70*home;
+    const home=ease(t,1227,1320);
+    const truck=ease(t,380,493)*(1-ease(t,685,788));
+    const pan=335-686*ease(t,138,290)+843*ease(t,298,436)
+      -213*ease(t,765,842)-509*ease(t,908,984)+432*ease(t,984,1084)+338*home;
+    const zoom=1.84-.65*ease(t,86,194)+.15*ease(t,555,660)+.47*ease(t,782,840)
+      -.64*ease(t,896,976)+.85*ease(t,992,1080)-1.02*home;
     const pivot=482-36*home;
     ctx.save();
     ctx.translate(540+(540-pan)*.14,pivot);ctx.scale(1+.4*(1-home),1+.4*(1-home));
@@ -998,57 +1095,21 @@ const Meadow=(()=>{
     ctx.save();
     ctx.translate(540,pivot+truck*(sin(t*.62)+sin(t*.39)));
     ctx.scale(zoom,zoom);ctx.translate(-pan,-pivot);
-    if(t<1000) {
-      for(let i=0;i<6;i++) foot(s.art.trees[i%2],-1070+i*194,541,510+80*cos(i),i%2?1:-1);
-      for(let i=0;i<5;i++) foot(s.art.trees[3],-976+i*200,556,302);
+    if(t<1088) {
+      for(let i=0;i<5;i++) foot(s.art.trees[i%2],-1070+i*194,541,510+80*cos(i),i%2?1:-1);
+      for(let i=0;i<5;i++) foot(s.art.trees[3],-1000+i*196,556,302);
     }
-    if(t>333 && t<808) convoy(s,t);
-    ctx.drawImage(s.art.ground[0],-1190,496,1200,249);
-    herd(s,t);
+    ctx.drawImage(s.art.ground[0],-1190,clearing-40,1200,249);
     ground(s);
+    convoy(s,t);
+    herd(s,t);
     if(t>28 && t<112) heart(263,348,t-28);
-    // The butterfly leads her behind the foreground tree and out of
-    // sight. Return to precisely the same patch of grass, now empty.
-    if(t<334 || t>822) {
-      const x=195-947*chase+947*back+60*ease(t,1082,1126);
-      const f=t<334?chase:back;
-      const hop=62*sin(PI*ease(f,.27,.57));
-      const face=t<125 || t>822?1:-1;
-      oval(x,536,35,5,"#39162c55");
-      if(f>0 && f<1) {
-        const action=hop>1?(f<.42?"up":"down"):"run";
-        PictureCue.actor(action,Math.floor(t/5)%(action==="run"?6:4),x,536-hop,92,face);
-      } else if(t>1006 && t<1027) {
-        expression(s,3,x,536);
-        PictureCue.rays(x+48,475,-.51,sin(PI*ease(t,1006,1027)));
-      } else if(t>=1027 && t<1083) puzzled(s,x,536,t-1016,t>1055?1:-1);
-      else if(t>=1083 && t<1126) PictureCue.actor("run",Math.floor(t/7)%6,x,536,92);
-      else if(t>=1126 && t<1190) expression(s,t<1155?2:3,x,536);
-      else PictureCue.actor("stand",Math.floor(t/19)%3,x,536,92,face);
-      if(t>70 && t<323) {
-        const b=ease(t,130,316);
-        butterfly(182-968*b-164*(1-ease(t,70,124)),426+28*sin(t/14)-35*b,1.06);
-      }
-      if(t>1027 && t<1094) {
-        ctx.save();ctx.globalAlpha=sin(PI*(t-1027)/67);
-        text("?",x+7,435,39);ctx.restore();
-      }
-    }
-    if(t<982) {
+    wander(s,t);
+    if(t<1060) {
       foot(s.art.trees[0],-787,600,688);
       for(let i=0;i<4;i++) foot(s.art.trees[2],-793+i*196,649,174);
     }
-    if(t>805) {
-      const drop=ease(t,826,888), lift=ease(t,1056,1117), gust=ease(t,1138,1235);
-      const x=263+85*drop+21*sin(t/21)*drop+863*gust;
-      const y=448+78*drop-129*lift-95*sin(PI*gust)+9*sin(t/12);
-      ctx.save();ctx.globalAlpha=ease(t,805,834);
-      token(x,y,13+10*lift);ctx.restore();
-      if(gust>0 && gust<1) for(let i=0;i<12;i++) {
-        const progress=wrap(gust+i*.19,1);
-        leaf(progress*1350-170,314+(i*97)%235+24*sin(i+t/14),5+i%5,i+t/18);
-      }
-    }
+    signal(t);
     ctx.restore();front(s,pan-540);
   }
   function butterfly(x,y,size) {

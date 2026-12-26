@@ -52,7 +52,8 @@ function eye(far,look,expression) {
   const lashLine=wink ? "M-12 0 Q0 12 10 1" : expression==="glide" ? "M-14 4 Q-2 -13 11 3" : lashes;
   const edge=far ? "M7 -8 Q14 -8 15 -14 Q16 -6 10 -4Z" :
     "M-10 -7 Q-15 -5 -18 -10 Q-17 -4 -12 -2 L-17 -3 Q-15 1 -11 2Z";
-  const brow=expression==="surprise" ? "M-12 -16 Q-7 -26 3 -18 Q-6 -21 -12 -16" :
+  const brow=expression==="worry" ? "M-14 -13 Q-5 -16 2 -24 Q1 -15 -14 -13" :
+    expression==="surprise" ? "M-12 -16 Q-7 -26 3 -18 Q-6 -21 -12 -16" :
     "M-12 -16 Q-8 -24 1 -17 Q-6 -19 -12 -16";
   return size(far ? .75 : 1,1,(shut ? "" : globe)+line(lashLine,ink,3.8)+
     (shut ? "" : path(edge,ink))+(far ? "" : path(brow,stripe)));
@@ -76,6 +77,7 @@ function muzzle(expression,wind) {
     mouth=size(1,expression==="gasp"?1:.65,oval(2,7,7,8.1,"#491536")+oval(2,11,4.7,2.9,"#ff889b"));
   }
   if (expression==="surprise") mouth=oval(1,7,4.5,5.5,"#5a1e33")+oval(1,10,2.6,1.6,"#ff8992");
+  if (expression==="worry") mouth=path("M-10 10 Q-2 -4 8 6 Q9 10 4 9 Q-2 7 -10 10Z","#5a1e33",rim,1.8);
   if (expression==="hide") mouth=line("M-7 5 Q-4 9 0 5 Q4 9 7 5",rim,2.7);
   return tilt(-7,path("M-23 0 C-22 -11 -6 -20 9 -17 C23 -15 26 -5 22 5 C17 19 -7 23 -19 12 Q-24 7 -23 0Z",paint("pink"),ink,2.8)
     +line("M-18 -7 Q-8 -16 8 -15","#ffe0ce",1.6)
@@ -83,7 +85,7 @@ function muzzle(expression,wind) {
     +mouth);
 }
 function face(expression,diving=false,wind=0) {
-  const look=expression==="surprise" ? 1.8 : expression==="run" ? -1 : 0;
+  const look=expression==="surprise" ? 1.8 : expression==="worry" ? -2 : expression==="run" ? -1 : 0;
   // The wind lifts just the soft patch between her stripe and scarf.
   const gliding=expression==="glide";
   const cheek=gliding ? `C-5 41 -26 ${36-2*wind} -37 ${26-2*wind} Q${-51-6*wind} 17 -42 2Z` : "C-14 43 -41 27 -42 2Z";
@@ -250,7 +252,7 @@ function head(outfit,expression,ears,bob=0) {
   }
   if (isDiving) behind=tilt(flat ? -24 : 0,use("snorkel"));
   const mane=cap ? "" : tilt(-ears*.135,use("mane"));
-  const faceArt=["glide","startle","gasp"].includes(expression) ? face(expression,false,bob) : use(isDiving ? "dive-"+expression : expression);
+  const faceArt=["glide","startle","gasp","worry"].includes(expression) ? face(expression,false,bob) : use(isDiving ? "dive-"+expression : expression);
   return behind+pair+faceArt+mane+front;
 }
 
@@ -420,7 +422,12 @@ function meadowCloseup(){
     ask([47,-41,12,23],[13,30,10],"surprise"),
     ask([47,-45,-6,3],[10,38,7],"idle"),
     ask([46,-47,-13,-3],[22,22,11],"run"),
-    ask([45,-47,-16,0],[26,16,10],"joy")
+    ask([45,-47,-16,0],[26,16,10],"joy"),
+    // The wind snatches the leaf. Recoil, reach, then chase it with
+    // the normal six running contacts and a furrowed brow.
+    ask([40,-50,-10,-9],[15,25,9],"gasp"),
+    ask([53,-43,-11,26],[53,4,4],"worry"),
+    ...run.map(([y,neck,legs,tail])=>pose("plain",y,neck,legs,tail,"worry"))
   ]);
 }
 
