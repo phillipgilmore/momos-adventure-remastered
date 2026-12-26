@@ -11,6 +11,7 @@ const Crown=(()=>{
 
   function begin(id,previous) {
     bell.pause();
+    stopPortrait();
     const index=trail.indexOf(id);
     // A level selected directly previews the crown she'd arrive wearing.
     const leaves=new Set(previous ? previous.leaves : trail.slice(0,index<0?trail.indexOf("ice"):index));
@@ -80,26 +81,28 @@ const Crown=(()=>{
     bead(g,0,0,4.8,"#a94631");bead(g,0,0,3.6,"#ffe439");bead(g,-1,-1,1.7,"#fffad9");
     g.restore();
   }
-  function art(n) {
-    if(cache.has(n)) return cache.get(n);
-    const pic=document.createElement("canvas");
-    pic.width=360;pic.height=216;
-    const g=pic.getContext("2d");
-    g.scale(3,3);g.translate(60,46);g.lineCap="round";g.lineJoin="round";
+  // Gameplay and the close-up share the same fan. Open the first
+  // pair wide, then make space for the outer leaves as they arrive.
+  function slot(i,n) {
+    const ring=Math.ceil(i/2),side=i%2?-1:1;
+    return {x:side*ring*4.8,y:-2-ring*.6,
+      angle:side*ring*(n<=3?.44:n<=5?.35:.262)-.035,
+      w:1.12*(1-ring*.05),h:1.36*(1-ring*.038)};
+  }
+  function blade(g,{x,y,angle,w,h}) {
+    g.save();g.translate(x,y);g.rotate(angle);g.scale(w,h);
+    gold(g);g.restore();
+  }
+  function loose(x,y,r,angle) {
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+    ctx.scale(r/18,r/18);ctx.translate(0,18);
+    gold(ctx);ctx.restore();
+  }
+  function band(g) {
     const vine="M-48 18 Q-34 -3 0 1 Q34 -3 48 18";
     shape(g,vine,null,"#41192e",13);
     shape(g,vine,null,"#567722",8);
     shape(g,vine,null,"#e2d853",2.5);
-    // Grow outwards in pairs. Spread early leaves far enough apart to
-    // read as individual gifts even on a phone.
-    for(let i=n-1;i>=0;i--) {
-      const ring=Math.ceil(i/2),side=i%2?-1:1;
-      g.save();
-      g.translate(side*ring*4.8,-2-ring*.6);
-      g.rotate(side*ring*(n<=3?.44:n<=5?.36:.258)-.035);
-      g.scale(1-ring*.055,1-ring*.046);
-      gold(g);g.restore();
-    }
     for(const dir of [-1,1]) {
       g.save();g.scale(dir,1);
       for(const [x,y,a] of [[8,0,-.38],[13,1,.33],[31,7,-.20],[35,9,.55]]) {
@@ -113,6 +116,15 @@ const Crown=(()=>{
     }
     bead(g,0,0,10,"#5c1932");bead(g,0,0,8.4,"#ffda4c");
     bead(g,0,0,6.6,"#b61540");bead(g,0,-1,5.2,"#fd4053");bead(g,-2,-3,2.5,"#fff9c2");
+  }
+  function art(n) {
+    if(cache.has(n)) return cache.get(n);
+    const pic=document.createElement("canvas");
+    pic.width=384;pic.height=258;
+    const g=pic.getContext("2d");
+    g.scale(3,3);g.translate(64,60);g.lineCap="round";g.lineJoin="round";
+    for(let i=n-1;i>=0;i--) blade(g,slot(i,n));
+    band(g);
     cache.set(n,pic);
     return pic;
   }
@@ -120,7 +132,7 @@ const Crown=(()=>{
   function at(x,y,width,angle=0,flat=1) {
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(width/108,width/108*flat);
     const origin=state()?.gift && ctx.getTransform();
-    ctx.drawImage(art(count()),-60,-46,120,72);
+    ctx.drawImage(art(count()),-64,-60,128,86);
     ctx.restore();
     return origin;
   }
@@ -131,7 +143,7 @@ const Crown=(()=>{
     const [hx,hy,angle,sx,sy]=pose;
     ctx.save();ctx.translate(x,y);ctx.scale(dir*size/224,size/224);
     ctx.translate(hx-112,hy-192);ctx.rotate(angle*Math.PI/180);ctx.scale(sx,sy);
-    const origin=at(0,bands[outfit]??bands.plain,96,-.075,hidden?.68:1);
+    const origin=at(0,bands[outfit]??bands.plain,96,-.075,hidden?.56:1);
     ctx.restore();
     return origin;
   }
@@ -144,7 +156,7 @@ const Crown=(()=>{
   // Hand-painted scenes use cropped illustrations. The first three
   // numbers are relative to the centre and width of each crop.
   const paintings={
-    airborne:[[.17,-.105,.49,.26],[.15,-.145,.42,.24],[.17,-.055,.36,-.08,.7],[.18,-.055,.37,.22,.7]],
+    airborne:[[.17,-.105,.49,.26],[.15,-.145,.42,.24],[.17,-.055,.36,-.08,.56],[.18,-.055,.37,.22,.56]],
     wet:[[.18,-.26,.49,-.12],[.125,-.23,.46,.14],[.14,-.285,.48,-.08],[.03,-.27,.415,-.11]],
     reunion:[[-.207,.082,.206,-.4],[-.24,-.033,.195,-.35],[-.247,-.064,.185,-.19],[-.295,-.14,.182,-.3]],
     thoughts:[null,[.066,-.358,.423,-.46],null,[-.074,-.395,.405,-.48]],
@@ -156,12 +168,124 @@ const Crown=(()=>{
     at(w*u,h*v,w*band,angle,flat);
     ctx.restore();
   }
-  function portrait(face) {
-    const g=document.getElementById("modal-crown").getContext("2d");
-    g.clearRect(0,0,400,400);
-    const chilly=face.includes("chilly");
-    const w=chilly?210:249;
-    g.drawImage(art(count()),200-w/2,chilly?68:42,w,w*.6);
+  // The game clock stops on a result card. Use one short, cancellable
+  // animation on the card's own canvas. It never changes progress.
+  const mix=(a,b,p)=>a+(b-a)*p;
+  function ease(t,a,b) {
+    const p=clamp((t-a)/(b-a),0,1);
+    return p*p*(3-2*p);
+  }
+  function gleam(g,x,y,r,alpha) {
+    if(alpha<=0) return;
+    g.save();g.globalAlpha=alpha;g.translate(x,y);g.scale(r,r);
+    shape(g,"M0 -1 Q.09 -.08 .82 0 Q.09 .08 0 1 Q-.09 .08 -.82 0 Q-.09 -.08 0 -1",
+      "#fffde8","#ffb930",.08);
+    g.restore();
+  }
+  // Follow the leaf with the amber eyes from tools/make_faces.py.
+  // The eye sockets stay fixed relative to her stripes and muzzle.
+  function lookUp(g,side,p) {
+    if(p<=0) return;
+    g.save();g.globalAlpha=p;
+    g.translate(0,92);g.scale(600/136,600/136);
+    for(const dir of [-1,1]) {
+      g.save();g.translate(13*dir,0);g.scale(-dir,1);
+      const eye=new Path2D("M-10 1 C-10 -15 9 -15 10 0 Q10 12 1 11 Q-9 11 -10 1Z");
+      g.clip(eye);
+      g.fillStyle="#fffefc";g.fill(eye);
+      const amber=g.createLinearGradient(0,-9,0,8);
+      amber.addColorStop(0,"#31152a");amber.addColorStop(.6,"#a94414");amber.addColorStop(1,"#ffce46");
+      const x=1-dir*side*3*p,y=-3.6*p;
+      g.fillStyle=amber;g.beginPath();g.ellipse(x,y,7.6,10,0,0,Math.PI*2);g.fill();
+      g.fillStyle="#261120";g.beginPath();g.ellipse(x,y-2,5.8,7.4,0,0,Math.PI*2);g.fill();
+      bead(g,x+dir*3,y-3.5,2.9,"white");bead(g,x-dir*2,y+3,1.4,"#fffc");
+      g.strokeStyle="#29162e";g.lineWidth=2;g.stroke(eye);
+      shape(g,"M-10 2 C-11 -12 6 -15 9 -4",null,"#29162e",2.9);
+      g.restore();
+    }
+    g.restore();
+  }
+  function closeup(g,n,t) {
+    const last=slot(n-1,n),dir=last.x<0?-1:1;
+    const pan=ease(t,380,1460),rest=ease(t,1930,2700);
+    const zoom=1+.46*pan-.34*rest;
+    const flight=ease(t,470,1510);
+    const pop=Math.sin(Math.PI*ease(t,1510,1850));
+    const shine=ease(t,1260,1560)*(1-ease(t,1770,2310));
+    g.clearRect(0,0,1200,600);
+    g.save();g.translate(600,212+81*pan-57*rest+13*pop);
+    g.scale(zoom,zoom);g.rotate(dir*.041*Math.sin(Math.PI*pan));
+    g.drawImage(modalFace,-300,-208,600,600);
+    g.lineJoin=g.lineCap="round";
+    lookUp(g,dir*(1-flight),ease(t,370,780)*(1-ease(t,1600,1980)));
+
+    // Work in the same units as the crown on the sprite. Float the
+    // middle of the leaf along an arc, then seat its stem in the vine.
+    g.scale(3.12,3.12);
+    const angle=last.angle+dir*(1-flight)*(.93*Math.cos(flight*8)-.35);
+    const h=last.h*(1.2-.2*flight+.19*pop);
+    const x=mix(dir*122,last.x+18*last.h*Math.sin(last.angle),flight);
+    const y=mix(18,last.y-18*last.h*Math.cos(last.angle),flight)-24*Math.sin(Math.PI*flight);
+    const leaf={x:x-18*h*Math.sin(angle),y:y+18*h*Math.cos(angle),angle,h,
+      w:last.w*(1.3-.3*flight+.13*pop)};
+    const appear=ease(t,360,600);
+    g.save();
+    g.globalAlpha=appear;
+    const light=g.createRadialGradient(x,y,0,x,y,38+shine*15);
+    light.addColorStop(0,"#ffffbf");light.addColorStop(.45,"#ffd44baf");light.addColorStop(1,"#ffae1600");
+    bead(g,x,y,54,light);
+    blade(g,leaf);
+    g.restore();
+    for(let i=n-2;i>=0;i--) {
+      const pose=slot(i,n);
+      pose.angle=mix(slot(i,n-1).angle,pose.angle,ease(t,950,1450));
+      blade(g,pose);
+    }
+    band(g);
+    for(let i=0;i<12;i++) {
+      const a=i*2.4+flight*.9,r=12+i%5*3+ease(t,1490,2170)*31;
+      gleam(g,x+r*Math.cos(a),y+r*Math.sin(a),1+i%3+shine*1.8,
+        appear*(1-ease(t,1620,2200))*(.68+.31*Math.sin(t*.011+i)));
+    }
+    const tipX=leaf.x+33*h*Math.sin(angle),tipY=leaf.y-33*h*Math.cos(angle);
+    gleam(g,tipX,tipY,3+6*shine,appear);
+    g.restore();
+  }
+
+  let animation;
+  function stopPortrait() {
+    if(animation) cancelAnimationFrame(animation);
+    animation=null;
+  }
+  function portrait(face,won) {
+    stopPortrait();
+    const pic=document.getElementById("modal-crown"),n=count();
+    const g=pic.getContext("2d");
+    const earned=won && state().leaves.has(levelId);
+    modalEl.classList.toggle("leaf-award",earned);
+    pic.width=earned?1200:400;
+    pic.height=earned?600:400;
+    if(!earned) {
+      const chilly=face.includes("chilly");
+      const scale=(chilly?210:249)/120;
+      g.drawImage(art(n),200-64*scale,(chilly?148:137)-60*scale,128*scale,86*scale);
+      return;
+    }
+    const quiet=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let start;
+    function paint(now) {
+      animation=null;
+      if(modalEl.classList.contains("hidden")) return;
+      if(modalFace.complete) {
+        if(!modalFace.naturalWidth) return;
+        start ??= now;
+        const t=quiet?2700:now-start;
+        closeup(g,n,t);
+        if(t>=2700) return;
+      }
+      animation=requestAnimationFrame(paint);
+    }
+    animation=requestAnimationFrame(paint);
   }
 
   // A familiar face in the light, a leaf, then a little starburst at
@@ -188,9 +312,8 @@ const Crown=(()=>{
       Meadow.leafMemory(state().mother,mx,my,Math.sign(dx),a);
       const glow=Math.min(1,p*7);
       halo(u,v,64,"255,177,35",glow*.81);
-      ctx.save();ctx.globalAlpha=glow;ctx.translate(u,v);
-      ctx.rotate(-.3+.8*Math.sin(p*8));ctx.scale(1.42-k,1.42-k);ctx.translate(0,18);
-      gold(ctx);ctx.restore();
+      ctx.globalAlpha=glow;
+      loose(u,v,18*(1.42-k),-.3+.8*Math.sin(p*8));
       glint(u-5,v-9,9,"#fffef2",glow);
     }
     const burst=clamp((t-duration+5)/34,0,1);
@@ -201,5 +324,5 @@ const Crown=(()=>{
     }
     ctx.restore();
   }
-  return {begin,finish,count,eligible,offer,award,tick,at,frame,sprite,painted,portrait,overlay};
+  return {begin,finish,count,eligible,offer,award,tick,at,frame,sprite,painted,portrait,overlay,loose};
 })();

@@ -12,6 +12,12 @@ async function check() {
     await page.addInitScript(()=>{window.requestAnimationFrame=()=>0;});
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/remaster/");
     console.log(await page.evaluate(async()=>{
+      let pending;
+      window.requestAnimationFrame=fn=>{
+        if(endState) pending=fn;
+        return 1;
+      };
+      window.cancelAnimationFrame=()=>{pending=null;};
       function expect(ok,why) {
         if(!ok) throw Error(why+" at "+levelId+" tick "+tickCount+", leaves "+Crown.count());
       }
@@ -24,7 +30,28 @@ async function check() {
       }
       async function next(id,leaves,result="win") {
         expect(Crown.count()===leaves && endState===result,"Wrong exit "+endState+" at "+[player.x,player.y]);
+        const earned=shared.crown.leaves.has(levelId);
+        expect(modalEl.classList.contains("leaf-award")===earned,"Wrong win portrait");
+        if(earned) {
+          await modalFace.decode();
+          const card=document.getElementById("modal-crown");
+          function widthAt(t) {
+            const frame=pending;
+            pending=null;
+            frame(t);
+            const row=card.getContext("2d").getImageData(0,card.height*.64,card.width,1).data;
+            let width=0;
+            for(let i=3;i<row.length;i+=4) if(row[i]>200) width++;
+            return width;
+          }
+          const before=widthAt(0);
+          expect(before>0 && widthAt(1600)>before*1.25,"No close-up");
+          // Dismiss Ice mid-flight. All other reveals should settle once.
+          if(levelId!=="ice") expect(widthAt(2750)>0 && !pending,"Portrait never settled");
+          expect(Crown.count()===leaves,"Portrait awarded a second leaf");
+        }
         modalEl.click();
+        expect(!pending,"Animation survived dismissal");
         for(let i=0;i<500 && !running;i++) await new Promise(r=>setTimeout(r,25));
         expect(running && levelId===id && Crown.count()===leaves && !shared.crown.gift,"Bad handoff");
       }

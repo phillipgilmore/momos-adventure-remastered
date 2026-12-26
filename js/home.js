@@ -219,6 +219,7 @@ const Home = (() => {
 
   // Leave a beat of quiet between recognition and the town seeing the hug.
   const impact=648, hug=934, cheer=1040, end=1280;
+  const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   function story(s) {
     const t=++s.film;
     s.camera=mix(s.launch.camera,square-540,ease(t,19,110));
@@ -570,14 +571,19 @@ const Home = (() => {
   }
 
   function stage(s) {
-    const t=s.film, x=square-s.camera;
+    const t=s.film;
+    // Leaf Day has no win card. Hold the last leaf in close-up with
+    // both of them before opening back out to the whole village.
+    const focus=shared.crown.lower && !reducedMotion.matches
+      ? ease(t,948,1066)*(1-ease(t,1094,1160)) : 0;
+    const x=square-s.camera+62*focus;
     if(x>1430) return;
     const close=ease(t,29,110);
     const wish=ease(t,284,428)*(1-ease(t,556,600));
     const together=ease(t,813,951)*(1-ease(t,1013,1155));
     const wide=ease(t,1013,1155);
-    const w=592+355*close+124*wish+199*together-148*wide;
-    const y=466-21*close+21*wish+38*together-17*wide;
+    const w=592+355*close+124*wish+199*together-148*wide+608*focus;
+    const y=466-21*close+21*wish+38*together-17*wide+162*focus;
     const j=t-impact;
     const thump=j<0 ? 0 : 19*sin(j*.53)*Math.exp(-j/11);
     ctx.save();ctx.translate(x,y+thump);ctx.scale(w/1000,w/1000);
@@ -663,14 +669,20 @@ const Home = (() => {
     if (t>221 && Crown.eligible()) {
       const a=ease(t,223,272), drift=ease(t,impact,821);
       const tuck=ease(t,972,1081);
-      const px=mix(mix(-131,-205,drift)+9*sin(t/33),-87+1.6*sin(t/21),tuck)-39*sin(PI*tuck);
+      const px=mix(mix(-131,-205,drift)+9*sin(t/33),-72+1.6*sin(t/21),tuck)-39*sin(PI*tuck);
       const py=mix(mix(-79,-10,drift)-224*sin(PI*drift)+6*sin(t/21)*(1-drift),
-        -217-2*sin(t/13),tuck)-86*sin(PI*tuck);
+        -227-2*sin(t/13),tuck)-86*sin(PI*tuck);
       ctx.save();
       halo(px,py,56-22*tuck,"255,217,42",.74*a);
       ctx.globalAlpha=a;
-      leaf(px,py,28-11*tuck,-.6+.14*sin(t/22)+PI*4*drift+5.5*tuck,"#f59b1c");
+      Crown.loose(px,py,28-16*tuck,.91+.14*sin(t/22)+PI*4*drift+6.05*tuck);
       glint(px+6,py-6,9+13*sin(PI*ease(t,1063,1101)),"#ffffdf",a);
+      ctx.restore();
+    } else if (shared.crown.lower && t>=1081 && t<1124) {
+      const a=1-ease(t,1081,1124);
+      ctx.save();
+      halo(-69,-232,45,"255,208,63",.72*a);
+      glint(-69,-232,21*a,"#fffdda",a);
       ctx.restore();
     }
     ctx.restore();

@@ -382,6 +382,58 @@ canvas {
   border-radius: 0 0 15px 15px;
 }
 
+/* Give the new leaf room to drift in from beside Momo. The card
+   keeps its usual button and can be dismissed throughout the shot. */
+.bar-black.leaf-award .modal-card {
+  padding: min(.65vw, 7px);
+  background: linear-gradient(#fff9c9, #ecae52 45%, #ee8350 72%, #ffdc8d);
+  box-shadow: 0 8px 32px #1a0c3a99;
+}
+
+.bar-black.leaf-award header,
+.bar-black.leaf-award footer {
+  color: #ffefb0;
+  background: #301a3b;
+}
+
+.bar-black.leaf-award header {
+  border-radius: 15px 15px 0 0;
+}
+
+.bar-black.leaf-award footer {
+  border-radius: 0 0 15px 15px;
+}
+
+.bar-black.leaf-award header h1 {
+  animation: none;
+}
+
+.leaf-award .modal-art {
+  height: min(342px, 49vh, 35vw);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 30%, #fff4bd 0%, #ea9b55 21%, #ad4a68 43%, #582f60 70%, #241e48 100%);
+}
+
+.bar-grotto.leaf-award .modal-art {
+  background: radial-gradient(ellipse at 50% 25%, #ffef94, #e4643d 35%, #803758 60%, #17285d);
+}
+
+.leaf-award #modal-face {
+  display: none;
+}
+
+.leaf-award #modal-crown {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaf-award .modal-card {
+    animation: none;
+  }
+}
+
 @keyframes secret-pop {
   from { transform: scale(.25); opacity: 0; }
   to { transform: scale(1); opacity: 1; }

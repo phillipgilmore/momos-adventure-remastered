@@ -2024,7 +2024,7 @@ function showModal(spec, onClick) {
   modalEl.classList.toggle("advance", endState === "win" || endState === "blue");
   modalTitle.textContent = spec.title;
   modalFace.src = asset(spec.face);
-  Crown.portrait(spec.face);
+  Crown.portrait(spec.face, endState === "win" || endState === "blue");
   modalAction.textContent = spec.action;
   modalEl.onclick = function () {
     modalEl.classList.add("hidden");
