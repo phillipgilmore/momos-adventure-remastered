@@ -236,21 +236,22 @@ const Cavern = (() => {
 
   // The moths sense the tremor before the ledge gives way. The egg
   // follows her through the same shaft a beat later.
+  const overlook={x:14800,y:390};
   function escape(a) {
     const t=tickCount-a.at;
     player.facing=t>=43 && t<89?-1:1;
     if(t<32) {
-      const h=mix(a.height,390,ease(t/26));
-      pose(mix(a.from,14800,ease(t/32)),h,h<390?"down":"run",Math.floor(t/4)%(h<390?4:6));
+      const h=mix(a.height,overlook.y,ease(t/26));
+      pose(mix(a.from,overlook.x,ease(t/32)),h,h<390?"down":"run",Math.floor(t/4)%(h<390?4:6));
     }
     else if(t<99) {
-      pose(14800+10*ease((t-72)/27),390,"stand",t>=81 && t<89?3:0);
+      pose(overlook.x+10*ease((t-72)/27),overlook.y,"stand",t>=81 && t<89?3:0);
       player.squash=.55*Math.max(0,sin((t-72)*.3));
     } else {
       const f=clamp((t-99)/57,0,1);
       pose(14810+189*(1-(1-f)**2),390-113*f+510*f*f,"down",Math.floor(t/5)%4,.27*sin(f*PI));
     }
-    if(t===4) Crown.offer(62,167,-104);
+    Crown.touch(overlook.x,overlook.y-15);
     if(t===12) playEffect("art/run/alarm.mp3");
     if(t===71) {music.pause();playEffect("art/cave/rumble.mp3");}
     if(t===210) finish("win");
@@ -1179,7 +1180,11 @@ const Cavern = (() => {
     crust.forEach((p,i)=>{if(nearView(p,v)) shelf(p,i);});
     for(const p of falls) if(nearView([p[0],p[0]],v)) curtain(p);
     for(const p of vents) if(nearView([p[0],p[0]],v)) jet(p);
-    if(v.x+v.w>14500) nest();
+    if(v.x+v.w>14500) {
+      nest();
+      Crown.resting(overlook.x,overlook.y,-.83);
+      if(Crown.eligible()) lit(overlook.x,overlook.y-20,70);
+    }
     for(const [x,,y] of level.checkpoints) {
       if(!nearView([x,x],v)) continue;
       const h=y+40;

@@ -199,6 +199,7 @@ async function check() {
           expect(rallied, "Warden did not call both Rookies");
           until(() => endState === "win", "");
           expect(modalTitle.textContent === MODALS.win.title, "Wrong rocket victory");
+          expect(Crown.count() === 2, "Rocket picked up the hidden leaf");
           expect(landings.size === 4, "Skipped a waterfall ledge");
           expect(sawWindow && parting && lifted, "Skipped the launch sequence");
         } else {
@@ -217,7 +218,9 @@ async function check() {
           draw();
           expect(slide.angle > 0 && x() < slide.from && feet() > 590 && player.action === "hide",
             "Momo missed the collapsing ice");
+          expect(Crown.count() === 2, "Cracks alone collected the leaf");
           until(() => player.y > VIEW_H + 20, "down");
+          expect(Crown.count() === 3, "Missed the leaf on the way into the shaft");
           expect(x() > 7050 && x() < 7110 && player.boarded === null, "Missed the shaft");
           hold("right", 59);
           draw();

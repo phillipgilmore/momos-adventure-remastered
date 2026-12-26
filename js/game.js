@@ -1700,7 +1700,6 @@ function onDinoRide() {
     const standing = player.downwardForce === 0 && onGround(player);
     if (!standing || x < d.back.x0 || x > d.back.x1 || feet < d.back.y0 || feet > d.back.y1) return false;
     player.ride = "slide";
-    Crown.offer(41, 154, -95);
     player.rideAt = tickCount;
   }
   return true;
@@ -1727,6 +1726,9 @@ function rideDino() {
   while (solidAt(x, y - 1)) y -= 1;
   while (!solidAt(x, y) && y < collision.height) y += 1;
   m.y = y - m.h;
+  // A long jump can board a little beyond the leaf. The ride still
+  // carries her through the pickup before the tail lets go.
+  if (m.x + m.w >= d.leaf.x) Crown.collect();
   if (x >= d.back.x1) {
     // The tip of its tail lets go of her.
     m.ride = "flung";
@@ -1770,6 +1772,8 @@ function drawLongNeck(view) {
     if (Math.abs(angle - bend) < Math.abs(d.bends[picture] - bend)) picture = i;
   });
   ctx.drawImage(longNeckSheet, picture * f.w, 0, f.w, f.h, f.x, f.y, f.w, f.h);
+
+  Crown.resting(d.leaf.x, d.leaf.y, -0.58, 24);
 
   // The leaves bob as it chews: a few chews, then a rest.
   const chew = riding ? 0 : Math.sin(tickCount / 5) * Math.max(0, Math.sin(tickCount / 70));
@@ -1985,10 +1989,7 @@ function drawMomo(view, sheet = momoSheet) {
     ctx.globalAlpha = 1;
     drawMomoFrame(sheet, (m.col + 1) * MOMO.frame, row, size, scale);
   }
-  const clasp = Crown.sprite(sheet, m.action, m.col, size);
-  // Only the player can receive the leaf, even if a miniature Momo
-  // demonstrates a move in the corner of the same frame.
-  if (clasp) shared.crown.gift.target = clasp;
+  Crown.sprite(sheet, m.action, m.col, size);
   ctx.restore();
 }
 
@@ -2034,7 +2035,7 @@ function showModal(spec, onClick) {
 
 function finish(state) {
   if (endState) return;
-  Crown.finish(state === "win" || state === "blue");
+  Crown.finish();
   endState = state;
   if (state === "win" && level.festival) {
     running = false;
@@ -4242,11 +4243,6 @@ function drawGalleryAlarm(view) {
 
 function draw() {
   if (!artImage || !player) return;
-  drawScene();
-  Crown.overlay();
-}
-
-function drawScene() {
   if (level.lunar) return LunarArt.draw();
   if (level.firstSteps) return Meadow.draw();
   if (level.solar) return Sun.draw();
@@ -4445,8 +4441,7 @@ async function startLevel(id, retry, trail) {
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
         level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : level.flight ? Cloud.load() :
-        level.descent ? Falling.load() : level.festival ? Home.load(journey) : null,
-      crown.lower && !level.firstSteps && !level.festival ? loadImage("art/leaf/mother.webp") : null]);
+        level.descent ? Falling.load() : level.festival ? Home.load(journey) : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -4470,7 +4465,6 @@ async function startLevel(id, retry, trail) {
   momoSheet = loaded[2];
   longNeckSheet = loaded[3];
   rocketSheet = loaded[4];
-  crown.mother = loaded[7];
   shared = { crown, off: {}, seen: 0 };   // beams the lever has shut off, and how long a searchlight has had her
   upsideDown = false;
   prepareRubies();

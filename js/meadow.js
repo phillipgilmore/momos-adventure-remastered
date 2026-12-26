@@ -1446,23 +1446,6 @@ const Meadow=(()=>{
     leaf(0,0,19,-.32);star(13,-7,5+4*sin(t*.09));
     ctx.restore();
   }
-  // The little echoes along Mom's trail share the facets of the
-  // first two memories so she reads as a memory even far from home.
-  function leafMemory(mother,x,y,dir,alpha) {
-    if(alpha<=0) return;
-    ctx.save();ctx.translate(x,y);ctx.globalAlpha=alpha;
-    const scale=.19*(.7+.3*alpha);
-    ctx.scale(dir*scale,scale);
-    crystal(tickCount);
-    ctx.save();ctx.clip(stone);
-    const g=ctx.createLinearGradient(0,-175,0,181);
-    g.addColorStop(0,"#29459e");g.addColorStop(1,"#9af6ed");
-    ctx.fillStyle=g;ctx.fillRect(-330,-181,660,366);
-    ctx.drawImage(mother,89,0,482,612,-243,-196,565,717);
-    ctx.restore();
-    memoryGlint(tickCount);
-    ctx.restore();
-  }
   const polygonRing=new Path2D(outside);
   polygonRing.addPath(stone);
   function thought(s,picture,from,end,{kind="message",x=592,y=223,tail=294,dir=1,size=1}={}) {
@@ -1616,5 +1599,5 @@ const Meadow=(()=>{
     cues(s);
     ctx.restore();
   }
-  return {map,solid,load,begin,scripted,tick,draw,leafMemory};
+  return {map,solid,load,begin,scripted,tick,draw};
 })();

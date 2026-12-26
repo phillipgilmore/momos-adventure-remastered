@@ -14,7 +14,7 @@
 
 ![The same circlet with one, three, five, seven and nine leaves](crown.webp)
 
-Pip returns Mom’s leaf. The next one finds Momo on the long-neck’s back. Follow the secret slide into Lava Cave and a glimpse of Mom in crystal accompanies each new leaf. Watch Momo’s eyes on the win card. She follows the incoming leaf while the older leaves make room for it. The camera pulls back to show the full crown. The last leaf settles into place during the Leaf Day hug.
+Pip returns Mom’s leaf. The next one rests on the dinosaur’s neck. Momo picks it up on the way down to the tail. Follow the secret slide into Lava Cave and look for more leaves along the way, even in the bubbles behind the turtles. Watch Momo’s eyes on the win card. She follows the incoming leaf while the older leaves make room for it. The camera pulls back to show the full crown. The last leaf settles into place during the Leaf Day hug.
 
 ## What she imagines and what she remembers
 

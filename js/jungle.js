@@ -242,7 +242,6 @@ const Jungle = (() => {
     }
     if (cx()<r.shrine) return;
     if (s.revealed) {
-      if (cx()>=r.doorway-520) Crown.offer(78,147,-105);
       if (touchesKind(player,EXIT)) phase("home");
       return;
     }
@@ -371,9 +370,14 @@ const Jungle = (() => {
           remember(r.altar,r.dais,r.boughs.length);
         }
         break;
-      case "home":
-        place(mix(s.startX,r.doorway,ease(t/52)),s.startY);
+      case "home": {
+        // Settle a jump through the arch onto the leaf at its threshold.
+        const y=shared.crown.lower ? mix(s.startY,r.dais,ease(t/38)) : s.startY;
+        place(mix(s.startX,r.doorway,ease(t/52)),y);
+        Crown.touch(r.doorway,r.dais-18);
         if (t===93) finish("win");
+        break;
+      }
     }
   }
 
@@ -807,7 +811,8 @@ const Jungle = (() => {
       for (let i=0;i<18;i++) star(sin(i*64)*95,-wrap(i*39-tickCount*.67,373),i%4+3);
       ctx.restore();
       ctx.drawImage(s.art.door,-w/2,-h,w,h);
-      star(0,-55,14);
+      if (Crown.eligible()) Crown.resting(0,0,-.79,24);
+      else star(0,-55,14);
       ctx.restore();
     }
     if (s.revealed) {

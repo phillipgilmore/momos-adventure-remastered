@@ -53,7 +53,7 @@ async function check() {
         modalEl.click();
         expect(!pending,"Animation survived dismissal");
         for(let i=0;i<500 && !running;i++) await new Promise(r=>setTimeout(r,25));
-        expect(running && levelId===id && Crown.count()===leaves && !shared.crown.gift,"Bad handoff");
+        expect(running && levelId===id && Crown.count()===leaves && shared.crown.pickedAt===null,"Bad handoff");
       }
       function approachGate() {
         Object.assign(shared.jungle,{phase:"walk",age:80,rest:8,x:8000,y:5,memories:2,
@@ -74,29 +74,47 @@ async function check() {
       let y=240;
       while(y<400 && !solidAt(4820,y)) y++;
       player.x=4820-player.w/2;player.y=y-player.h;
-      advance(200);
+      advance(5);
+      expect(player.ride==="slide" && Crown.count()===1,"Leaf collected before reaching the neck");
+      advance(10);
+      expect(player.ride==="slide" && Crown.count()===2,"Missing pickup on the neck");
+      advance(185);
       await next("ice",2);
       player.x=7240-player.w/2;player.y=590-player.h;
-      advance(180);
+      advance(45);
+      expect(Crown.count()===2,"Leaf collected before sliding");
+      advance(45);
+      expect(Crown.count()===3,"Missed the leaf on the ice");
+      advance(90);
       await next("lavaCave",3,"blue");
       Object.assign(shared.cavern,{intro:false,landed:true,welcomed:true,found:true,
         exit:{at:tickCount,from:14745,height:390}});
-      advance(230);
+      advance(35);
+      expect(Crown.count()===4,"Missed the overlook before the quake");
+      advance(195);
       await next("lavaRun",4);
       shared.run.intro=false;
       shared.run.egg.x=5320;
       shared.run.exit={at:tickCount,x:5660};
-      advance(400);
+      advance(35);
+      expect(Crown.count()===5,"Missed the bank before the egg hatched");
+      advance(365);
       await next("underwaterCave",5);
       tickCount=3500;
       Object.assign(shared.deep,{song:217,notes:[100,200,300],startX:10175,startY:310});
-      advance(320);
+      advance(20);
+      expect(Crown.count()===6,"Missed the leaf on the whale's back");
+      advance(300);
       await next("sea",6);
       for(const retry of [false,true]) {
         Object.assign(shared.sea,{freed:2,captured:true,ship:5900});
         player.x=8765;player.y=231;
+        if(!retry) {
+          advance(110,"down");
+          expect(shared.sea.riding && Crown.count()===6,"Waiting beside the wake collected the leaf");
+        }
         advance(85,"rightdown");
-        expect(Crown.count()===7,"Missing reef gift or duplicate after a retry");
+        expect(Crown.count()===7,"Missing reef leaf or duplicate after a retry");
         if(!retry) await startLevel("sea",true);
       }
       advance(130,"rightup");

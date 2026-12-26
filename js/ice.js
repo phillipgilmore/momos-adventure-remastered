@@ -35,7 +35,7 @@ const IceWorld = (() => {
 
   // The last stretch of snow under the ski jump hinges down towards the
   // 60px shaft at x=7080. Both the drawing and Momo ride the same slope.
-  const shelf={hinge:7310, top:590, lip:7110, split:38, drop:88, gone:102};
+  const shelf={hinge:7310, top:590, lip:7110, leaf:7141, split:38, drop:88, gone:102};
 
   function secretExit() {
     const s=state(), x=middle();
@@ -44,7 +44,6 @@ const IceWorld = (() => {
       // the tunnel playable, including the chance to turn back.
       if (x>7290 || x<shelf.lip || player.y+player.h!==shelf.top) return false;
       s.slide={start:tickCount, from:x, angle:0};
-      Crown.offer(54,-144,-92);
       music.pause();
       playEffect("art/ice/ice-break.mp3");
       player.facing=-1;
@@ -69,6 +68,9 @@ const IceWorld = (() => {
     const y=shelf.top+(shelf.hinge-foot)*Math.tan(a.angle);
     player.x=foot-player.w/2-30*ease(fall/9);
     player.y=y-player.h+2.3*fall+.36*fall*fall;
+    // The leaf turns with the shelf. A landing past its stem counts too.
+    const leafX=shelf.hinge-(shelf.hinge-shelf.leaf)*cos(a.angle);
+    if (player.x<=leafX+6) Crown.collect();
     player.roll=-(a.angle+1.12*ease(fall/9))/PI;
     player.hidden=t>=48 && !fall;
     player.actionTicks=0; // keep the pillow pose opaque
@@ -609,7 +611,12 @@ const IceWorld = (() => {
       box(7030,520,310,66,0,shade(520,586,"#0e1b4d","#214493"));
       box(7050,586,60,89,0,shade(586,675,"#324c98","#16215e"));
       g.restore();
-      if (state().slide) breakingIce(state().slide);
+      const slide=state().slide;
+      if (slide) breakingIce(slide);
+      if (warmth>.3 || slide) local(shelf.hinge,shelf.top,()=>{
+        g.rotate(-(slide?.angle || 0));
+        Crown.resting(shelf.leaf-shelf.hinge,0,.85,16);
+      });
       shine(7080,596,130,"255,118,39",warmth*(.84+.16*sin(t*.065)));
       for (let i=0;i<16;i++) {
         const u=frac(t/61+chance(i+326));

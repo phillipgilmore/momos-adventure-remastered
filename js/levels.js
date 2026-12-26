@@ -123,6 +123,7 @@ const LEVELS = {
     // in game.js. Its shape and its pictures come from tools/build_volcano_dino.py, and these numbers go with it.
     dinoRide: {
       back: { x0: 4815, x1: 5280, y0: 240, y1: 400 },   // where her hooves are when she stands on it, head to tail tip
+      leaf: { x: 4932, y: 303 },               // stem resting on the slope of the neck
       speed: 8,                                // how fast she slides along it
       fling: { x: 6.5, y: -12, slow: 0.45 },   // how fast its tail sends her off, across and up, and how the rise dies away
       sheet: "art/sprites/long_neck.png",      // its pictures, side by side: one for each angle its tail swings to

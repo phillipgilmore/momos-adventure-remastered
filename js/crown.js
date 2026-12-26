@@ -17,7 +17,7 @@ const Crown=(()=>{
     const leaves=new Set(previous ? previous.leaves : trail.slice(0,index<0?trail.indexOf("ice"):index));
     if(id==="meadow") leaves.clear();
     const lower=index>=0 && (!previous || previous.lower);
-    return {lower,leaves,gift:null};
+    return {lower,leaves,pickedAt:null};
   }
   function eligible() {
     return state().lower && !state().leaves.has(levelId);
@@ -25,31 +25,36 @@ const Crown=(()=>{
   function award() {
     if(eligible()) state().leaves.add(levelId);
   }
-  function offer(duration,dx,dy) {
-    if(!eligible() || state().gift) return;
-    state().gift={at:tickCount,duration,dx,dy};
-    bell.src=asset("art/cloud/bell"+Math.min(6,count())+".mp3");
+  // The local exit decides when Momo reaches its leaf. Award it on
+  // contact, independent of the camera, elapsed time or the win card.
+  function collect() {
+    if(!eligible()) return;
+    const note=Math.min(6,count());
+    award();
+    state().pickedAt=tickCount;
+    bell.src=asset("art/cloud/bell"+note+".mp3");
+    bell.volume=.66;
+    bell.play().catch(()=>{});
+    for(let i=0;i<12;i++) {
+      const a=i*2.4, speed=1.1+(i%4)*.55;
+      addEffect("sparkle",player.x+player.w/2,player.y+player.h*.5,
+        Math.cos(a)*speed,Math.sin(a)*speed-1,4+i%5,i%2?"#ffcb23":"#fff2a6");
+    }
   }
-  function finish(won) {
-    // A late landing near the long-neck's tail can shorten the ride.
-    if(won && state().gift) award();
-    state().gift=null;
+  function touch(x,y) {
+    if(x>=player.x-6 && x<=player.x+player.w+6 &&
+       y>=player.y-6 && y<=player.y+player.h+6) collect();
+  }
+  function finish() {
+    state().pickedAt=null;
     bell.pause();
   }
   function tick() {
-    const gift=state().gift;
-    if(!gift) return;
-    const age=tickCount-gift.at-gift.duration;
-    if(age===0) {
-      award();
-      bell.volume=.66;
-      bell.play().catch(()=>{});
-    }
-    if(age>16) bell.volume=.66*Math.max(0,(30-age)/14);
-    if(age>=30) {
-      bell.pause();
-      state().gift=null;
-    }
+    const at=state().pickedAt;
+    if(at===null) return;
+    const age=tickCount-at;
+    if(age>=22) finish();
+    else if(age>12) bell.volume=.66*(22-age)/10;
   }
 
   // Draw once per stage of growth, at print-like resolution for closeups.
@@ -131,10 +136,8 @@ const Crown=(()=>{
 
   function at(x,y,width,angle=0,flat=1) {
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(width/108,width/108*flat);
-    const origin=state()?.gift && ctx.getTransform();
     ctx.drawImage(art(count()),-64,-60,128,86);
     ctx.restore();
-    return origin;
   }
   // Coordinates relative to Momo's hooves, after the sprite flip,
   // pillow squash, ski slope or somersault has been applied.
@@ -143,15 +146,14 @@ const Crown=(()=>{
     const [hx,hy,angle,sx,sy]=pose;
     ctx.save();ctx.translate(x,y);ctx.scale(dir*size/224,size/224);
     ctx.translate(hx-112,hy-192);ctx.rotate(angle*Math.PI/180);ctx.scale(sx,sy);
-    const origin=at(0,bands[outfit]??bands.plain,96,-.075,hidden?.56:1);
+    at(0,bands[outfit]??bands.plain,96,-.075,hidden?.56:1);
     ctx.restore();
-    return origin;
   }
   function sprite(sheet,action,col,size) {
     const outfit=sheet.src?.match(/momo_(\w+)/)?.[1] || level.player.outfit;
     const poses=CROWN_POSES[outfit] || CROWN_POSES.plain;
     const row=MOMO.rows[action] ?? MOMO.winterRows[action];
-    return frame(poses[row][col],0,0,size,1,outfit,action==="hide");
+    frame(poses[row][col],0,0,size,1,outfit,action==="hide");
   }
   // Hand-painted scenes use cropped illustrations. The first three
   // numbers are relative to the centre and width of each crop.
@@ -288,41 +290,29 @@ const Crown=(()=>{
     animation=requestAnimationFrame(paint);
   }
 
-  // A familiar face in the light, a leaf, then a little starburst at
-  // the clasp. The existing exit keeps moving under this wordless beat.
-  function overlay() {
-    const gift=state()?.gift;
-    if(!gift?.target) return;
-    const target=gift.target;
-    gift.target=null;
-    const {at:start,duration,dx,dy}=gift;
-    const t=tickCount-start, p=Math.min(1,t/duration);
-    const k=p*p*(3-2*p);
-    const x=target.e,y=target.f;
-    // Let the leaf stay behind briefly while Momo slides past it.
-    gift.origin ??= [clamp(x+dx,108,VIEW_W-108),clamp(y+dy,106,VIEW_H-80)];
-    const [fromX,fromY]=gift.origin;
-    const u=fromX+(x-fromX)*k+20*Math.sin(p*3*Math.PI)*(1-k);
-    const v=fromY+(y-fromY)*k-45*Math.sin(Math.PI*p);
-    ctx.save();ctx.setTransform(1,0,0,1,0,0);
-    if(p<1) {
-      const a=clamp(Math.min(p*6,(.89-p)*3.5),0,1);
-      const mx=fromX+Math.sign(dx)*32,my=fromY-49;
-      halo(mx,my,96,"255,199,83",a*.72);
-      Meadow.leafMemory(state().mother,mx,my,Math.sign(dx),a);
-      const glow=Math.min(1,p*7);
-      halo(u,v,64,"255,177,35",glow*.81);
-      ctx.globalAlpha=glow;
-      loose(u,v,18*(1.42-k),-.3+.8*Math.sin(p*8));
-      glint(u-5,v-9,9,"#fffef2",glow);
-    }
-    const burst=clamp((t-duration+5)/34,0,1);
-    for(let i=0;i<9;i++) {
-      const angle=i*2.4+t*.03,r=16+7*Math.sin(i+t*.16)+burst*55;
-      glint(u+Math.cos(angle)*r,v+Math.sin(angle)*r,3+i%4+5*Math.sin(burst*Math.PI),
-        i%2?"#ffcf43":"#fff9c7",Math.min(1,p*5)*(1-burst));
-    }
+  // The stem stays planted on the terrain while the tip stirs.
+  // Draw in the host's coordinate system, including a rocking whale
+  // or the hinge of the ice shelf. The reef carries its leaf in a bubble.
+  function resting(x,y,angle,r=21) {
+    if(!eligible()) return;
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(angle+.065*Math.sin(tickCount*.083));
+    marker(0,-r,0,r);
     ctx.restore();
   }
-  return {begin,finish,count,eligible,offer,award,tick,at,frame,sprite,painted,portrait,overlay,loose};
+  function marker(x,y,angle,r) {
+    if(!eligible()) return;
+    const pulse=.5+.5*Math.sin(tickCount*.069);
+    ctx.save();
+    ctx.translate(x,y);ctx.rotate(angle);
+    ctx.lineJoin=ctx.lineCap="round";
+    halo(0,0,r*2.5,"255,178,41",.54+.26*pulse);
+    ctx.globalAlpha=1;
+    loose(0,0,r,0);
+    glint(-r*.21,-r*.42,4+6*pulse,"#fffdd7",1);
+    glint(r*.48,-r*.93,2+5*(1-pulse),"#ffea83",1-pulse);
+    ctx.restore();
+  }
+  return {begin,finish,count,eligible,collect,touch,award,tick,at,frame,sprite,painted,portrait,resting,marker,loose};
 })();

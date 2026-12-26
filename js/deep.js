@@ -239,12 +239,15 @@ const Deep = (() => {
       angle: -.16*rise*(1-ride) + .076*ride*cos(t/24) - .22*flick,
       smile: t > 382, awake: t > 137 };
   }
+  function perch(w) {
+    return {x:w.x+141, y:w.y-95+141*w.angle};
+  }
   function surface(s) {
     const t = s.song, w = whalePose(s);
     const ride = ease(t, 123, 234), flying = ease(t, 391, 503);
-    const seat = w.y - 95 + 141*w.angle;
-    const x = mix(s.startX, w.x+141, ride);
-    const y = mix(s.startY + 19*sin(t/23), seat, ride);
+    const seat = perch(w);
+    const x = mix(s.startX, seat.x, ride);
+    const y = mix(s.startY + 19*sin(t/23), seat.y, ride);
     put(x + 417*flying, mix(y, -137, flying) - 86*sin(flying*PI));
     player.facing = 1;
     player.hidden = false;
@@ -255,7 +258,7 @@ const Deep = (() => {
     s.buddy.x = mix(s.buddy.x, mix(cx()+78,w.x+322,ease(t,340,411)), .1);
     s.buddy.y = mix(s.buddy.y, mix(cy()-25+18*sin(t/14),w.y-178+24*sin(t/9),ease(t,340,411)), .09);
     if (t === 2) sound("answer");
-    if (t === 251) Crown.offer(100,-162,-92);
+    Crown.touch(seat.x,seat.y);
     if (t === 391) {
       sound("spout");
       spray(cx(), cy()+30, 40);
@@ -697,6 +700,8 @@ const Deep = (() => {
       }
     }
     ctx.restore();
+    const seat = perch(w);
+    Crown.resting(seat.x,seat.y+13,-.75+w.angle,20);
     if (t>126 && t<241) {
       for (let i=0; i<3; i++) {
         const v = (t-126-i*11)/93;

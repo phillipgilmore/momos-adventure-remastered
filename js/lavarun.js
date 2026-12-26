@@ -92,28 +92,28 @@ const LavaRun = (() => {
     }
   }
 
-  const finale={pour:103,burst:202,launch:215,splash:311,win:384};
+  const finale={x:5700,y:482,pour:103,burst:202,launch:215,splash:311,win:384};
   function hatching(a) {
     const s=state(), t=tickCount-a.at;
     if(s.egg.fallAt===null) rollEgg(s.egg);
     const fly=t-finale.launch,wet=t-finale.splash;
-    if(t<32) pose(mix(a.x,5700,ease(t/32)),482,"run",Math.floor(t/4)%6);
+    if(t<32) pose(mix(a.x,finale.x,ease(t/32)),finale.y,"run",Math.floor(t/4)%6);
     else if(fly<0) {
       player.facing=-1;
       const blink=[36,57,97,148,200].some(at=>t>=at && t<at+6);
-      pose(5700,482,"stand",blink?3:0,t>=finale.pour?.026:0);
+      pose(finale.x,finale.y,"stand",blink?3:0,t>=finale.pour?.026:0);
       player.squash=(.5+.48*sin(t*.33))*ease((159-t)/51);
     } else if(wet<0) {
       player.facing=1;
       const u=fly/(finale.splash-finale.launch);
-      pose(mix(5700,6035,u),482+11*u-246*4*u*(1-u),"down",Math.floor(t/6)%4,4.29*u);
+      pose(mix(finale.x,6035,u),finale.y+11*u-246*4*u*(1-u),"down",Math.floor(t/6)%4,4.29*u);
     } else {
       if(wet===12) momoSheet=s.scuba;
       const u=clamp((wet-12)/44,0,1);
       pose(6035+wet*2.3,water+98*ease(wet/12)-149*4*u*(1-u)+4*Math.max(0,wet-56),
         u<.5?"up":"down",Math.floor(t/6)%4,.27+.22*sin(u*PI));
     }
-    if(t===51) Crown.offer(82,132,-109);
+    Crown.touch(finale.x,finale.y-15);
     if(t===finale.pour) {music.pause();playEffect("art/run/deluge.mp3");}
     if(t===finale.burst) playEffect("art/run/hatch.mp3");
     if(!wet) playEffect("art/run/plunge.mp3");
@@ -692,6 +692,7 @@ const LavaRun = (() => {
     });
     patrol(v);
     drawEgg();
+    if(near(finale.x,v)) Crown.resting(finale.x,finale.y,-.85);
     if(sliding()) {
       for(let i=0;i<11;i++) {
         const f=frac(i*.34+t/21);

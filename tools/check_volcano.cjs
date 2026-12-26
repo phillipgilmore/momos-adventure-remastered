@@ -144,7 +144,9 @@ async function check() {
         jump(4848);
         expect(ledges.size===(friends?5:6),"Missed a cloud or treetop");
         until(()=>player.ride==="slide","right");
+        expect(Crown.count()===1,"Leaf collected before sliding down the neck");
         until(()=>player.ride==="flung");
+        expect(Crown.count()===2,"Tail launched Momo without the leaf");
         until(()=>endState==="win");
         expect(level.next==="ice" && savedSpot.spot===level.checkpoints.at(-1),"Lost the exit");
         report.push((friends?"With the herd and pterosaur":"On foot")+" to the tail in "+tickCount+" ticks");

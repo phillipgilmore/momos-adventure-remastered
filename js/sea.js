@@ -52,6 +52,14 @@ const Sea = (() => {
     return 302+58*sin((x-7120)/159) - 222*ease((x-9040)/435);
   }
 
+  // Keep the bubble just under the passing turtles, then let their
+  // wake carry it to Momo's depth as she swims through.
+  function trailLeaf() {
+    const x=level.rescue.surface-150;
+    const y=wake(x)+70+4*sin(tickCount*.06);
+    return {x,y:mix(y,yMid(),ease((114-Math.abs(x-xMid()))/84))};
+  }
+
   function swim() {
     const s=shared.sea, x=xMid(), y=yMid();
     const dive=keys.down && !keys.up;
@@ -181,7 +189,8 @@ const Sea = (() => {
         scene(s.freed===1 ? "slack" : "hug");
       }
     } else {
-      if(x>=level.rescue.surface-424) Crown.offer(61,-140,-95);
+      const leaf=trailLeaf();
+      Crown.touch(leaf.x,leaf.y);
       const target=clamp(x+209,7280,9560);
       follow(s.mom,target,wake(target),6.6);
       follow(s.child,target-111,wake(target-111)+14,6.6);
@@ -664,6 +673,12 @@ const Sea = (() => {
         oval(x,y+dy,r,r,"#98ffff30","#dcffffbc",1.5);
       }
       if (cos(phase)>.9) shine(x,y+sin(phase*2)*24,5);
+    }
+    if (Crown.eligible()) {
+      const {x,y}=trailLeaf();
+      oval(x,y,24,24,"#a3ffff44","#faffff",1.8);
+      Crown.marker(x,y,.7+.14*sin(tickCount*.05),18);
+      shine(x-14,y-15,5);
     }
   }
 
