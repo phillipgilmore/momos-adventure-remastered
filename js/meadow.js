@@ -402,7 +402,7 @@ const Meadow=(()=>{
         place(s.start,mix(468,536,ease(t,0,18)));
         if(at(19)) {s.freed=true;sound("answer");burst(cage,451);}
         if(at(70)) sound("pip");
-        if(at(159)) {s.hasLeaf=true;playEffect("art/cloud/bell5.mp3");}
+        if(at(159)) {s.hasLeaf=true;Crown.award();playEffect("art/cloud/bell5.mp3");}
         if(at(176)) {s.pipX=cx()+126;s.pipY=536;scene("directions");}
         break;
       case "directions":
@@ -494,6 +494,10 @@ const Meadow=(()=>{
   function foot(pic,x,y,w,dir=1,tilt=0) {
     const h=w*pic.height/pic.width;
     sprite(pic,x,y-h/2,w,h,tilt,dir);
+    const {foal,thoughts}=state().art;
+    if(foal.includes(pic)) Crown.painted("lost",foal.indexOf(pic),x,y-h/2,w,h,tilt,dir);
+    if(pic===thoughts[1] || pic===thoughts[3])
+      Crown.painted("thoughts",thoughts.indexOf(pic),x,y-h/2,w,h,tilt,dir);
   }
   function oval(x,y,rx,ry,fill,line,width=2) {
     ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,2*PI);
@@ -542,55 +546,6 @@ const Meadow=(()=>{
       const a=i*2.4+t*.038;
       star(x+cos(a)*r*1.52,y+sin(a)*r,3+2*sin(a*3));
     }
-  }
-  // Near ear in the 224 px rig, measured from the same cell as the
-  // body. The stud follows the ear, the leaf swings freely below it.
-  const ears={
-    stand:[[105,57],[104,54],[104,51],[105,55]],
-    run:[[96,50],[101,58],[106,68],[105,58],[100,60],[95,52]],
-    up:[[88,64],[90,60],[92,57],[90,60]],
-    down:[[118,55],[117,56],[116,57],[117,56]],
-    hide:[[98,129],null,[98,134],null,[98,123]]
-  };
-  function earring(angle,unit=1) {
-    ctx.save();ctx.scale(unit,unit);
-    const gold="#ffe48d",edge="#6b2b26";
-    oval(0,0,3.65,3.65,gold,edge,1.4);
-    oval(0,-.3,2.35,2.35,"#ee4253");
-    oval(-.7,-1.3,.9,.9,cream);
-    ctx.rotate(angle);
-    oval(0,5.1,2,3.2,null,edge,2.5);
-    oval(0,5.1,2,3.2,null,gold,1.2);
-    oval(0,7.4,2.35,2.35,"#1baf9c",edge,1.15);
-    star(.1,17,11,.5);
-    leaf(0,18,9.7,PI/2,true);
-    star(1,15,2.1+1.9*sin(tickCount/12));
-    ctx.restore();
-  }
-  function keepsake(s) {
-    const m=player,dir=m.facing;
-    const [u,v]=ears[m.action][m.col];
-    const scale=m.h/MOMO.box;
-    const breathe=sin(tickCount/14);
-    const tilt=m.hidden ? 1.08+.06*breathe :
-      m.action==="run" ? .33+.35*sin(m.actionTicks*PI/12) :
-      m.downwardForce ? .37+.042*m.downwardForce : .14+.1*breathe;
-    const gift=s?.scene==="unlock"?s.age-159:s?.scene==="directions"?s.age+17:Infinity;
-    const sway=gift<67 ? .79*cos(gift*.23)*(1-ease(gift,0,67)) : 0;
-    ctx.save();
-    if(s?.scene==="snag") {
-      // Turn with the tumbling foal during the quick retry.
-      const f=ease(s.age,0,23);
-      ctx.translate(cx(),feet()-78*sin(f*PI)-27);
-      ctx.rotate(f*2*PI);ctx.translate(12,12);
-    } else {
-      ctx.translate(cx(),feet());
-      ctx.scale(dir,1);
-      ctx.translate((u-MOMO.frame/2)*scale*(1+.14*m.squash),
-        (v-MOMO.ground)*scale*(1-.14*m.squash));
-    }
-    earring(tilt+sway,m.h/56);
-    ctx.restore();
   }
   function sky(s) {
     const x=s.camera,t=tickCount;
@@ -830,7 +785,7 @@ const Meadow=(()=>{
       const base=mix(496,536,f)-126*sin(PI*f);
       pip(s,x,base,f===1?1:2,1,-1);
       const give=ease(t,106,159);
-      if(!s.hasLeaf) token(mix(x-35,cx()-5,give),mix(base-51,484,give)-65*sin(PI*give),15-6*give);
+      if(!s.hasLeaf) token(mix(x-35,cx()+17,give),mix(base-51,465,give)-65*sin(PI*give),15-6*give);
       if(t>136) heart(x-41,435,t-136);
     }
   }
@@ -939,6 +894,7 @@ const Meadow=(()=>{
   function expression(s,pose,x,y,size=92,dir=1) {
     const dy=size*(MOMO.ground/MOMO.frame-.5);
     sprite(s.art.faces[pose],x,y-dy,size,size,0,dir);
+    Crown.frame(CROWN_POSES["meadow/expressions"][pose],x,y,size,dir);
   }
   function puzzled(s,x,y,t,dir=1) {
     if(t<10 || t>77) PictureCue.actor("stand",3,x,y,92,dir);
@@ -1490,6 +1446,23 @@ const Meadow=(()=>{
     leaf(0,0,19,-.32);star(13,-7,5+4*sin(t*.09));
     ctx.restore();
   }
+  // The little echoes along Mom's trail share the facets of the
+  // first two memories so she reads as a memory even far from home.
+  function leafMemory(mother,x,y,dir,alpha) {
+    if(alpha<=0) return;
+    ctx.save();ctx.translate(x,y);ctx.globalAlpha=alpha;
+    const scale=.19*(.7+.3*alpha);
+    ctx.scale(dir*scale,scale);
+    crystal(tickCount);
+    ctx.save();ctx.clip(stone);
+    const g=ctx.createLinearGradient(0,-175,0,181);
+    g.addColorStop(0,"#29459e");g.addColorStop(1,"#9af6ed");
+    ctx.fillStyle=g;ctx.fillRect(-330,-181,660,366);
+    ctx.drawImage(mother,89,0,482,612,-243,-196,565,717);
+    ctx.restore();
+    memoryGlint(tickCount);
+    ctx.restore();
+  }
   const polygonRing=new Path2D(outside);
   polygonRing.addPath(stone);
   function thought(s,picture,from,end,{kind="message",x=592,y=223,tail=294,dir=1,size=1}={}) {
@@ -1637,12 +1610,11 @@ const Meadow=(()=>{
     ctx.imageSmoothingQuality="high";
     friends(s);
     nest(s,true);
-    if(s.hasLeaf) keepsake(s);
     drawEffects({x:0,y:0});
     ctx.restore();
     front(s);
     cues(s);
     ctx.restore();
   }
-  return {map,solid,load,begin,scripted,tick,draw,keepsake};
+  return {map,solid,load,begin,scripted,tick,draw,leafMemory};
 })();

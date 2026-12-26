@@ -37,6 +37,7 @@ const PictureCue = (() => {
       -size/2,-size*MOMO.ground/side,size,size);
     frame(col);
     if(action==="hide") frame(col+1);
+    Crown.sprite(momoSheet,action,col,size);
     ctx.restore();
   }
   function rays(x,y,angle,scale=1) {

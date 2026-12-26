@@ -167,6 +167,7 @@ const LunarArt = (() => {
       ctx.save();
       ctx.beginPath(); ctx.arc(200,y-230,22,0,tau); ctx.clip();
       ctx.drawImage(momoSheet,69,25,148,121,171,y-255,59,51);
+      Crown.at(204,y-242,34,-.07);
       ctx.restore();
     } else light(200,y-52,69,"255,172,63",.7);
     drawGrabwellPlate(200,y-129,1.33);
@@ -966,6 +967,7 @@ const LunarArt = (() => {
     const recoil=Math.sin(Math.PI*clamp((t-37)/33,0,1));
     ctx.drawImage(s.art.reaction,col*448,0,448,448,
       x-112*scale-6*recoil,y+28-192*scale-3*recoil,224*scale,224*scale);
+    Crown.frame(CROWN_POSES["lunar/startle"][col],x-6*recoil,y+28-3*recoil,224*scale,1,"space");
     if (t>40 && t<80) PictureCue.rays(x+39,y-30,-.75,.49*Math.sin(Math.PI*(t-40)/40));
   }
 

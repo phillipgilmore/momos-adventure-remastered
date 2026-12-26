@@ -113,6 +113,7 @@ const LavaRun = (() => {
       pose(6035+wet*2.3,water+98*ease(wet/12)-149*4*u*(1-u)+4*Math.max(0,wet-56),
         u<.5?"up":"down",Math.floor(t/6)%4,.27+.22*sin(u*PI));
     }
+    if(t===51) Crown.offer(82,132,-109);
     if(t===finale.pour) {music.pause();playEffect("art/run/deluge.mp3");}
     if(t===finale.burst) playEffect("art/run/hatch.mp3");
     if(!wet) playEffect("art/run/plunge.mp3");

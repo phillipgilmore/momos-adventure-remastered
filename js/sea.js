@@ -181,6 +181,7 @@ const Sea = (() => {
         scene(s.freed===1 ? "slack" : "hug");
       }
     } else {
+      if(x>=level.rescue.surface-424) Crown.offer(61,-140,-95);
       const target=clamp(x+209,7280,9560);
       follow(s.mom,target,wake(target),6.6);
       follow(s.child,target-111,wake(target-111)+14,6.6);

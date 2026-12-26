@@ -250,6 +250,7 @@ const Cavern = (() => {
       const f=clamp((t-99)/57,0,1);
       pose(14810+189*(1-(1-f)**2),390-113*f+510*f*f,"down",Math.floor(t/5)%4,.27*sin(f*PI));
     }
+    if(t===4) Crown.offer(62,167,-104);
     if(t===12) playEffect("art/run/alarm.mp3");
     if(t===71) {music.pause();playEffect("art/cave/rumble.mp3");}
     if(t===210) finish("win");
@@ -1211,6 +1212,8 @@ const Cavern = (() => {
         MOMO.frame,MOMO.frame,-size/2,20-MOMO.ground*scale,size,size);
       cell(player.col);
       if(player.action==="hide") cell(player.col+1);
+      g.translate(0,20);
+      Crown.sprite(src,player.action,player.col,size);
     });
     const f=clamp((t-40)/36,0,1);
     const hx=425-87*f, hy=491-232*f-112*sin(PI*f);

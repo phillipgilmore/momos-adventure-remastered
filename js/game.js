@@ -1700,6 +1700,7 @@ function onDinoRide() {
     const standing = player.downwardForce === 0 && onGround(player);
     if (!standing || x < d.back.x0 || x > d.back.x1 || feet < d.back.y0 || feet > d.back.y1) return false;
     player.ride = "slide";
+    Crown.offer(41, 154, -95);
     player.rideAt = tickCount;
   }
   return true;
@@ -1984,6 +1985,10 @@ function drawMomo(view, sheet = momoSheet) {
     ctx.globalAlpha = 1;
     drawMomoFrame(sheet, (m.col + 1) * MOMO.frame, row, size, scale);
   }
+  const clasp = Crown.sprite(sheet, m.action, m.col, size);
+  // Only the player can receive the leaf, even if a miniature Momo
+  // demonstrates a move in the corner of the same frame.
+  if (clasp) shared.crown.gift.target = clasp;
   ctx.restore();
 }
 
@@ -2019,6 +2024,7 @@ function showModal(spec, onClick) {
   modalEl.classList.toggle("advance", endState === "win" || endState === "blue");
   modalTitle.textContent = spec.title;
   modalFace.src = asset(spec.face);
+  Crown.portrait(spec.face);
   modalAction.textContent = spec.action;
   modalEl.onclick = function () {
     modalEl.classList.add("hidden");
@@ -2028,6 +2034,7 @@ function showModal(spec, onClick) {
 
 function finish(state) {
   if (endState) return;
+  Crown.finish(state === "win" || state === "blue");
   endState = state;
   if (state === "win" && level.festival) {
     running = false;
@@ -2042,7 +2049,7 @@ function finish(state) {
     showModal(result, function () {
       cameFrom = levelId;
       journey.add(levelId);
-      startLevel(next);
+      startLevel(next, false, shared.crown);
     });
     return;
   }
@@ -3317,6 +3324,7 @@ function drawRocket(view) {
     ctx.clip();
     ctx.drawImage(momoSheet, 0, 0, MOMO.frame, MOMO.frame, x + w.x - 143 * scale, y + w.y - 88 * scale,
       MOMO.frame * scale, MOMO.frame * scale);
+    Crown.frame(CROWN_POSES.winter[0][0], x + w.x - 31 * scale, y + w.y + 104 * scale, MOMO.frame * scale, 1, "winter");
     ctx.restore();
   }
 }
@@ -3906,6 +3914,7 @@ function saveSpot() {
 function tick() {
   if (!player || endState) return;
   tickCount += 1;
+  Crown.tick();
   if (level.lunar) return Lunar.tick();
   if (level.firstSteps) return Meadow.tick();
   if (level.solar) return Sun.tick();
@@ -4233,6 +4242,11 @@ function drawGalleryAlarm(view) {
 
 function draw() {
   if (!artImage || !player) return;
+  drawScene();
+  Crown.overlay();
+}
+
+function drawScene() {
   if (level.lunar) return LunarArt.draw();
   if (level.firstSteps) return Meadow.draw();
   if (level.solar) return Sun.draw();
@@ -4403,11 +4417,11 @@ function startLoop() {
 }
 
 // `retry` is for starting again after a fall: it keeps the checkpoint she had reached.
-async function startLevel(id, retry) {
+async function startLevel(id, retry, trail) {
   const myLoad = ++loadId;
   const ore = id==="moonBase" && levelId==="moon" ? shared.lunar?.finds : 0;
   const fromMeadow = level?.firstSteps && cameFrom === "meadow" && !retry;
-  const keepsLeaf = fromMeadow ? shared.meadow?.hasLeaf : retry && shared.volcano?.hasLeaf;
+  const crown = Crown.begin(id, retry && id === levelId ? shared.crown : trail);
   levelId = id;
   level = Object.assign({}, LEVEL_DEFAULTS, LEVELS[id]);
   if (id === "ruby") level = deepRubyMine(level);
@@ -4431,7 +4445,8 @@ async function startLevel(id, retry) {
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
         level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : level.flight ? Cloud.load() :
-        level.descent ? Falling.load() : level.festival ? Home.load(journey) : null]);
+        level.descent ? Falling.load() : level.festival ? Home.load(journey) : null,
+      crown.lower && !level.firstSteps && !level.festival ? loadImage("art/leaf/mother.webp") : null]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -4455,7 +4470,8 @@ async function startLevel(id, retry) {
   momoSheet = loaded[2];
   longNeckSheet = loaded[3];
   rocketSheet = loaded[4];
-  shared = { off: {}, seen: 0 };   // beams the lever has shut off, and how long a searchlight has had her
+  crown.mother = loaded[7];
+  shared = { crown, off: {}, seen: 0 };   // beams the lever has shut off, and how long a searchlight has had her
   upsideDown = false;
   prepareRubies();
   prepareMineCarts();
@@ -4487,7 +4503,7 @@ async function startLevel(id, retry) {
   }
   if (level.sanctuary) Jungle.begin(loaded[6], retry);
   if (level.rescue) Sea.begin(loaded[6], retry);
-  if (level.caldera) Volcano.begin(loaded[6], fromMeadow, keepsLeaf);
+  if (level.caldera) Volcano.begin(loaded[6], fromMeadow);
   if (level.glacier) IceWorld.begin(loaded[6]);
   if (level.cavern) Cavern.begin(loaded[6], retry);
   startLoop();

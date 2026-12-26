@@ -356,6 +356,7 @@ const Pneumatics = (() => {
     // The space helmet makes this pose taller than the other pillows.
     // Keep the middle of the actual ink (row 138) centred in the bore.
     for(let i=0;i<2;i++) ctx.drawImage(momoSheet,i*224,896,224,224,-36,-42,72,68);
+    Crown.frame(CROWN_POSES.space[4][0],0,16,72,1,"space",true);
     for(let i=0;i<3;i++) {
       const x=38-((tickCount*3+i*19)%76);
       line(x-9,i*14-16,x,i*14-16,1.5,"#f1ffffad");
@@ -494,6 +495,7 @@ const Pneumatics = (() => {
       ctx.scale(-1,1);
       const frame=t<18 || (t>48 && t<55)?0:3;
       ctx.drawImage(s.art.reaction,frame*448,0,448,448,-63,-76,126,126);
+      Crown.frame(CROWN_POSES["lunar/startle"][frame],0,32,126,1,"space");
       ctx.restore();
     }
     for(let j=0;j<22;j++) {

@@ -676,7 +676,9 @@ const Cloud = (() => {
       const width=[121,124,115,139][pose];
       const pic=s.wet[pose];
       const h=width*pic.height/pic.width;
-      stamp(pic,x(),y(),width,h,1,pose===3?.052*sin(t/2):0);
+      const angle=pose===3?.052*sin(t/2):0;
+      stamp(pic,x(),y(),width,h,1,angle);
+      Crown.painted("wet",pose,x(),y(),width,h,angle);
       for(let i=0;i<9;i++) {
         const f=(t/32+chance(i+77))%1;
         const u=x()+(chance(i+321)-.5)*93;

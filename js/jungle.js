@@ -242,6 +242,7 @@ const Jungle = (() => {
     }
     if (cx()<r.shrine) return;
     if (s.revealed) {
+      if (cx()>=r.doorway-520) Crown.offer(78,147,-105);
       if (touchesKind(player,EXIT)) phase("home");
       return;
     }
@@ -938,8 +939,10 @@ const Jungle = (() => {
       const flat=t>46 && (!s.leaves || dt<17 || s.leaves===3);
       const frame=flat ? [41,797,547,262] : s.leaves ? [682,111,486,454] : [104,114,416,436];
       const h=flat ? 48-15*sin(PI*clamp((dt||0)/17,0,1)) : 85;
-      sprite(s.art.skimmer,frame,cx()-v.x,feet()-v.y-h/2,flat?124:86,h,false,
-        flat ? 0 : s.leaves ? -.29*cos((dt-17)/15) : .23*sin(t/8));
+      const angle=flat ? 0 : s.leaves ? -.29*cos((dt-17)/15) : .23*sin(t/8);
+      const x=cx()-v.x,y=feet()-v.y-h/2,w=flat?124:86;
+      sprite(s.art.skimmer,frame,x,y,w,h,false,angle);
+      Crown.painted("airborne",flat?2:s.leaves?1:0,x,y,w,h,angle);
     } else drawMomo(v);
     if (s.phase==="vision") vision();
     if (s.phase==="home") {

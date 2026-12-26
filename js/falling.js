@@ -695,6 +695,7 @@ const Falling = (() => {
     const u=x(),v=y(),t=s.age,o=s.open;
     if(s.scene==="opening" && t<47) {
       stamp(s.wet,u,v,126,undefined,1,player.roll);
+      Crown.painted("wet",3,u,v,126,126*s.wet.height/s.wet.width,player.roll);
       for(let i=0;i<12;i++) {
         const f=(t/22+chance(i))%1;
         disc(u+sin(i*33)*58,v-26-f*139,3,"#8aedff",1-f);
@@ -720,7 +721,9 @@ const Falling = (() => {
     const pose=o>.39 ? ((s.air>0 || tickCount%92<21)?3:2) : happy?1:0;
     const w=mix(82,126,o)+2.5*sin(tickCount/6);
     const h=mix(79,54,o)+2*sin(tickCount/5);
+    ctx.globalAlpha=1;
     stamp(s.foal[pose],u,v,w,h,1,player.roll,player.facing);
+    Crown.painted("airborne",pose,u,v,w,h,player.roll,player.facing);
     if(s.scene==="snag" && s.loss==="caught")
       stamp(s.net,u,v,143,143,ease(t,0,13),player.roll);
     if(s.scene==="opening" && t>83)

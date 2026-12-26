@@ -321,6 +321,20 @@ canvas {
   display: none;
 }
 
+.modal-art {
+  position: relative;
+}
+
+#modal-crown {
+  background: transparent;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 100%;
+  width: auto;
+  pointer-events: none;
+}
+
 .modal-art img {
   display: block;
   width: min(200px, 30vw, 39vh);

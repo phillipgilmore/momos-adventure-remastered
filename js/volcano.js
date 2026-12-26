@@ -20,9 +20,9 @@ const Volcano = (() => {
     return route().clouds.some(top) || route().crowns.some(top);
   }
 
-  function begin(ferns,fromMeadow,hasLeaf=false) {
+  function begin(ferns,fromMeadow) {
     const s=shared.volcano={
-      height:[], banks:[], pools:[], trip:null, wait:0, hasLeaf,
+      height:[], banks:[], pools:[], trip:null, wait:0,
       herdDone:cx()>1400, flown:cx()>3860, landed:0, takeoff:0, startX:0
     };
     // The dino's feet and neck are also solids. Past the last tree use
@@ -899,7 +899,6 @@ const Volcano = (() => {
     g.save();g.translate(-view.x,0);
     g.lineJoin=g.lineCap="round";
     if (view.x+view.w>2950 && view.x<4110) rookery(true);
-    if (state().hasLeaf) Meadow.keepsake();
     g.restore();
   }
 

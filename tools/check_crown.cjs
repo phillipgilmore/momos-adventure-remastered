@@ -1,0 +1,109 @@
+// The full-level input tests cover platforming. Here we start just before
+// each handoff and take the actual win cards through both sides of the fork.
+const {chromium}=require("playwright");
+
+async function check() {
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try {
+    const page=await browser.newPage();
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    page.on("response",r=>{if(r.status()>=400) errors.push(r.url());});
+    await page.addInitScript(()=>{window.requestAnimationFrame=()=>0;});
+    await page.goto(process.argv[2] || "http://127.0.0.1:8765/remaster/");
+    console.log(await page.evaluate(async()=>{
+      function expect(ok,why) {
+        if(!ok) throw Error(why+" at "+levelId+" tick "+tickCount+", leaves "+Crown.count());
+      }
+      function advance(n,input="") {
+        for(const key in keys) keys[key]=input.includes(key);
+        for(let i=0;i<n && !endState;i++) {
+          tick();
+          if(i%15===0 || endState) draw();
+        }
+      }
+      async function next(id,leaves,result="win") {
+        expect(Crown.count()===leaves && endState===result,"Wrong exit "+endState+" at "+[player.x,player.y]);
+        modalEl.click();
+        for(let i=0;i<500 && !running;i++) await new Promise(r=>setTimeout(r,25));
+        expect(running && levelId===id && Crown.count()===leaves && !shared.crown.gift,"Bad handoff");
+      }
+      function approachGate() {
+        Object.assign(shared.jungle,{phase:"walk",age:80,rest:8,x:8000,y:5,memories:2,
+          greeted:true,guardPassed:true,revealed:true});
+        level.water=false;
+        momoSheet=shared.jungle.plain;
+        player.x=8350-player.w/2;player.y=510-player.h;
+        advance(250,"right");
+      }
+      function reunion(leaves) {
+        Object.assign(shared.home,{film:970,launch:{camera:0,x:7000,y:470}});
+        advance(110);
+        expect(Crown.count()===leaves,"Changed before the embrace");
+        advance(210);
+        expect(endState==="win","Missing ending");
+      }
+      await startLevel("volcano");
+      let y=240;
+      while(y<400 && !solidAt(4820,y)) y++;
+      player.x=4820-player.w/2;player.y=y-player.h;
+      advance(200);
+      await next("ice",2);
+      player.x=7240-player.w/2;player.y=590-player.h;
+      advance(180);
+      await next("lavaCave",3,"blue");
+      Object.assign(shared.cavern,{intro:false,landed:true,welcomed:true,found:true,
+        exit:{at:tickCount,from:14745,height:390}});
+      advance(230);
+      await next("lavaRun",4);
+      shared.run.intro=false;
+      shared.run.egg.x=5320;
+      shared.run.exit={at:tickCount,x:5660};
+      advance(400);
+      await next("underwaterCave",5);
+      tickCount=3500;
+      Object.assign(shared.deep,{song:217,notes:[100,200,300],startX:10175,startY:310});
+      advance(320);
+      await next("sea",6);
+      for(const retry of [false,true]) {
+        Object.assign(shared.sea,{freed:2,captured:true,ship:5900});
+        player.x=8765;player.y=231;
+        advance(85,"rightdown");
+        expect(Crown.count()===7,"Missing reef gift or duplicate after a retry");
+        if(!retry) await startLevel("sea",true);
+      }
+      advance(130,"rightup");
+      await next("jungle",7);
+      approachGate();
+      await next("home",8);
+      reunion(8);
+      expect(Crown.count()===9,"Missing last leaf");
+      document.getElementById("ending-replay").click();
+      advance(1290);
+      expect(Crown.count()===9 && endState==="win","Replaying changed the crown");
+
+      // Skip the upper levels' platforming but exercise every transition,
+      // including both ways back into the lower path's shared scenery.
+      for(const sky of [false,true]) {
+        showTitle();
+        await startLevel("ice");
+        for(const id of ["moon","moonBase","ruby",...(sky ? ["sun","cloud","falling"] : ["beach","sea"]),"jungle"]) {
+          const exit=sky && id==="sun" ? "blue" : "win";
+          finish(exit);
+          await next(id,2,exit);
+          expect(!Crown.eligible(),"Upper route resumed collecting");
+        }
+        approachGate();
+        await next("home",2);
+        reunion(2);
+        expect(Crown.count()===2,"Moon trip changed in the finale");
+      }
+      showTitle();
+      await startLevel("meadow");
+      expect(!Crown.count(),"A new game inherited the old crown");
+      return "Nine leaves, retry and reunion replay passed. Both Moon routes kept two leaves.";
+    }));
+    if(errors.length) throw Error(errors.join("\n"));
+  } finally {await browser.close();}
+}
+check().catch(e=>{console.error(e);process.exitCode=1;});

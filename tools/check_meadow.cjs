@@ -107,7 +107,7 @@ async function check() {
           const before=s.scene, wasHidden=player.hidden;
           tick();
           if(s.freed && s.scene!=="unlock") {
-            expect(s.hasLeaf,"Lost the leaf after the rescue");
+            expect(s.hasLeaf && Crown.count()===1,"Lost the leaf after the rescue");
             if(s.scene==="run" && x()>7000 && x()<8300 && s.pipX>x()+130) pipLed=true;
           }
           if(s.clear===2 && s.threat) {
@@ -246,30 +246,23 @@ async function check() {
       await page.waitForFunction(()=>running && levelId==="volcano",null,{polling:50});
       await page.evaluate(async()=>{
         if(shared.volcano.trip!=="arrival")throw Error("Missing flight into Volcano");
-        const pin=Meadow.keepsake;
-        let pinned=false;
-        Meadow.keepsake=()=>{pinned=true;pin();};
         for(let i=0;i<155;i++) {
           if(Volcano.carrying() && !player.hidden)throw Error("Lost passenger");
           tick();
           if(i%20===0) {
-            pinned=false;
             draw();
-            if(!pinned) throw Error("Missing leaf during arrival");
+            if(Crown.count()!==1) throw Error("Missing leaf during arrival");
           }
         }
         if(endState || player.hidden || !onGround(player) || !shared.volcano.arrived)
           throw Error("Unsafe dismount");
         await startLevel("volcano",true);
         if(Volcano.carrying())throw Error("Retry repeated the entrance");
-        pinned=false;
         draw();
-        if(!pinned) throw Error("Lost the leaf on a Volcano retry");
+        if(Crown.count()!==1) throw Error("Lost the leaf on a Volcano retry");
         await startLevel("volcano",false);
-        pinned=false;
         draw();
-        if(pinned) throw Error("Unexpected leaf on a standalone start");
-        Meadow.keepsake=pin;
+        if(Crown.count()!==1) throw Error("Missing Meadow leaf on a standalone start");
       });
     }
     if(errors.length)throw Error(errors.join("\n"));

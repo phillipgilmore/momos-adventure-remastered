@@ -44,6 +44,7 @@ const IceWorld = (() => {
       // the tunnel playable, including the chance to turn back.
       if (x>7290 || x<shelf.lip || player.y+player.h!==shelf.top) return false;
       s.slide={start:tickCount, from:x, angle:0};
+      Crown.offer(54,-144,-92);
       music.pause();
       playEffect("art/ice/ice-break.mp3");
       player.facing=-1;

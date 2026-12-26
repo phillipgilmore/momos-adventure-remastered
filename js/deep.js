@@ -255,6 +255,7 @@ const Deep = (() => {
     s.buddy.x = mix(s.buddy.x, mix(cx()+78,w.x+322,ease(t,340,411)), .1);
     s.buddy.y = mix(s.buddy.y, mix(cy()-25+18*sin(t/14),w.y-178+24*sin(t/9),ease(t,340,411)), .09);
     if (t === 2) sound("answer");
+    if (t === 251) Crown.offer(100,-162,-92);
     if (t === 391) {
       sound("spout");
       spray(cx(), cy()+30, 40);

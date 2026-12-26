@@ -7,8 +7,14 @@
 | Study | What to look for |
 | --- | --- |
 | I · In her mouth | The leaf looks like a little gift she wants to take home. Watch how much of her smile the stem covers. |
-| II · Flower circlet | The berry, blossoms and upright leaf echo Mom’s crown. See how quickly you recognize the family resemblance. |
-| III · Earring · Playable | The stud, green bead and leaf leave her face clear. Watch the pendant swing on landing and fold back in pillow mode. |
+| II · Flower circlet · Playable | The berry, blossoms and upright leaf echo Mom’s crown. See how quickly you recognize the family resemblance. |
+| III · Earring | The stud, green bead and leaf leave her face clear. [See the earlier playable study.](earring.webp) |
+
+## Following Mom’s trail
+
+![The same circlet with one, three, five, seven and nine leaves](crown.webp)
+
+Pip returns Mom’s leaf. The next one finds Momo on the long-neck’s back. Follow the secret slide into Lava Cave and a glimpse of Mom in crystal accompanies each new leaf. The last one settles into the crown during their Leaf Day hug.
 
 ## What she imagines and what she remembers
 
@@ -22,6 +28,6 @@ A pink cloud bobs as Momo imagines the easy way up. After the player makes the j
 
 | At the cage | After the rescue |
 | --- | --- |
-| ![Momo lowers her ears as she presses the release plate](pip.webp) | ![The golden leaf hangs from Momo’s ear as Pip looks up at her](earring.webp) |
+| ![Momo lowers her ears as she presses the release plate](pip.webp) | ![Momo wears the first leaf of her crown as Pip looks up at her](circlet.webp) |
 
 Momo gasps when the cage falls. She keeps her worried expression through the run and jumps to the freight yard. When the bars lift, her ears perk up and she smiles. Pip gives her the leaf and suggests asking his mother for help. Their pictures appear in gold clouds.

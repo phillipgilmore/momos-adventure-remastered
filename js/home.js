@@ -229,6 +229,10 @@ const Home = (() => {
     if (t===825) chime("bell3");
     if (t===hug) chime("join");
     if (t===cheer) chime("chorus");
+    if (t===1081 && Crown.eligible()) {
+      Crown.award();
+      chime("twinkle");
+    }
     if (t===end) finish("win");
   }
   function replay() {
@@ -237,6 +241,7 @@ const Home = (() => {
     hideScreens();
     endState=null;
     effects=[];
+    shared.crown.leaves.delete("home");
     s.film=-1;
     s.camera=s.launch.camera;
     player.x=s.launch.x-player.w/2;
@@ -610,6 +615,8 @@ const Home = (() => {
         ctx.drawImage(s.art.foal,104,114,416,436,-size/2,-size*.525,size,size*1.05);
         ctx.globalAlpha*=1-ease(t,601,626);
         stamp(s.silhouette,0,0,size);
+        ctx.globalAlpha=ease(t,601,626);
+        Crown.painted("airborne",0,0,0,size,size*1.05);
         ctx.restore();
       }
       // Flatten onto Mum, rebound, then slide down her mane.
@@ -623,6 +630,7 @@ const Home = (() => {
         const fw=flat?194:136, fh=flat?80:144;
         ctx.save();ctx.translate(fx,fy-fh/2);ctx.rotate(.24*sin(slide*PI));
         ctx.drawImage(s.art.foal,...frame,-fw/2,-fh/2,fw,fh);
+        Crown.painted("airborne",flat?2:0,0,0,fw,fh);
         ctx.restore();
       }
       if(j>=0 && j<45) {
@@ -639,7 +647,9 @@ const Home = (() => {
       const lift=p>=0 ? 11*sin(p/5)*Math.exp(-p/27) : 0;
       const width=[392,386,305,305][pose];
       const height=width*duo.height/duo.width+3*sin(t/13)+lift;
-      stamp(duo,3,-height/2,width,height,.017*sin(t/21));
+      const tilt=.017*sin(t/21);
+      stamp(duo,3,-height/2,width,height,tilt);
+      Crown.painted("reunion",pose,3,-height/2,width,height,tilt);
       if(p>0) {
         for(let i=0;i<9;i++) {
           const a=i*2.4+tickCount*.024;
@@ -650,12 +660,12 @@ const Home = (() => {
     }
     // The bump shakes the leaf loose. On the first cheer it finds its
     // place in Momo's mane, just like the one in her mother's crown.
-    if (t>221) {
+    if (t>221 && Crown.eligible()) {
       const a=ease(t,223,272), drift=ease(t,impact,821);
       const tuck=ease(t,972,1081);
-      const px=mix(mix(-131,-205,drift)+9*sin(t/33),-72+1.6*sin(t/21),tuck)-39*sin(PI*tuck);
+      const px=mix(mix(-131,-205,drift)+9*sin(t/33),-87+1.6*sin(t/21),tuck)-39*sin(PI*tuck);
       const py=mix(mix(-79,-10,drift)-224*sin(PI*drift)+6*sin(t/21)*(1-drift),
-        -244-2*sin(t/13),tuck)-86*sin(PI*tuck);
+        -217-2*sin(t/13),tuck)-86*sin(PI*tuck);
       ctx.save();
       halo(px,py,56-22*tuck,"255,217,42",.74*a);
       ctx.globalAlpha=a;
@@ -678,6 +688,8 @@ const Home = (() => {
     ctx.rotate(-.43*ease(p,0,27));
     if(!p) ctx.drawImage(s.art.foal,41,797,547,262,-68,-17,136,61);
     else ctx.drawImage(s.art.foal,682,111,486,454,-w/2,-w*.46,w,w*.93);
+    if(!p) Crown.painted("airborne",2,0,13.5,136,61);
+    else Crown.painted("airborne",1,0,0,w,w*.93);
     ctx.restore();
   }
   function draw() {
@@ -698,7 +710,9 @@ const Home = (() => {
     if (t<0) {
       if(tickCount<64) {
         const p=tickCount/64, w=36+50*p;
-        ctx.drawImage(s.art.foal,682,111,486,454,cx()-w/2,feet()-w*.93-83*sin(p*PI),w,w*.93);
+        const y=feet()-83*sin(p*PI);
+        ctx.drawImage(s.art.foal,682,111,486,454,cx()-w/2,y-w*.93,w,w*.93);
+        Crown.painted("airborne",1,cx(),y-w*.465,w,w*.93);
       } else drawMomo(v);
       if(tickCount<172) {
         ctx.save();
