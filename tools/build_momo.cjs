@@ -52,7 +52,8 @@ function eye(far,look,expression) {
   const lashLine=wink ? "M-12 0 Q0 12 10 1" : expression==="glide" ? "M-14 4 Q-2 -13 11 3" : lashes;
   const edge=far ? "M7 -8 Q14 -8 15 -14 Q16 -6 10 -4Z" :
     "M-10 -7 Q-15 -5 -18 -10 Q-17 -4 -12 -2 L-17 -3 Q-15 1 -11 2Z";
-  const brow=expression==="worry" ? "M-14 -13 Q-5 -16 2 -24 Q1 -15 -14 -13" :
+  const brow=expression==="tender" ? "M-14 -12 Q-4 -12 4 -22 Q2 -10 -14 -12" :
+    expression==="worry" ? "M-14 -13 Q-5 -16 2 -24 Q1 -15 -14 -13" :
     expression==="surprise" ? "M-12 -16 Q-7 -26 3 -18 Q-6 -21 -12 -16" :
     "M-12 -16 Q-8 -24 1 -17 Q-6 -19 -12 -16";
   return size(far ? .75 : 1,1,(shut ? "" : globe)+line(lashLine,ink,3.8)+
@@ -78,6 +79,7 @@ function muzzle(expression,wind) {
   }
   if (expression==="surprise") mouth=oval(1,7,4.5,5.5,"#5a1e33")+oval(1,10,2.6,1.6,"#ff8992");
   if (expression==="worry") mouth=path("M-10 10 Q-2 -4 8 6 Q9 10 4 9 Q-2 7 -10 10Z","#5a1e33",rim,1.8);
+  if (expression==="tender") mouth=line("M-9 10 Q-3 1 7 7",rim,3);
   if (expression==="hide") mouth=line("M-7 5 Q-4 9 0 5 Q4 9 7 5",rim,2.7);
   return tilt(-7,path("M-23 0 C-22 -11 -6 -20 9 -17 C23 -15 26 -5 22 5 C17 19 -7 23 -19 12 Q-24 7 -23 0Z",paint("pink"),ink,2.8)
     +line("M-18 -7 Q-8 -16 8 -15","#ffe0ce",1.6)
@@ -85,7 +87,7 @@ function muzzle(expression,wind) {
     +mouth);
 }
 function face(expression,diving=false,wind=0) {
-  const look=expression==="surprise" ? 1.8 : expression==="worry" ? -2 : expression==="run" ? -1 : 0;
+  const look=expression==="surprise" ? 1.8 : expression==="worry" ? -2 : expression==="tender" ? 1 : expression==="run" ? -1 : 0;
   // The wind lifts just the soft patch between her stripe and scarf.
   const gliding=expression==="glide";
   const cheek=gliding ? `C-5 41 -26 ${36-2*wind} -37 ${26-2*wind} Q${-51-6*wind} 17 -42 2Z` : "C-14 43 -41 27 -42 2Z";
@@ -252,7 +254,7 @@ function head(outfit,expression,ears,bob=0) {
   }
   if (isDiving) behind=tilt(flat ? -24 : 0,use("snorkel"));
   const mane=cap ? "" : tilt(-ears*.135,use("mane"));
-  const faceArt=["glide","startle","gasp","worry"].includes(expression) ? face(expression,false,bob) : use(isDiving ? "dive-"+expression : expression);
+  const faceArt=["glide","startle","gasp","worry","tender"].includes(expression) ? face(expression,false,bob) : use(isDiving ? "dive-"+expression : expression);
   return behind+pair+faceArt+mane+front;
 }
 
@@ -371,7 +373,7 @@ function skiRows() {
 
 // Each transient pose and the final resting pose are paired with the ink
 // that stays visible when she fades. See animateMomo and drawMomo in game.js.
-function rowsFor(outfit) {
+function rowsFor(outfit,flightFace) {
   const hides=[0,-5,6].flatMap(b=>[pillow(outfit,b,false),pillow(outfit,b,true)]);
   const wave=[0,1,2,1];
   if (outfit==="scuba") return [
@@ -385,10 +387,10 @@ function rowsFor(outfit) {
     run.map(([y,neck,legs,tail],i)=>pose(outfit,y,neck,legs,tail,"run",0,[27,13,-10,-23,-9,15][i],(y-121)*.52)),
     wave.map(k=>pose(outfit,121-k,[50,-43,-9,15+k*4],
       [[-12,34-3*k,-4],[40,14+2*k,9],[-28+k*3,47-k*3,-5],[29,23-k*3,11]],
-      31-5*k,"joy",-15+k*2,27-21*k,2*k)),
+      31-5*k,flightFace || "joy",-15+k*2,27-21*k,2*k)),
     wave.map(k=>pose(outfit,117+k,[49,-40,5+k,3+k*4],
       [[-14,35,-6],[16,47+k*3,6],[-25,45-k*2,-5],[20-k*5,42+k*3,6]],
-      42+3*k,"surprise",9,16-12*k,-k*3)),
+      42+3*k,flightFace || "surprise",9,16-12*k,-k*3)),
     hides,
     ...(outfit==="winter" ? skiRows() : [])
   ];
@@ -417,6 +419,7 @@ function moonCloseup(){
 function meadowCloseup(){
   const ask=(neck,leg,face)=>pose("plain",126,neck,
     [[10,48,-4],[9,48,1],[-4,52,-5],leg],-18,face);
+  const [,,up,down]=rowsFor("plain","worry");
   closeup("meadow/expressions",[
     ask([49,-44,5,8],[3,48,4],"surprise"),
     ask([47,-41,12,23],[13,30,10],"surprise"),
@@ -427,7 +430,12 @@ function meadowCloseup(){
     // the normal six running contacts and a furrowed brow.
     ask([40,-50,-10,-9],[15,25,9],"gasp"),
     ask([53,-43,-11,26],[53,4,4],"worry"),
-    ...run.map(([y,neck,legs,tail])=>pose("plain",y,neck,legs,tail,"worry"))
+    ...run.map(([y,neck,legs,tail])=>pose("plain",y,neck,legs,tail,"worry")),
+    // Watch Pip, lower the ears and fold a hoof towards her heart.
+    ask([47,-44,-12,27],[5,24,14],"worry"),
+    ask([46,-37,6,44],[-7,19,12],"tender"),
+    ask([48,-41,2,36],[21,29,14],"tender"),
+    ...up,...down
   ]);
 }
 

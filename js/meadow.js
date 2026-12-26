@@ -47,7 +47,7 @@ const Meadow=(()=>{
     for (const id of ["grove","banks","yard","pip","lost","collector","kin","escape"]) files[id]="meadow/"+id;
     const imgs=await Promise.all(Object.values(files).map(p=>loadImage("art/"+p+".webp")));
     const rookie=await Promise.all(Array.from({length:8},(_,i)=>loadImage("art/sprites/rookie_r."+(i+1)+".png")));
-    const faces=await loadImage("art/meadow/expressions.svg?2");
+    const faces=await loadImage("art/meadow/expressions.svg?3");
     return {...Object.fromEntries(Object.keys(files).map((k,i)=>[k,imgs[i]])),rookie,faces};
   }
   function cut(img,boxes) {
@@ -67,7 +67,7 @@ const Meadow=(()=>{
       mum:cut(a.mum,[[89,0,482,612,216],[625,866,621,287,310]]),
       leap:cut(a.kin,[[124,27,406,580,171],[663,55,577,494,230],[58,702,515,496,198]]),
       please:cut(a.kin,[[764,818,324,340,153]])[0],
-      faces:cut(a.faces,Array.from({length:13},(_,i)=>[i*448,0,448,448,224])),
+      faces:cut(a.faces,Array.from({length:24},(_,i)=>[i*448,0,448,448,224])),
       // The scarf, flower, sunhat and Mom each have a reaction,
       // a full extension and a gathered gallop.
       escape:cut(a.escape,[
@@ -543,16 +543,54 @@ const Meadow=(()=>{
       star(x+cos(a)*r*1.52,y+sin(a)*r,3+2*sin(a*3));
     }
   }
-  // A pin in Momo's mane. Use the same attachment on both sides of
-  // the handoff to Volcano, even when she folds into pillow mode.
-  function keepsake() {
-    const unit=player.h/56, dir=player.facing;
-    const height=player.hidden?24:player.speed?54:60;
-    const x=cx()-dir*3*unit;
-    const y=feet()-height*unit;
-    glow(x,y,21*unit,.48);
-    leaf(x,y,14*unit,dir*(-.7+.09*sin(tickCount/7)),true);
-    star(x+6*unit,y-7*unit,(3+2*sin(tickCount/11))*unit);
+  // Near ear in the 224 px rig, measured from the same cell as the
+  // body. The stud follows the ear, the leaf swings freely below it.
+  const ears={
+    stand:[[105,57],[104,54],[104,51],[105,55]],
+    run:[[96,50],[101,58],[106,68],[105,58],[100,60],[95,52]],
+    up:[[88,64],[90,60],[92,57],[90,60]],
+    down:[[118,55],[117,56],[116,57],[117,56]],
+    hide:[[98,129],null,[98,134],null,[98,123]]
+  };
+  function earring(angle,unit=1) {
+    ctx.save();ctx.scale(unit,unit);
+    const gold="#ffe48d",edge="#6b2b26";
+    oval(0,0,3.65,3.65,gold,edge,1.4);
+    oval(0,-.3,2.35,2.35,"#ee4253");
+    oval(-.7,-1.3,.9,.9,cream);
+    ctx.rotate(angle);
+    oval(0,5.1,2,3.2,null,edge,2.5);
+    oval(0,5.1,2,3.2,null,gold,1.2);
+    oval(0,7.4,2.35,2.35,"#1baf9c",edge,1.15);
+    star(.1,17,11,.5);
+    leaf(0,18,9.7,PI/2,true);
+    star(1,15,2.1+1.9*sin(tickCount/12));
+    ctx.restore();
+  }
+  function keepsake(s) {
+    const m=player,dir=m.facing;
+    const [u,v]=ears[m.action][m.col];
+    const scale=m.h/MOMO.box;
+    const breathe=sin(tickCount/14);
+    const tilt=m.hidden ? 1.08+.06*breathe :
+      m.action==="run" ? .33+.35*sin(m.actionTicks*PI/12) :
+      m.downwardForce ? .37+.042*m.downwardForce : .14+.1*breathe;
+    const gift=s?.scene==="unlock"?s.age-159:s?.scene==="directions"?s.age+17:Infinity;
+    const sway=gift<67 ? .79*cos(gift*.23)*(1-ease(gift,0,67)) : 0;
+    ctx.save();
+    if(s?.scene==="snag") {
+      // Turn with the tumbling foal during the quick retry.
+      const f=ease(s.age,0,23);
+      ctx.translate(cx(),feet()-78*sin(f*PI)-27);
+      ctx.rotate(f*2*PI);ctx.translate(12,12);
+    } else {
+      ctx.translate(cx(),feet());
+      ctx.scale(dir,1);
+      ctx.translate((u-MOMO.frame/2)*scale*(1+.14*m.squash),
+        (v-MOMO.ground)*scale*(1-.14*m.squash));
+    }
+    earring(tilt+sway,m.h/56);
+    ctx.restore();
   }
   function sky(s) {
     const x=s.camera,t=tickCount;
@@ -792,7 +830,7 @@ const Meadow=(()=>{
       const base=mix(496,536,f)-126*sin(PI*f);
       pip(s,x,base,f===1?1:2,1,-1);
       const give=ease(t,106,159);
-      if(!s.hasLeaf) token(mix(x-35,cx()-3,give),mix(base-51,476,give)-65*sin(PI*give),15-give);
+      if(!s.hasLeaf) token(mix(x-35,cx()-5,give),mix(base-51,484,give)-65*sin(PI*give),15-6*give);
       if(t>136) heart(x-41,435,t-136);
     }
   }
@@ -1225,6 +1263,26 @@ const Meadow=(()=>{
       PictureCue.rays(x+52,474,-.55,.94*sin(PI*f));
     } else expression(s,t>256?0:t>37 && t<183?3:2,x,536);
   }
+  function worry(s) {
+    const t=s.age,x=cx(),y=feet();
+    if(s.scene==="capture") {
+      const gasp=sin(PI*ease(t,187,218));
+      const pose=t<187?13:t<217?5:t<267?13:t<312?14:6;
+      expression(s,pose,x-7*gasp,y-11*gasp);
+    } else if(s.scene==="unlock") {
+      expression(s,t<30?14:t<58?15:t<86?2:4,x,y);
+    } else {
+      // Maintain the normal takeoff, landing and stride even if she
+      // goes straight from the collector's beam to the rescue.
+      const m=player;
+      const first={run:7,up:16,down:20}[m.action];
+      const pose=first?first+m.col:x>cage-575?(tickCount%136<91?14:15):13;
+      ctx.save();ctx.translate(x,y);
+      ctx.scale(1+.14*m.squash,1-.14*m.squash);
+      expression(s,pose,0,0,m.h*MOMO.frame/MOMO.box,m.facing);
+      ctx.restore();
+    }
+  }
   function friends(s) {
     if(s.scene==="capture") capture(s);
     if(s.scene==="run" && !s.clearedLog && s.logWait===null) {
@@ -1243,6 +1301,8 @@ const Meadow=(()=>{
       ctx.restore();
     }
     if(s.scene==="wish") askButterfly(s);
+    else if((s.scene==="capture" && s.age>109) || (s.scene==="unlock" && s.age<106) ||
+      (s.scene==="run" && s.met && !s.freed && !player.hidden)) worry(s);
     else if(["jumpMemory","directions","imagine","remember"].includes(s.scene) ||
       (s.threat && !s.clear)) reaction(s);
     else if(s.scene!=="snag") drawMomo({x:0,y:0});
@@ -1251,7 +1311,7 @@ const Meadow=(()=>{
       foot(s.art.foal[1],cx(),feet()-78*sin(p*PI),90,1,PI*2*p);
     }
   }
-  // Her wishes and memories share a frame but use different colors.
+  // Momo's guesses and the friends' conversation use floating clouds.
   const cloud=new Path2D("M-301 47 C-383 9 -346 -94 -271 -94 "+
     "C-258 -152 -192 -174 -131 -148 C-80 -207 23 -201 63 -159 "+
     "C133 -191 212 -163 227 -115 C312 -126 354 -62 321 -10 "+
@@ -1284,10 +1344,9 @@ const Meadow=(()=>{
     const walk=ease(t,86,183);
     const roll=ease(t,94,134), sit=ease(t,164,185);
     const x=-135-12*sin(PI*roll)+38*sit;
-    // Behind the ridge the net sweeps past. In front, the foal is too
-    // busy chasing wings to notice who is keeping her safe.
+    // As in the opening, the patrol passes behind them on the grass.
     if(walk>0 && walk<1) {
-      Stride.draw("rookie",s.art.rookie[1],411-820*walk,53,220,178,-1,820*walk,false);
+      Stride.draw("rookie",s.art.rookie[1],411-820*walk,y,220,178,-1,820*walk,false);
     }
     foot(s.art.trees[2],208,144,199);
     foot(s.art.trees[2],-217,159,185,-1);
@@ -1372,41 +1431,121 @@ const Meadow=(()=>{
     ctx.restore();
     if(t>225) PictureCue.heart(-76,-38,26*ease(t,225,241));
   }
-  function thought(s,picture,from,end,{memory=true,x=592,y=223,tail=294,dir=1,size=1}={}) {
-    const t=s.age;
-    const open=ease(t,from,from+21),close=ease(t,end,end+18);
-    const a=open-close, tint=memory?"#ffbf47":"#ff9ead";
+  // The two lessons resolve into the same cut stone. Its rim catches
+  // the light, while the scene inside stays steady enough to study.
+  const cutStone=[
+    [-224,-153],[-86,-177],[86,-177],[224,-153],[315,-67],[328,34],
+    [262,125],[148,169],[0,182],[-148,169],[-262,125],[-328,34],[-315,-67]
+  ];
+  function polygon(points) {
+    const path=new Path2D();
+    for(const [x,y] of points) path.lineTo(x,y);
+    path.closePath();
+    return path;
+  }
+  const stone=polygon(cutStone);
+  const rim=cutStone.map(([x,y])=>[x*1.085,y*1.13]);
+  const outside=polygon(rim);
+  const facets=rim.map((v,i)=>{
+    const j=(i+1)%rim.length;
+    return [polygon([v,rim[j],cutStone[i]]),polygon([rim[j],cutStone[j],cutStone[i]])];
+  });
+  function crystal(t) {
     ctx.save();
-    ctx.globalAlpha=.28*(ease(t,from-19,from+6)-close);
-    ctx.fillStyle="#34163c";ctx.fillRect(0,0,1080,675);
+    ctx.shadowColor="#42ecff";ctx.shadowBlur=26;
+    ctx.fillStyle="#245894";ctx.fill(outside);
+    ctx.restore();
+    ctx.save();
+    ctx.lineWidth=1.5;ctx.strokeStyle="#e3ffffb0";
+    for(const [i,pair] of facets.entries()) {
+      const light=sin(t*.066+i*2.23);
+      for(const [j,face] of pair.entries()) {
+        ctx.fillStyle="hsl("+(194+34*sin(i+2*j))+" 89% "+(70+16*light+(j?8:-8))+"%)";
+        ctx.fill(face);ctx.stroke(face);
+      }
+    }
+    ctx.lineWidth=3;ctx.strokeStyle="#dcffff";ctx.stroke(outside);
+    ctx.strokeStyle="#28689c";ctx.lineWidth=6;ctx.stroke(stone);
+    ctx.restore();
+  }
+  function memoryGlint(t) {
+    // Sweep a reflection up the facets, clear of the faces in the middle.
+    ctx.save();ctx.clip(outside);
+    const x=wrap(10*t+166,1180)-590;
+    const g=ctx.createLinearGradient(x-65,-21,x+65,21);
+    g.addColorStop(0,"#efffff00");g.addColorStop(.5,"#efffff83");g.addColorStop(1,"#efffff00");
+    ctx.fillStyle=g;
+    ctx.fill(polygonRing,"evenodd");
+    ctx.restore();
+    ctx.strokeStyle="#e7ffff";ctx.lineWidth=3;ctx.stroke(stone);
+    for(const [i,[x,y]] of rim.entries()) {
+      const pulse=Math.max(0,sin(t*.07+i*3.9));
+      star(x,y,5+17*pulse**5);
+    }
+    // A leaf in the crown ties both moments back to Mom.
+    ctx.save();ctx.translate(0,-188);
+    ctx.fillStyle="#175c79";ctx.strokeStyle="#ffed96";ctx.lineWidth=3;
+    const crest=polygon([[-44,0],[0,-20],[44,0],[0,20]]);
+    ctx.fill(crest);ctx.stroke(crest);
+    leaf(0,0,19,-.32);star(13,-7,5+4*sin(t*.09));
+    ctx.restore();
+  }
+  const polygonRing=new Path2D(outside);
+  polygonRing.addPath(stone);
+  function thought(s,picture,from,end,{kind="message",x=592,y=223,tail=294,dir=1,size=1}={}) {
+    const t=s.age;
+    const memory=kind==="memory",wish=kind==="wish";
+    const open=ease(t,from,from+21),close=ease(t,end,end+18);
+    const a=open-close, tint=wish?"#ff84b2":"#ffbf47";
+    ctx.save();
+    ctx.globalAlpha=(memory ? .43 : .28)*(ease(t,from-19,from+6)-close);
+    ctx.fillStyle=memory?"#141345":"#34163c";ctx.fillRect(0,0,1080,675);
     for(let i=0;i<3;i++) {
       const f=ease(t,from-13+i*5,from+i*5)*(1-close);
       if(!f) continue;
       ctx.globalAlpha=f;
-      const u=tail+dir*31*i, v=y+227-33*i+4*sin(t/9+i), r=(8+6*i)*size;
-      oval(u,v,r,r,"#fffaca",tint,4);
-      oval(u-2,v-2,r-2,r-2,"#fff1dc",cream,3);
+      const u=tail+dir*31*i, v=y+227-33*i, r=(8+6*i)*size;
+      if(memory) {
+        ctx.save();ctx.translate(u,v);ctx.rotate(PI/4);
+        glow(0,0,r*2.6,.78,"104,242,255");
+        ctx.fillStyle="#69cbff";ctx.strokeStyle="#ecffff";ctx.lineWidth=3;
+        ctx.fillRect(-r*.73,-r*.73,r*1.46,r*1.46);
+        ctx.strokeRect(-r*.73,-r*.73,r*1.46,r*1.46);
+        ctx.restore();
+        star(u,v,r*.9);
+      } else {
+        const bob=4*sin(t/9+i);
+        oval(u,v+bob,r,r,"#fffaca",tint,4);
+        oval(u-2,v+bob-2,r-2,r-2,"#fff1dc",cream,3);
+      }
     }
     if(!a) {ctx.restore();return;}
     ctx.globalAlpha=a;
-    const k=(.63+.37*a+.035*sin(open*PI))*size;
-    ctx.translate(x-dir*135*(1-a),y+4*sin(t/14)+83*(1-a));ctx.scale(k,k);
-    ctx.save();
-    ctx.shadowColor="#46153e9e";ctx.shadowBlur=26;ctx.shadowOffsetY=9;
-    ctx.strokeStyle=tint;ctx.lineWidth=21;ctx.stroke(cloud);
-    ctx.restore();
-    ctx.strokeStyle=cream;ctx.lineWidth=14;ctx.stroke(cloud);
-    ctx.save();ctx.clip(cloud);
+    if(memory) {
+      ctx.translate(x,y);
+      ctx.scale(size*(.44+.56*a),size*(.18+.82*a));
+      crystal(t);
+    } else {
+      const k=(.63+.37*a+.035*sin(open*PI))*size;
+      ctx.translate(x-dir*135*(1-a),y+4*sin(t/14)+83*(1-a));ctx.scale(k,k);
+      ctx.save();
+      ctx.shadowColor="#46153e9e";ctx.shadowBlur=26;ctx.shadowOffsetY=9;
+      ctx.strokeStyle=tint;ctx.lineWidth=21;ctx.stroke(cloud);
+      ctx.restore();
+      ctx.strokeStyle=cream;ctx.lineWidth=14;ctx.stroke(cloud);
+    }
+    ctx.save();ctx.clip(memory?stone:cloud);
     const g=ctx.createLinearGradient(0,-184,0,170);
-    g.addColorStop(0,memory?"#674086":"#f383ac");
-    g.addColorStop(.68,memory?"#ffb55a":"#ffe49d");
-    g.addColorStop(1,"#ffc34b");
+    g.addColorStop(0,memory?"#283381":wish?"#f383ac":"#674086");
+    g.addColorStop(.68,memory?"#94fafa":wish?"#ffe49d":"#ffb55a");
+    g.addColorStop(1,memory?"#91a3f9":"#ffc34b");
     ctx.fillStyle=g;ctx.fillRect(-350,-212,700,424);
-    ctx.save();ctx.globalAlpha*=.44;
-    ctx.drawImage(artImage,-395+t*.27,-195,1050,408);
-    for(const d of [-1,1]) foot(s.art.trees[memory?0:1],320*d,144,294,d);
+    ctx.save();ctx.globalAlpha*=memory ? .28 : .44;
+    ctx.drawImage(artImage,-395+(memory?0:t*.27),-195,1050,408);
+    for(const d of [-1,1]) foot(s.art.trees[wish?1:0],320*d,144,294,d);
     ctx.restore();
-    glow(-28,16,277,.63);
+    if(memory) glow(0,16,226,.5,"215,255,250");
+    else glow(-28,16,277,.63);
     ctx.drawImage(s.art.ground[0],-356,80,712,174);
     for(let i=0;i<36;i++) {
       const x=sin(i*42)*320, y=wrap(i*61-t*.51,345)-181;
@@ -1415,18 +1554,21 @@ const Meadow=(()=>{
     picture(s,t);
     for(const d of [-1,1]) foot(s.art.trees[2],287*d,180,164,d);
     ctx.restore();
-    ctx.lineWidth=4;ctx.strokeStyle="#fff7b3";ctx.stroke(cloud);
-    for(const [x,y] of [[-230,-142],[-327,39],[278,-103],[221,158]]) {
-      star(x,y,15+9*sin(t/11+x));
+    if(memory) memoryGlint(t);
+    else {
+      ctx.lineWidth=4;ctx.strokeStyle="#fff7b3";ctx.stroke(cloud);
+      for(const [x,y] of [[-230,-142],[-327,39],[278,-103],[221,158]]) {
+        star(x,y,15+9*sin(t/11+x));
+      }
     }
     ctx.restore();
   }
   function cues(s) {
     const x=cx(), t=s.age, px=x-s.camera;
-    if(s.scene==="wish") thought(s,flowerWish,35,175,{memory:false,x:521,tail:357,size:.92});
-    if(s.scene==="jumpMemory") thought(s,firstLeap,28,170,{x:548,y:179,tail:359,size:.79});
-    if(s.scene==="imagine") thought(s,greeting,26,146,{memory:false});
-    if(s.scene==="remember") thought(s,lesson,65,225);
+    if(s.scene==="wish") thought(s,flowerWish,35,175,{kind:"wish",x:521,tail:357,size:.92});
+    if(s.scene==="jumpMemory") thought(s,firstLeap,28,170,{kind:"memory",x:548,y:179,tail:359,size:.79});
+    if(s.scene==="imagine") thought(s,greeting,26,146,{kind:"wish"});
+    if(s.scene==="remember") thought(s,lesson,65,225,{kind:"memory"});
     if(s.scene==="directions") {
       thought(s,changedValley,14,165,{x:514,tail:366,size:.88});
       thought(s,askMum,199,287,{x:654,tail:525,size:.78});
@@ -1475,7 +1617,8 @@ const Meadow=(()=>{
       s.scene==="remember"?1.49*ease(t,0,44)*(1-ease(t,222,252)):
       s.scene==="snag" && !s.clear ? 1.16*ease(t,0,14):
       s.scene==="run" && !s.clear && s.threat?.retry ? .51*(1-ease(s.threat.age,14,54)):
-      s.scene==="capture"?ease(t,0,51)*(1-ease(t,67,96)):
+      s.scene==="capture"?ease(t,0,51)*(1-ease(t,67,96))+
+        .58*ease(t,145,194)*(1-ease(t,222,266)):
       s.scene==="unlock" ? .86*ease(t,0,47):
       s.scene==="directions" ? .86*(1-ease(t,270,324)):
       s.scene==="jumpMemory"?1.07*ease(t,0,40)*(1-ease(t,164,208)):
@@ -1494,7 +1637,7 @@ const Meadow=(()=>{
     ctx.imageSmoothingQuality="high";
     friends(s);
     nest(s,true);
-    if(s.hasLeaf) keepsake();
+    if(s.hasLeaf) keepsake(s);
     drawEffects({x:0,y:0});
     ctx.restore();
     front(s);

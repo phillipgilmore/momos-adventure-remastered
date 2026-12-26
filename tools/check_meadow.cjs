@@ -24,7 +24,15 @@ async function check() {
         // Watch the real foreground strips through multiple wraps and
         // camera zooms, and catch text panels creeping back into the story.
         const offsets=new Set(), heights=new Set();
-        const {drawImage,fillText,createLinearGradient}=ctx;
+        const {drawImage,fillText,createLinearGradient,clip}=ctx;
+        // Both lessons use the same pair of silhouettes. Conversations
+        // are never presented as an earned memory.
+        const frames=new Map();
+        let frame;
+        ctx.clip=function(...args) {
+          frame=args[0];
+          return clip.apply(this,args);
+        };
         const show=PictureCue.show, beats=[], pictures=new Set();
         let choice, questions=0, hints=0, pipLed=false, stoppedAtWater=false;
         // Observe the actual opening draw calls. The first lamp beam
@@ -53,6 +61,9 @@ async function check() {
           show(action,opts);
         };
         ctx.drawImage=function(sheet,...args) {
+          // Match the sky inside the thought. The patrol also clips its
+          // walking sprites before the memory opens.
+          if(sheet===artImage && args[1]===-195 && frame instanceof Path2D) frames.set(s.scene,frame);
           if(s.scene==="lost") {
             if(sheet===s.art.ground[0]) expect(args[1]===clearing-40,"Second bank under convoy");
             if(pillows.includes(sheet)) flat.add(sheet);
@@ -68,6 +79,11 @@ async function check() {
           if(sheet===s.art.leap[1] && s.scene==="jumpMemory") pictures.add("jump");
           if(sheet===s.art.faces[4] && s.scene==="jumpMemory") pictures.add("recognition");
           if(sheet===s.art.please && s.scene==="family") pictures.add("appeal");
+          if(s.scene==="capture" && s.age>=191 && sheet===s.art.faces[5]) pictures.add("shock");
+          if(s.scene==="capture" && sheet===s.art.faces[14]) pictures.add("concern");
+          if(s.scene==="run" && x()>3800 && !s.freed && s.art.faces.indexOf(sheet)>=7)
+            pictures.add("pursuit");
+          if(s.scene==="unlock" && sheet===s.art.faces[14]) pictures.add("empathy");
           if(sheet===s.art.herd[3]) pictures.add("herd");
           if(sheet===s.art.faces[4] && s.scene==="wish") pictures.add("call");
           if(sheet===s.art.faces[1] && s.threat?.retry) pictures.add("puzzle");
@@ -200,7 +216,8 @@ async function check() {
           "remember,capture,directions,family,flight";
         expect(beats.join()===order,"Unexpected order: "+beats);
         expect(s.clearedLog && s.flowers.has(0) && !!hints===practice,"First jump or delayed hint");
-        expect(["truck","herd","call","gift","cheer","mum","jump","recognition","mining","appeal"]
+        expect(["truck","herd","call","gift","cheer","mum","jump","recognition","mining","appeal",
+          "shock","concern","pursuit","empathy"]
           .every(id=>pictures.has(id)) &&
           pictures.has("puzzle")===practice && !!questions===practice,"Missing art: "+[...pictures]);
         expect(peek && paired && pipLed,"Pip did not lead and share cover");
@@ -209,6 +226,11 @@ async function check() {
         expect(practice ? failures.size===3 && s.wet===2 && s.misses===4 :
           leapt && !s.wet && !s.misses,"Unexpected crossing result");
         expect(endState==="win" && modalEl.textContent.includes("Pip"),"Lost win screen");
+        expect(frames.has("wish") && frames.has("remember") &&
+          frames.get("wish")!==frames.get("remember") && frames.get("imagine")===frames.get("wish") &&
+          frames.get("jumpMemory")===frames.get("remember") && frames.get("directions")===frames.get("wish"),
+          "Imagination and memories need distinct frames");
+        ctx.clip=clip;
         ctx.drawImage=drawImage;
         ctx.fillText=fillText;
         PictureCue.show=show;

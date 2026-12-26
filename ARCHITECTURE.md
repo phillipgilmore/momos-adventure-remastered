@@ -73,7 +73,9 @@ Momo follows a butterfly into the trees. In `lost`, the herd hears the drill and
 
 At the first log, `wish` shows what Momo expects the butterfly to do. The only key prompt in the meadow appears after seven seconds of control at that log. Landing on it retires the prompt and triggers `jumpMemory` once. Young Momo watches Mom make the same leap. The poses for the jump and Pip's appeal at the nest are in `art/meadow/kin.webp`. `node tools/build_momo.cjs plain` also builds the close-ups and worried run in `art/meadow/expressions.svg` from Momo's normal rig.
 
-The first Rookie appears before Pip's capture. The `imagine` scene plays once when Momo reaches his bank. A catch returns her to that spot with a puzzled expression. Only hiding until the Rookie passes unlocks `remember`, where Mom does the same thing while a younger Momo plays with a butterfly. Patrols use movement and behavior for clues.
+The first Rookie appears before Pip's capture. The `imagine` scene plays once when Momo reaches his bank. A catch returns her to that spot with a puzzled expression. Only hiding until the Rookie passes unlocks `remember`, where Mom does the same thing while a younger Momo plays with a butterfly. Use pink clouds for guesses and warm gold clouds for conversation. Only the two memories of Mom use the faceted blue crystal and leaf crest.
+
+Between Pip's capture and release Momo uses the concerned poses in `expressions.svg` with her normal running and jumping cadence. After the rescue, `Meadow.keepsake` anchors the red stud of Mom's leaf earring to the visible ear in each pose. The pendant swings on the run and folds back when she hides.
 
 Pip gives Momo the leaf when she frees him. In `directions`, her remembered clearing gives way to the mine. Pip suggests his mother, flies ahead and repeats Momo's picture of home at the nest. The Rookie after the piers stops at the same bank edge used for collision. Both levels draw the drifting ash with `Volcano.plume`. The leaf stays in Momo's mane through takeoff, the flight into Volcano and Volcano retries. A standalone Volcano start skips the arrival and leaf.
 
