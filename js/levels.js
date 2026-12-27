@@ -99,38 +99,39 @@ const LEVELS = {
   volcano: {
     name: "Volcano",
     art: "art/volcano/valley.webp",
-    collision: "maps/volcano_block.png?3",
+    collision: "maps/volcano_block.png?4",
     music: "sound/volcanolvl_music.mp3",
     alive: ["pollen", ["pterosaurs", { far: "#655686", count: 5, lap: 2090, high: [69, 193],
       size: [0.30, 0.57], speed: [0.5, 0.85], alpha: 0.74 }]],
     player: { x: 62, y: 336 },
     enemies: [
-      ["rookie", 846, 462, 804, 905], ["rookie", 1120, 462, 1090, 1195],
-      ["rookie", 1994, 409, 1950, 2018], ["rookie", 4212, 457, 4150, 4285],
-      ["rookie", 4500, 413, 4470, 4540]
+      ["rookie", 1470, 462, 1430, 1510], ["rookie", 1750, 462, 1705, 1800],
+      ["rookie", 2894, 409, 2850, 2918], ["rookie", 5112, 457, 5050, 5185],
+      ["rookie", 5400, 413, 5370, 5440]
     ],
-    checkpoints: [[1420, 1490, 423], [2080, 2110, 338], [2820, 2825, 402], [3890, 3932, 224]],
+    checkpoints: [[2340, 2370, 435], [2980, 3010, 338], [3720, 3725, 402], [4790, 4832, 224]],
     caldera: {
       // One-way floors. Gold-lined clouds and flowering crowns share their drawn top with the landing test.
-      clouds: [[2344, 2494, 268], [2610, 2768, 300], [3460, 3604, 258]],
-      crowns: [[3888, 4108, 264], [4210, 4430, 312], [4570, 4790, 266]],
+      clouds: [[3244, 3394, 268], [3510, 3668, 300], [4360, 4504, 258]],
+      crowns: [[4788, 5008, 264], [5110, 5330, 312], [5470, 5690, 266]],
       // Vent centre, height above lava, ticks per eruption, phase offset.
-      vents: [[1744, 302, 194, 0], [2402, 194, 166, 58], [2707, 174, 166, 141],
-        [3290, 279, 196, 14], [3550, 210, 186, 86], [3802, 228, 200, 159]],
-      herd: [378, 654], nest: [2986, 3158], roost: 3990
+      vents: [[2644, 302, 194, 0], [3302, 194, 166, 58], [3607, 174, 166, 141],
+        [4190, 279, 196, 14], [4450, 210, 186, 86], [4702, 228, 200, 159]],
+      herd: { approach: 276, shelter: 362, gate: 577, lead: 680, brink: 1915, landing: 2390 },
+      nest: [3886, 4058], roost: 4890
     },
     // The way out is the long-neck at the end, with its head in the last tree: see rideDino and drawLongNeck
     // in game.js. Its shape and its pictures come from tools/build_volcano_dino.py, and these numbers go with it.
     dinoRide: {
-      back: { x0: 4815, x1: 5280, y0: 240, y1: 400 },   // where her hooves are when she stands on it, head to tail tip
-      leaf: { x: 4932, y: 303 },               // stem resting on the slope of the neck
+      back: { x0: 5715, x1: 6180, y0: 240, y1: 400 },   // where her hooves are when she stands on it, head to tail tip
+      leaf: { x: 5832, y: 303 },               // stem resting on the slope of the neck
       speed: 8,                                // how fast she slides along it
       fling: { x: 6.5, y: -12, slow: 0.45 },   // how fast its tail sends her off, across and up, and how the rise dies away
       sheet: "art/sprites/long_neck.png",      // its pictures, side by side: one for each angle its tail swings to
       bends: [-4, -3, -2, -1, 0, 1, 2, 3, 4, 9, 16, 23, 30],   // that angle in each picture, in degrees up from where it rests
-      frame: { x: 4765, y: 190, w: 570, h: 320 },              // where a picture goes in the level, and its size
-      eye: { x: 4853, y: 287 },                // the middle of its eye, which the game draws
-      mouth: { x: 4809, y: 302 }               // where the leaves it is chewing meet its lips
+      frame: { x: 5665, y: 190, w: 570, h: 320 },              // where a picture goes in the level, and its size
+      eye: { x: 5753, y: 287 },                // the middle of its eye, which the game draws
+      mouth: { x: 5709, y: 302 }               // where the leaves it is chewing meet its lips
     },
     next: "ice"
   },

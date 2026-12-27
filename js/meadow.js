@@ -41,14 +41,24 @@ const Meadow=(()=>{
   }
   const solid=(x,y)=>terrain.some(b=>x>=b[0] && x<b[1] && y>=b[2] && y<bottom(b) && present(b));
 
+  // Keep the same faces, the pink wish and the cut crystal across
+  // revelations. A visit to Volcano only loads the shared illustrations.
+  async function loadRevelation() {
+    const [mum,crossing,banks,grove,lost,faces]=await Promise.all([
+      "leaf/mother.webp","meadow/crossing.webp","meadow/banks.webp","meadow/grove.webp",
+      "meadow/lost.webp","meadow/expressions.svg?3"
+    ].map(path=>loadImage("art/"+path)));
+    return {mum,crossing,banks,grove,lost,faces};
+  }
   async function load() {
-    const files={beyond:"volcano/valley",family:"leaf/reunion",mum:"leaf/mother",
-      thoughts:"meadow/first-impressions",crossing:"meadow/crossing"};
-    for (const id of ["grove","banks","yard","pip","lost","collector","kin","escape"]) files[id]="meadow/"+id;
-    const imgs=await Promise.all(Object.values(files).map(p=>loadImage("art/"+p+".webp")));
-    const rookie=await Promise.all(Array.from({length:8},(_,i)=>loadImage("art/sprites/rookie_r."+(i+1)+".png")));
-    const faces=await loadImage("art/meadow/expressions.svg?3");
-    return {...Object.fromEntries(Object.keys(files).map((k,i)=>[k,imgs[i]])),rookie,faces};
+    const files={beyond:"volcano/valley",family:"leaf/reunion",thoughts:"meadow/first-impressions"};
+    for (const id of ["yard","pip","collector","kin","escape"]) files[id]="meadow/"+id;
+    const [pictures,rookie,sharedArt]=await Promise.all([
+      Promise.all(Object.values(files).map(p=>loadImage("art/"+p+".webp"))),
+      Promise.all(Array.from({length:8},(_,i)=>loadImage("art/sprites/rookie_r."+(i+1)+".png"))),
+      loadRevelation()
+    ]);
+    return {...Object.fromEntries(Object.keys(files).map((k,i)=>[k,pictures[i]])),rookie,...sharedArt};
   }
   function cut(img,boxes) {
     return boxes.map(([x,y,w,h,max=w])=>{
@@ -60,14 +70,24 @@ const Meadow=(()=>{
       return c;
     });
   }
+  function revelationArt(a) {
+    return {
+      mum:cut(a.mum,[[89,0,482,612,216],[625,866,621,287,310]]),
+      herd:cut(a.crossing,[[51,562,396,415,184],[475,562,360,415,171],[884,624,319,353,146],
+        [19,1030,405,187,207],[445,1030,396,187,202],[863,1030,379,187,189]]),
+      faces:cut(a.faces,Array.from({length:24},(_,i)=>[i*448,0,448,448,224])),
+      ground:cut(a.banks,[[5,162,1245,293],[10,522,1234,294,570],[0,901,1254,228,810]]),
+      trees:cut(a.grove,[[0,4,630,600],[638,22,616,572],[5,744,607,467,300],[615,624,636,616]]),
+      foal:cut(a.lost,[[21,48,585,460,346],[648,126,598,392,350],[95,691,479,515,305],[673,645,545,579,322]]),
+    };
+  }
   function begin(a) {
     const art={
+      ...revelationArt(a),
       valley:a.beyond,rookie:a.rookie,
       family:cut(a.family,[[640,26,614,525]])[0],
-      mum:cut(a.mum,[[89,0,482,612,216],[625,866,621,287,310]]),
       leap:cut(a.kin,[[124,27,406,580,171],[663,55,577,494,230],[58,702,515,496,198]]),
       please:cut(a.kin,[[764,818,324,340,153]])[0],
-      faces:cut(a.faces,Array.from({length:24},(_,i)=>[i*448,0,448,448,224])),
       // The scarf, flower, sunhat and Mom each have a reaction,
       // a full extension and a gathered gallop.
       escape:cut(a.escape,[
@@ -78,15 +98,10 @@ const Meadow=(()=>{
       ]),
       concerned:cut(a.mum,[[72,630,485,613,219],[698,42,512,575,240]]),
       truck:cut(a.crossing,[[0,0,1254,550,850]])[0],
-      herd:cut(a.crossing,[[51,562,396,415,184],[475,562,360,415,171],[884,624,319,353,146],
-        [19,1030,405,187,207],[445,1030,396,187,202],[863,1030,379,187,189]]),
       thoughts:cut(a.thoughts,[[55,55,525,544,267],[755,98,386,484,188],
         [116,705,402,489,160],[739,661,396,556,165]]),
       ship:cut(a.collector,[[16,12,1504,973,704]])[0],
-      ground:cut(a.banks,[[5,162,1245,293],[10,522,1234,294,570],[0,901,1254,228,810]]),
-      trees:cut(a.grove,[[0,4,630,600],[638,22,616,572],[5,744,607,467,300],[615,624,636,616]]),
       field:cut(a.yard,[[39,7,554,608,336],[672,3,547,591,198],[37,656,558,562,220],[620,610,637,603,424]]),
-      foal:cut(a.lost,[[21,48,585,460,346],[648,126,598,392,350],[95,691,479,515,305],[673,645,545,579,322]]),
       pip:cut(a.pip,[[87,147,324,308,167],[549,117,396,344,201],
         [30,578,451,355,240],[535,646,444,325,238],[31,1219,439,200,203],[536,1176,456,238,204]])
     };
@@ -494,6 +509,7 @@ const Meadow=(()=>{
   function foot(pic,x,y,w,dir=1,tilt=0) {
     const h=w*pic.height/pic.width;
     sprite(pic,x,y-h/2,w,h,tilt,dir);
+    if(!state()) return;
     const {foal,thoughts}=state().art;
     if(foal.includes(pic)) Crown.painted("lost",foal.indexOf(pic),x,y-h/2,w,h,tilt,dir);
     if(pic===thoughts[1] || pic===thoughts[3])
@@ -1599,5 +1615,6 @@ const Meadow=(()=>{
     cues(s);
     ctx.restore();
   }
-  return {map,solid,load,begin,scripted,tick,draw};
+  const revelations={load:loadRevelation,art:revelationArt,thought,expression,foot};
+  return {map,solid,load,begin,scripted,tick,draw,revelations};
 })();

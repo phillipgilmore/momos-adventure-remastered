@@ -195,27 +195,31 @@ def ground_map():
 def build_map():
     # Each run starts and ends at a vertical bank. Every other segment in
     # the run is walkable. The old ground_map is still used by paint_levels.
-    out = np.full((675, 5400, 4), 255, dtype=np.uint8)
+    # The extended grazing grounds and launch channel add 900px before
+    # the vents. Keep the long-neck artwork in its original local frame.
+    extra = 900
+    out = np.full((675, 5400 + extra, 4), 255, dtype=np.uint8)
     runs = [
-        [(0, 472), (170, 472), (355, 536), (1350, 536), (1530, 475), (1660, 475)],
-        [(1820, 485), (2070, 485)],
-        [(2070, 378), (2160, 378), (2230, 352), (2320, 352)],
-        [(2460, 428), (2620, 428)],
-        [(2790, 442), (2860, 442), (2960, 508), (3210, 508)],
-        [(3360, 455), (3480, 455)],
-        [(3620, 374), (3740, 374)],
-        [(3870, 486), (4030, 486), (4110, 530), (4450, 530), (4610, GROUND), (5400, GROUND)]
+        [(0, 472), (170, 472), (355, 536), (2050, 536)],
+        [(2280, 475), (2560, 475)],
+        [(2720, 485), (2970, 485)],
+        [(2970, 378), (3060, 378), (3130, 352), (3220, 352)],
+        [(3360, 428), (3520, 428)],
+        [(3690, 442), (3760, 442), (3860, 508), (4110, 508)],
+        [(4260, 455), (4380, 455)],
+        [(4520, 374), (4640, 374)],
+        [(4770, 486), (4930, 486), (5010, 530), (5350, 530), (5510, GROUND), (6300, GROUND)]
     ]
     for bank in runs:
         for (x0, y0), (x1, y1) in zip(bank, bank[1:]):
             for x in range(x0, x1):
                 top = round(y0 + (y1 - y0) * (x - x0) / (x1 - x0))
                 out[top:, x] = SOLID
-    for left, right, height in [(1660, 1820, 548), (2320, 2790, 525), (3210, 3870, 565)]:
+    for left, right, height in [(2050, 2280, 578), (2560, 2720, 548), (3220, 3690, 525), (4110, 4770, 565)]:
         gap = out[height:, left:right]
         gap[gap[:, :, 0] == 255] = (255, 0, 0, 255)
     # Only the tail can send her to Ice World. No walk-through green exit.
-    out[solid_mask(out.shape[1], out.shape[0])] = SOLID
+    out[:, extra:][solid_mask(out.shape[1] - extra, out.shape[0])] = SOLID
     os.makedirs(os.path.dirname(MAP), exist_ok=True)
     Image.fromarray(out).save(MAP)
     print("wrote", MAP)

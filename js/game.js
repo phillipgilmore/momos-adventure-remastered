@@ -1982,7 +1982,7 @@ function drawMomo(view, sheet = momoSheet) {
   const row = (MOMO.rows[m.action] ?? MOMO.winterRows[m.action]) * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
   const passenger = level.solar || (level.lunar && (shared.lunar.sled || shared.lunar.ride)) ||
-    (level.caldera && Volcano.carrying()) || (level.firstSteps && shared.meadow.scene === "flight");
+    (level.caldera && (Volcano.carrying() || shared.volcano.wait)) || (level.firstSteps && shared.meadow.scene === "flight");
   if (m.hidden && !passenger) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
   drawMomoFrame(sheet, m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {
@@ -3925,6 +3925,7 @@ function tick() {
   if (level.abyss) return Deep.tick();
   if (level.beachIntro && Beach.reunion()) return;
   if (level.rescue && Sea.story()) return;
+  if (level.caldera && Volcano.story()) return;
   if (level.glacier && IceWorld.secretExit()) return;
   if (level.cavern && Cavern.story()) return;
   if (level.lavaRun && LavaRun.story()) return;
@@ -4255,6 +4256,7 @@ function draw() {
   const serviceLift = level.rubyPortals && level.lifts.find(lift => lift.summon && !lift.fork);
   let shaftDepth = 0;
   let zoom = VIEW_H / level.viewHeight;
+  if (level.caldera) zoom *= Volcano.zoom();
   if (level.glacier) zoom *= IceWorld.zoom();
   if (level.cavern) zoom *= Cavern.zoom();
   if (level.lavaRun) zoom *= LavaRun.zoom();
@@ -4275,6 +4277,7 @@ function draw() {
   if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp, 0, Math.max(0, bounds.height - view.h));
   if (shared.geode) Ruby.camera(view);
+  if (level.caldera) Volcano.camera(view);
   if (level.glacier) IceWorld.camera(view);
   if (level.cavern) Cavern.camera(view);
   if (level.lavaRun) LavaRun.camera(view);
@@ -4317,6 +4320,7 @@ function draw() {
   enemies.forEach(function (enemy) {
     if (enemy.gone) return;
     if (enemy.kind.drawBehind) enemy.kind.drawBehind(enemy, view);
+    if (level.caldera && enemy.trampled) return;  // Draw the comic tumble in front of the stampede.
     if (enemy.kind.paint) enemy.kind.paint(enemy, view);
     else drawBody(enemy, view);
     ctx.globalAlpha = 1;
@@ -4340,6 +4344,7 @@ function draw() {
     pitchCart(view, shuttle);
   }
   if (shared.geode?.scene==="gate") Ruby.depart(view);
+  else if (level.caldera && Volcano.reacting()) Volcano.reaction(view);
   else if (level.cavern && Cavern.winter()) Cavern.drawWinter(view);
   // Her pillow pose is already low. Let the hard hat peek out of the ore.
   else drawMomo(oreCover ? { ...view, y: view.y - (player.hidden ? 7 : 18) } : view);
@@ -4366,7 +4371,7 @@ function draw() {
   if (level.rubyPortals) Ruby.vision();
   if (level.beachIntro) Beach.cues();
   else if (level.rescue) Sea.cues();
-  else if (level.caldera) Volcano.cues();
+  else if (level.caldera) Volcano.revelation(view);
   else if (level.glacier) IceWorld.cues();
   else if (level.cavern) Cavern.cues();
   else if (shuttle) {

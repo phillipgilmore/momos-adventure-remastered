@@ -87,7 +87,11 @@ Water returns Momo to the last ledge. A capture repeats the current patrol. Both
 
 Volcano uses `js/volcano.js` and `LEVELS.volcano.caldera`. The game paints each bank from the collision map over the panorama in `art/volcano/`. Run `python3 tools/build_volcano_dino.py` to rebuild the ground, lava and long-neck. The gold cloud rims and leafy crowns use the same one-way floors for drawing and landing. Each vent has one clock for its warning, flight, contact and splash.
 
-Hold Down beside the three-horn calf or in the ground nest to get a ride. Both stretches also work on foot. Run `node tools/check_volcano.cjs` with Playwright against the preview to test both crossings, the lava checkpoint and the tail launch into Ice World.
+A **revelation** follows Imagination → Reality → Discovery → Recognition. Show Momo’s mistaken guess in a pink cloud. Let the player test it and find a solution through observation or trial and error. Once they succeed, Momo recognizes what Mom taught her in a blue crystal memory. Keep these moments sparse and wordless. `Meadow.revelations` supplies the shared illustrations, frames and expressions.
+
+Volcano has no instructional arrows. Momo imagines that the herd will part. The adults close ranks around the calves, nudge her away on foot and bounce her back if she jumps onto them. A calf tucks itself under an adult. Holding Down near the calf for 24 ticks starts the stampede. The herd carries Momo past both Rookies and launches her across the first lava channel. Recognition happens on the far bank. A retry starts there without replaying the lesson. The later pterosaur ride remains optional.
+
+Run `node tools/check_volcano.cjs` with Playwright against the preview to test the revelation, both routes beyond the checkpoint and the tail launch into Ice World.
 
 Ice World uses `js/ice.js` and `LEVELS.ice.glacier`. The renderer traces the snow, ice and stacked ledges in `maps/ice_block.png` over the paintings in `art/ice/`. A retry reuses the painted terrain. Run `python3 tools/build_ice_world.py` to change the map. The old `art/ice.png` is unused.
 

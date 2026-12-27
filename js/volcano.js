@@ -1,5 +1,5 @@
-// A herd on the way to the hot springs, and a pterosaur looking for a
-// particularly soft lining for its nest. Either crossing also works on foot.
+// The herd closes ranks around its young. Momo can earn a place among
+// them. Later she can choose the ground route or a lift from Pip's mom.
 const Volcano = (() => {
   const {sin, cos, PI}=Math;
   const mix=(a,b,t)=>a+(b-a)*t;
@@ -13,17 +13,21 @@ const Volcano = (() => {
   const ground=x=>state().height[clamp(Math.floor(x),0,collision.width-1)];
   const poolAt=x=>state().pools.find(p=>x>=p.left && x<p.right);
   const ink="#41263d";
-  const load=()=>loadImage("art/volcano/ferns.webp");
+  const load=()=>Promise.all([loadImage("art/volcano/ferns.webp"),Meadow.revelations.load()]);
+  const progress=(t,start,end)=>ease((t-start)/(end-start));
+  const chime=()=>playEffect("art/meadow/answer.mp3");
+  const bounce=()=>playEffect("art/cave/bounce.mp3");
 
   function floor(x,y) {
     const top=([l,r,h])=>x>=l && x<r && y>=h && y<h+4;
     return route().clouds.some(top) || route().crowns.some(top);
   }
 
-  function begin(ferns,fromMeadow) {
+  function begin([ferns,pictures],fromMeadow) {
     const s=shared.volcano={
       height:[], banks:[], pools:[], trip:null, wait:0,
-      herdDone:cx()>1400, flown:cx()>3860, landed:0, takeoff:0, startX:0
+      art:Meadow.revelations.art(pictures), scene:null, age:0, imagined:false, puzzled:null,
+      herdDone:cx()>=route().herd.landing, flown:cx()>4760, landed:0, takeoff:0, startX:0
     };
     // The dino's feet and neck are also solids. Past the last tree use
     // the level ground beneath them. Everything else comes from the map.
@@ -62,8 +66,83 @@ const Volcano = (() => {
   }
 
   function nearHerd() {
-    return !state().herdDone && inRange(route().herd) && Math.abs(feet()-536)<9;
+    const h=route().herd;
+    return !state().herdDone && cx()>=h.shelter && cx()<=h.gate && Math.abs(feet()-536)<9;
   }
+
+  // Only the first guess and the recognition take the camera away.
+  // A mistake is one elastic motion, with control back on touchdown.
+  function scene(name) {
+    const s=state();
+    s.scene=name;
+    s.age=s.wait=0;
+    s.startX=cx();s.startY=feet();
+    player.speed=player.downwardForce=player.jumpHeight=0;
+    player.hidden=false;
+    player.facing=1;
+    jumpHeld=keys.up;
+  }
+  function place(x,y) {
+    player.x=x-player.w/2;
+    player.y=y-player.h;
+  }
+  function story() {
+    const s=state();
+    if (!s.scene) return false;
+    const t=++s.age;
+    jumpHeld=keys.up;
+    if (s.scene==="wish" || s.scene==="memory") {
+      const memory=s.scene==="memory";
+      if (t===(memory?40:30)) playEffect(memory?"art/cave/chime.mp3":"art/meadow/pip.mp3");
+      if (memory && t===210) chime();
+      if (t>=(memory?280:244)) {
+        s.scene=null;
+        player.hidden=false;
+        animateMomo();
+      }
+    } else {
+      const high=s.scene==="buck";
+      const u=clamp((t-8)/(high?52:25),0,1);
+      const x=mix(s.startX,high?147:421,u);
+      const y=mix(s.startY,ground(high?147:421),u)-(high?161:45)*4*u*(1-u);
+      place(x,y);
+      if (t===8) bounce();
+      if (u===1) {
+        s.scene=null;
+        s.puzzled=tickCount;
+        player.squash=1;
+        kickDust([-1.6,-.8,.8,1.6]);
+        animateMomo();
+      }
+    }
+    tickEffects();
+    return true;
+  }
+  function meetHerd() {
+    const s=state(), h=route().herd;
+    if (!s.imagined) {
+      // Finish an early jump before the close-up. Only the adult at
+      // the front of the herd can stop her forward motion.
+      if (cx()>h.gate) player.x=h.gate-player.w/2;
+      if (cx()>=h.approach && onGround(player)) {
+        s.imagined=true;
+        scene("wish");
+      }
+      return;
+    }
+    if (cx()<h.gate-36) return;
+    const airborne=feet()<530 || player.downwardForce!==0;
+    if (airborne) {
+      if (player.downwardForce<0) return;
+      // Her jump can clear a frill, but there is a second row behind it.
+      if (feet()<425) return;
+      scene("buck");
+    } else if (cx()>h.gate) {
+      place(h.gate,536);
+      scene("jostle");
+    }
+  }
+
   function atNest() {
     return inRange(route().nest) && Math.abs(feet()-508)<11;
   }
@@ -84,11 +163,16 @@ const Volcano = (() => {
       const gapY=Math.max(0,Math.abs(blob.y-(y-player.h/2))-16);
       if (blob.t<1 && gapX*gapX+gapY*gapY<13*13) return finish("pit");
     }
+    if (!s.herdDone) {
+      meetHerd();
+      if (s.scene) return;
+    }
     const offer=nearHerd() ? "herd" : atNest() ? "flight" : null;
     s.wait=offer && player.hidden ? s.wait+1 : 0;
     if (s.wait>=24) {
       s.startX=x;
       s.trip=offer;
+      s.puzzled=null;
       s.takeoff=tickCount;
       s.wait=0;
       player.facing=1;
@@ -97,15 +181,23 @@ const Volcano = (() => {
     }
   }
 
-  // After the invitation the animals take the whole trip, even if Down is
+  // Once she's aboard, the animals take the whole trip even if Down is
   // released. Use game ticks so the moving feet and their passenger agree.
+  const stampede={run:76,brake:236,brink:264,throw:289,land:357};
   function herd(t) {
-    const run=clamp((t-48)/157,0,1);
-    const x=611+721*run;
-    const speed=ease((t-36)/16)*(1-ease((t-191)/19));
-    const dip=sin(PI*clamp(t/47,0,1));
+    const {lead,brink}=route().herd;
+    const {run,brake,brink:stop,throw:launch}=stampede;
+    // Constant pace between the acceleration and braking ramps.
+    const ramp=stop-brake;
+    const elapsed=clamp(t-run,0,stop-run);
+    const distance=elapsed<ramp ? elapsed**2/(2*ramp) :
+      t>brake ? stop-run-ramp-(stop-run-elapsed)**2/(2*ramp) : elapsed-ramp/2;
+    const x=mix(lead,brink,distance/(stop-run-ramp));
+    const speed=progress(t,run,run+ramp)*(1-progress(t,brake,stop));
+    const dip=Math.sin(Math.PI*progress(t,40,72))+
+      progress(t,stop-3,launch-9)-1.36*progress(t,launch-9,launch)+.36*progress(t,launch,launch+15);
     const bob=sin(t*.32)*4*speed;
-    return {x,speed,dip,bob,back:ground(x)-87+bob+dip*20};
+    return {x,speed,dip,bob,back:536-1.15*(87-bob-dip*20)};
   }
 
   function flight(t) {
@@ -117,7 +209,7 @@ const Volcano = (() => {
     const high=mix(508,198,ease(u/.36));
     const y=mix(high,route().crowns[0][2],ease((u-.59)/.41))-16*sin(PI*ease((u-.36)/.5));
     const down=ease(t/49);
-    return {x,y,wingX:mix(3306+48*sin(s.takeoff*.024),x,down),
+    return {x,y,wingX:mix(4206+48*sin(s.takeoff*.024),x,down),
       wingY:mix(151+14*sin(s.takeoff*.05),y-41,down)};
   }
 
@@ -130,12 +222,20 @@ const Volcano = (() => {
       y=mix(124,ground(147),p)-25*sin(p*PI);
       last=t>=94;
     } else if (s.trip==="herd") {
-      const h=herd(t), climb=ease((t-10)/33), off=ease((t-205)/31);
-      x=mix(mix(s.startX,h.x-9,climb),1490,off);
-      y=mix(mix(536,h.back,climb)-64*sin(PI*climb),ground(1490),off)-65*sin(PI*off);
-      last=t>=236;
+      const h=herd(t), {landing}=route().herd;
+      const first=progress(t,8,34), second=progress(t,39,72);
+      const leap=clamp((t-stampede.throw)/(stampede.land-stampede.throw),0,1);
+      // One little hop to the lilac auntie, then onto the leader's back.
+      x=mix(mix(mix(s.startX,483,first),h.x-12,second),landing,leap);
+      y=mix(mix(mix(536,457,first),h.back,second),ground(landing),leap)
+        -53*sin(PI*first)-65*sin(PI*second)-208*4*leap*(1-leap);
+      if (t===8 || t===39 || t===stampede.throw) bounce();
+      if (leap>0 && leap<.85 && t%3===0)
+        addEffect("sparkle",x-14,y-21,-1,.4,3+t%5,t%2?"#fff8aa":"#ffce53");
+      if (t===stampede.run+4) playEffect("art/cave/rumble.mp3");
+      last=t>=stampede.land;
       if (last) s.herdDone=true;
-      if (h.speed>0 && t%3===0) addEffect("puff",h.x-32,ground(h.x),-2,-.45,7,"#efd198");
+      if (h.speed>0 && t%3===0) addEffect("puff",h.x-32,536,-2,-.45,7,"#efd198");
     } else {
       const pos=flight(t);
       x=pos.x; y=pos.y;
@@ -148,28 +248,54 @@ const Volcano = (() => {
     if (last) {
       s.landed=tickCount;
       if (s.trip==="arrival") s.arrived=tickCount;
+      if (s.trip==="herd") scene("memory");
       s.trip=null;
       player.squash=.8;
       for (let i=-2;i<=2;i++) addEffect("sparkle",x+i*9,y-24,i*.8,-1.7,5,"#ffdb5c");
     }
   }
 
-  // The first pair of Catchers jump out of the stampede's way. Their
-  // confused recovery is harmless, just like a missed lunge elsewhere.
+  // The patrol has a moment to see what's coming. A hoof-print squash,
+  // a spin in the dust and two very dazed, harmless Rookies.
   function scatter(e) {
     const s=state();
-    if (e.x>1300 || s.trip!=="herd") return false;
-    const age=tickCount-s.takeoff;
-    const dx=herd(age).x-e.x;
-    if (dx < -150 || dx>302) return false;
-    const t=clamp((dx+150)/320+Math.max(0,age-205)/75,0,1);
-    e.speed=0;
-    e.y=ground(e.x)-e.h-188*sin(t*PI);
-    e.facing=dx<0 ? -1 : 1;
-    e.pose=t<.12 ? 2 : t<.88 ? 5 : 3;
+    if (e.homeX>route().herd.brink) return false;
+    if (s.herdDone) {
+      e.gone=true;
+      return true;
+    }
+    if (s.trip!=="herd") return false;
+    const h=herd(tickCount-s.takeoff);
+    const dx=h.x+57-(e.x+e.w/2);
+    if (dx<-212) return false;
+    e.speed=e.downwardForce=0;
+    e.facing=-1;
+    e.pose=dx<-100?2:5;
     e.phase="recover";
-    e.timer=38;
+    if (dx<0) return true;
+    if (!e.trampled) {
+      e.trampled=tickCount;
+      for (let i=-3;i<=3;i++) addEffect("puff",e.x+22,532,i*1.6,-2,11,"#ffe0ab");
+    }
+    const t=tickCount-e.trampled;
+    const flight=clamp((t-8)/53,0,1);
+    e.y=536-e.h-233*4*flight*(1-flight);
+    if (t>64) e.gone=true;
     return true;
+  }
+  function drawRookie(e,v) {
+    const t=tickCount-e.trampled, air=clamp((t-8)/53,0,1);
+    const squash=progress(t,0,4)-progress(t,8,13);
+    const x=e.x+e.w/2-v.x, y=e.y+e.h-v.y;
+    ctx.save();
+    ctx.translate(x-74*air,y);
+    ctx.scale(1+.6*squash,1-.79*squash);
+    ctx.translate(0,-e.h/2);ctx.rotate(-2*PI*air);ctx.translate(-x,-y+e.h/2);
+    drawBody(e,v);
+    ctx.restore();
+    if (t>12 && t<48) for(let i=-1;i<=1;i++) {
+      ctx.save();glint(x-74*air+i*26,y-e.h-12+8*sin(i+t*.3),9,"#ffed7e",1);ctx.restore();
+    }
   }
 
   // Drawing helpers shared by the cached valley floor and moving wildlife.
@@ -236,7 +362,7 @@ const Volcano = (() => {
   // walkable edge again for the gold rim and scalloped layers of turf.
   function cliff(bank) {
     const {left:l,right:r,top}=bank;
-    const hot=l>=1820 && l<2790 || l>=3360 && l<3870;
+    const hot=l>=2720 && l<3690 || l>=4260 && l<4770;
     const edge=new Path2D();
     for (let x=l;x<r;x++) edge.lineTo(x,ground(x));
     edge.lineTo(r,ground(r-1));edge.lineTo(r,675);edge.lineTo(l,675);edge.closePath();
@@ -324,13 +450,13 @@ const Volcano = (() => {
     const s=state();
     g=buffer(collision.width,collision.height);
     g.imageSmoothingQuality="high";
-    const grove=[[1,27,227],[3,294,84],[1,336,78],[2,661,117],[3,759,89],[1,1295,111],
-      [2,1448,122],[3,1517,66],[3,1862,106],[3,2105,52],[3,2834,79],[1,2924,114],[2,3175,79],
-      [3,3928,100],[2,4121,140],[1,4337,141],[1,4658,129],[2,4791,96],[1,5354,214]];
+    const grove=[[1,27,227],[3,294,84],[1,336,78],[2,661,117],[3,759,89],[1,1200,141],[1,1989,113],
+      [2,2304,88],[3,2495,66],[3,2762,106],[3,3005,52],[3,3734,79],[1,3824,114],[2,4075,79],
+      [3,4828,100],[2,5021,140],[1,5237,141],[1,5558,129],[2,5691,96],[1,6254,214]];
     for (const [id,x,w] of grove) plant(id,x,ground(x)+6,w,w*(id===1 ? 1.15 : .77),x%3===0);
     // The same face on the notice and on the three-horn's back. Stamp
     // the poster once, so the paper and portrait scroll as a single prop.
-    local(1246,353,()=>{
+    local(1903,353,()=>{
       timber(-10,-21,20,219);
       box(-61,-12,122,142,"#814435",4,ink,3);
       for (const y of [-6,39,84]) timber(-58,y,116,42);
@@ -346,7 +472,7 @@ const Volcano = (() => {
     },.93,-.06);
     for (const [l,r,h] of route().crowns) {
       const x=(l+r)/2;
-      plant(0,x,ground(x)+11,r-l+85,ground(x)+25-h,x===4320);
+      plant(0,x,ground(x)+11,r-l+85,ground(x)+25-h,x===5220);
       // Glossy leaf ledges. Match the two ends to the soft landing strip.
       local(l,h,()=>{
         box(0,0,r-l,15,"#205541",7);
@@ -360,14 +486,16 @@ const Volcano = (() => {
         for (const x of [4,r-l-5]) blossom(x,0);
       });
     }
+    ridge(408,423,1435);
+    ridge(477,378,1435);
     s.banks.forEach(cliff);
-    fossil(279,601,.81);fossil(1280,616,1.06);fossil(3007,611,.91);fossil(4440,605,.87);
+    fossil(279,601,.81);fossil(1310,616,1.06);fossil(3907,611,.91);fossil(5340,605,.87);
     for (const [l,r,h] of route().clouds) cloud(l,r,h);
-    for (const [id,x,w] of [[2,90,305],[3,525,175],[2,926,182],[2,1438,194],[3,1947,108],
-      [3,2218,147],[2,2930,224],[2,4060,251],[3,4630,160],[2,5220,204]]) {
+    for (const [id,x,w] of [[2,90,305],[3,525,175],[2,926,182],[3,1555,213],[2,2338,194],[3,2847,108],
+      [3,3118,147],[2,3830,224],[2,4960,251],[3,5530,160],[2,6120,204]]) {
       plant(id,x,727,w,w*.83,x%2===0);
     }
-    oval(5065,488,186,11,"#18373e70");
+    oval(5965,488,186,11,"#18373e70");
     const result=g.canvas;
     g=ctx;
     return result;
@@ -551,14 +679,17 @@ const Volcano = (() => {
 
   function station() {
     // An elevated cableway with hanging, ore-filled Grabwell carts.
-    const end=2215;
-    for (const x of [975,1515,end]) {
-      const y=274-(x-975)*.114;
+    const start=1620,end=3115;
+    // Leave open sky between the carts and the top of Momo's arc.
+    const cable=x=>119-(x-start)*.031;
+    const towers=[start,2505,end];
+    for (const x of towers) {
+      const y=cable(x), height=ground(x)-y;
       local(x,y,()=>{
         for (const f of [-1,1]) {
-          local(f*18,0,()=>timber(-7,0,14,320),1,-f*.08);
+          local(f*18,0,()=>timber(-7,0,14,height+12),1,-f*.08);
         }
-        for (let i=0;i<4;i++) {
+        for (let i=0;i*71<height;i++) {
           const w=21+i*5;
           line("M"+(-w)+" "+(i*71+7)+" l"+(w*2)+" 71 m0 -71 l"+(-w*2)+" 71","#60333a",10);
           line("M"+(-w)+" "+(i*71+7)+" l"+(w*2)+" 71 m0 -71 l"+(-w*2)+" 71","#c47b46",5);
@@ -567,11 +698,11 @@ const Volcano = (() => {
         box(-35,-17,70,16,"#654457",5,ink);
       });
     }
-    for (const dy of [-8,5]) line("M975 "+(274+dy)+" L2215 "+(132.64+dy),"#512c40",4);
-    for (const x of [975,1515,end]) pulley(x,274-(x-975)*.114,23);
+    for (const dy of [-8,5]) line("M"+start+" "+(cable(start)+dy)+" L"+end+" "+(cable(end)+dy),"#512c40",4);
+    for (const x of towers) pulley(x,cable(x),23);
     for (let i=0;i<4;i++) {
       const t=frac(tickCount/752+i*.25);
-      const x=mix(975,end,t),y=274-(x-975)*.114;
+      const x=mix(start,end,t),y=cable(x);
       local(x,y,()=>{
         g.globalAlpha=ease(t*27)*ease((1-t)*27);
         line("M0 0 L-5 28 L-29 49 M-5 28 L26 49","#3f273a",4);
@@ -579,7 +710,7 @@ const Volcano = (() => {
         local(-36,35,()=>paintMineCart(0,0,tickCount*.05),.78);
       },1,.065*sin(tickCount*.04+i));
     }
-    local(974,535,()=>{
+    local(start,535,()=>{
       shape("M-151 16 L-142 -86 -128 -88 -124 -148 -83 -195 -59 -190 -47 -220 25 -225 55 -196 81 -203 125 -143 151 1Z",
         tone(-221,2,"#b7654e","#79384a","#452641"),"#512d40",4);
       shape("M-147 0 L-116 -131 -70 -186 -91 -32Z M66 -156 L111 -130 141 -19 88 -78Z","#e08653");
@@ -607,7 +738,7 @@ const Volcano = (() => {
         drawGrabwellPlate(x+23,y+26);
       }
     });
-    local(2176,355,()=>{
+    local(3076,355,()=>{
       timber(-8,-117,16,163);
       box(-65,-136,130,54,"#783840",5,ink,3);
       box(-60,-130,120,42,"#914334",4,"#f8c872",2);
@@ -617,13 +748,39 @@ const Volcano = (() => {
     });
   }
 
+  function framing() {
+    const s=state(),t=tickCount-s.takeoff;
+    if(s.trip==="herd") return progress(t,stampede.throw-36,stampede.land);
+    if(s.scene==="memory") return 1-progress(s.age,228,280);
+    return 0;
+  }
+  function wishZoom() {
+    const s=state();
+    return s.scene==="wish" ? progress(s.age,0,44)-progress(s.age,197,244) : 0;
+  }
+  function zoom() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return 1;
+    const s=state();
+    const wish=wishZoom();
+    const memory=s.scene==="memory" ? progress(s.age,0,46)-progress(s.age,228,280) : 0;
+    const approach=s.trip==="arrival"?progress(tickCount,29,94):1;
+    return 1+.18*approach*(1-progress(cx(),1390,1890))+.54*wish+.46*memory;
+  }
+  function camera(view) {
+    // Keep the whole launch arc on screen. Look back at the friends
+    // on the other bank before easing forward to the first vent.
+    const back=framing(), wish=wishZoom();
+    view.x=clamp(cx()-view.w*(.35+.42*back-.065*wish),0,collision.width-view.w);
+    view.y=(675-view.h)*(.84-.14*back-.16*wish);
+  }
   function landscape(view) {
     g=ctx;
     g.save();
     g.lineJoin=g.lineCap="round";
+    g.translate(0,-view.y);
     summit(view);
     g.translate(-view.x,0);
-    if (view.x<2350) station();
+    if (view.x<3250 && view.x+view.w>1450) station();
     const s=state();
     const visible=p=>p.right>view.x && p.left<view.x+view.w;
     for (const p of s.pools) if (visible(p)) pool(p);
@@ -636,8 +793,6 @@ const Volcano = (() => {
       }
       g.globalAlpha=1;
     }
-    // On a return visit keep the patrol visible in front of the grazers.
-    if (view.x<1500 && s.herdDone) family();
     g.restore();
   }
 
@@ -663,14 +818,17 @@ const Volcano = (() => {
 
   // A rocking frill and swinging tail counterbalance each stride. When
   // the calf copies the pillow pose, the feet stick out to either side.
-  function threeHorn(x,size,coat,speed,dip,bob,clock,flop=0) {
+  function threeHorn(x,size,coat,speed,dip,bob,clock,{flop=0,y=536,dir=1,worry=0,joy=0}={}) {
     const green=["#95ffd6","#34c5ac","#147987","#184459"];
     const gold=["#ffed89","#ffae3b","#d65c41","#6c3340"];
     const lilac=["#efa2ec","#b068c6","#7451a3","#44304b"];
-    const [light,skin,shade,rim]=[green,gold,lilac][coat];
+    const sky=["#bdf8ff","#53afe5","#3c69ac","#333764"];
+    const apricot=["#ffe4ac","#ff916c","#c34d62","#68334c"];
+    const [light,skin,shade,rim]=[green,gold,lilac,sky,apricot][coat];
     const baby=size<.7, nod=(1-speed)*(sin(clock*.047)+1)/2;
     const stride=clock*.32;
-    local(x,ground(x),()=>{
+    local(x,y,()=>{
+      g.scale(dir,1);
       oval(1,0,88,8,"#32193863");
       const sink=20*dip+26*flop+bob;
       function leg(hip,offset,far) {
@@ -712,47 +870,129 @@ const Volcano = (() => {
         local(50,0,()=>shape(horn,ivory,rim,4),baby?.3:.55,-.2);
         local(8,-22,()=>shape(horn,ivory,rim,2.8),baby?.5:1);
         oval(56,8,2.2,3.1,rim);
-        brightEye(16,2,flop>.2 || clock%168<7,baby?1.34:1);
-        line("M5 -11 q5 -6 10 -5",rim,2);
-        line("M28 13 Q40 26 61 17",rim,2.3);
-        if (speed<.5 && !baby) local(55,19,()=>{
+        brightEye(16,2,joy>.65 || flop>.2 || clock%168<7,(baby?1.34:1)+.18*worry);
+        local(11,-13,()=>line("M-6 2 q5 -6 10 -5",rim,2),1,-.64*worry);
+        if (worry>.4) {
+          oval(39,18,6,3+3*worry,rim);
+          local(-2,-7+12*frac(clock/29),()=>{
+            shape("M0 -8 Q-10 6 0 7 Q10 6 0 -8","#83e7ff","#3c4980",1.8);
+          });
+        } else line("M28 13 Q40 26 61 17",rim,2.3);
+        if (speed<.5 && !baby && worry<.3 && joy<.15) local(55,19,()=>{
           shape("M0 0 Q21 -13 34 -3 Q13 4 0 0 M4 0 Q20 -1 22 15 Q7 11 4 0","#acd738","#365036",2);
         },1,sin(clock*.17)*.25);
-      },baby?1.07:1,.42*nod*(1-dip)-.12*speed-.16*dip);
-    },size,Math.atan2(ground(x+14)-ground(x-14),28));
+      },baby?1.07:1,.42*nod*(1-dip)*(1-worry)-.12*speed-.16*dip-.26*worry-.3*joy);
+    },size);
   }
 
-  function invitation(x,y) {
-    local(x,y+4*sin(tickCount*.1),()=>{
-      oval(0,0,15,15,"#42223d","#ffdd74",2);
-      line("M0 -8 V7 M-6 1 L0 7 L6 1","#fffada",3);
-    });
-  }
-
-  function family() {
-    const s=state(), running=s.trip==="herd";
-    const t=running?tickCount-s.takeoff:s.herdDone?236:0;
-    const h=herd(t), wait=nearHerd()?s.wait:0;
-    const flop=running?1-ease((t-16)/19):ease((wait-2)/13);
-    const calf=h.x-188+54*ease((t-60)/163);
-    const clock=tickCount;
-    if (t>0) {
-      const chase=h.x-309-450*(1-ease(t/90));
-      const trot=t<50 ? ease(t/15) : h.speed;
-      threeHorn(chase,.74,2,trot,0,cos(clock*.32)*trot*3,clock+5);
+  // A pair of shallow grassy ridges keeps the small ones visible
+  // between the frills. As the herd wheels round, they run in the lee
+  // of the big green three-horn and stay back from the hot bank.
+  const grazers=[
+    // resting x, height, coat, far lane, facing
+    [560,.69,3,1,1],[698,.81,2,1,1],[826,.58,1,1,-1],[946,.8,0,1,1],
+    [1080,.76,4,1,-1],[1192,.54,3,1,1],[1302,.8,1,1,1],
+    [510,.91,2,0,1],[766,.92,4,0,1],[911,.62,2,0,-1],[1048,1.01,3,0,1],
+    [1220,.64,1,0,-1],[1351,.97,0,0,1]
+  ];
+  function ridge(y,left,right) {
+    const d="M"+(left-38)+" 536 Q"+(left+9)+" "+y+" "+(left+152)+" "+y+
+      " H"+(right-101)+" Q"+right+" "+y+" "+(right+87)+" 536 Z";
+    g.save();
+    shape(d,tone(y,536,"#dfee73","#7eac44","#39714e"),"#45574a",3);
+    g.clip(new Path2D(d));
+    for(let i=0;i<148;i++) {
+      const x=left-32+chance(i+816)*(right-left+111), b=mix(y,536,chance(i+94));
+      oval(x,b,3+chance(i+82)*15,1.6,i%2?"#dcf5686e":"#326b4964");
+      if(i%12===0) local(x,b,()=>blossom(0,0),.32);
     }
-    threeHorn(calf,.57,1,h.speed,0,-h.bob,clock+80,flop);
-    threeHorn(h.x,1,0,h.speed,h.dip,h.bob,clock);
-    if (running) {
-      heart(calf+10,449,t/62);
-      for (const e of enemies) {
-        if (e.x<1300 && e.phase==="recover" && e.y<536-e.h-4) word("!",e.x+20,e.y-13,23,"#ffe15b",ink);
+    g.restore();
+    for(let x=left+141;x<right-81;x+=8) {
+      const h=chance(x+y)*11;
+      line("M"+x+" "+(y+5)+" l-6 -"+(7+h)+" l9 8 l7 -8",x%3?"#bbdf42":"#8ab933",3);
+    }
+  }
+  function family(v) {
+    const s=state(), clock=tickCount, running=s.trip==="herd";
+    const t=running ? clock-s.takeoff : s.herdDone ? stampede.land+clock-s.landed : 0;
+    const h=herd(t), launch=stampede.throw;
+    const pushing=s.scene==="jostle" || s.scene==="buck";
+    const alarm=pushing ? 1-progress(s.age,15,42) :
+      s.puzzled===null?0:1-progress(clock-s.puzzled,0,43);
+    const shelter=progress(s.wait,0,21);
+    const press=running || s.herdDone ? 0 : Math.max(alarm,progress(cx(),435,571))*(1-shelter);
+    const cheer=progress(t,launch-10,launch+6);
+    const past=v.x+v.w;
+    for (const far of [1,0]) {
+      const y=far?408:477;
+      for(const [i,[rest,size,coat,lane,dir]] of grazers.entries()) {
+        if(lane!==far) continue;
+        const pivot=progress(t,3+i*1.8,68+i*2);
+        const rank=far ? i : i-7;
+        const chase=h.x-(far?1020:1090)+rank*(far?140:156);
+        const aunt=i===7;
+        // The lilac adult kneels first. Her neighbour catches Momo
+        // with a second spring, long before the patrol can see her.
+        const x=aunt ? mix(510,h.x-185,progress(t,0,30)) :
+          mix(rest+(i%2?1:-1)*press*15,Math.max(456+rank*105,chase),pivot);
+        if (x<v.x-128 || x>past+128) continue;
+        const stride=clock+34*i;
+        const speed=Math.max(h.speed,Math.sin(PI*pivot)*.75);
+        const wobble=sin(stride*.32)*3*speed;
+        const lift=aunt ? .72*sin(PI*progress(t,25,43)) : 0;
+        const foot=aunt ? mix(y,536,progress(t,0,28)) :
+          mix(y,mix(far?486:511,536,progress(x,1310,1500)),pivot);
+        const flop=size<.7 && !t ? Math.max(press,progress(sin(clock*.052-i),.48,.97)) : 0;
+        g.save();g.globalAlpha=far?.94:1;
+        threeHorn(x,size,coat,speed,lift,wobble,stride,{y:foot,
+          dir:pivot>.08?1:dir,worry:press,flop,joy:cheer});
+        g.restore();
       }
-      if (h.speed>.1) for(let i=0;i<12;i++) {
+    }
+
+    const slump=pushing?sin(PI*progress(s.age,0,14)):0;
+    const resting=!t && !s.wait;
+    const cue=progress(sin((clock-63)*.047),.09,.93);
+    const flop=t?1-progress(t,20,44):Math.max(cue,alarm,shelter);
+    // The calf backs into the shelter of the front legs and flattens.
+    const tuck=progress(cx(),284,455);
+    const calfX=mix(456+204*tuck,h.x-318,progress(t,12,76));
+    const face=t>32?1:-1;
+    // Close the gap with the shoulder, never with the horns.
+    const leader=h.x-14*press;
+    const leaderDip=h.dip+slump+.3*shelter;
+    const mood=Math.max(shelter,t?1-progress(t,49,95):0,cheer);
+    if (resting && press>.45 && !pushing) {
+      PictureCue.rays(leader-67,386,-1.9,.56*press);
+    }
+    for (let i=0;i<3;i++) {
+      const x=mix(889+193*i,h.x-474-165*i,progress(t,26+i*8,124+i*6));
+      if(x<v.x-135 || x>past+135) continue;
+      const baby=i===0;
+      threeHorn(x,baby?.62:i===1?1.02:.88,[3,1,2][i],h.speed,0,
+        h.speed*4*sin(clock*.32+i),clock+41*i,{worry:press,joy:cheer,
+          dir:baby && t<52?-1:1,flop:baby?flop*(1-progress(t,0,26)):0});
+    }
+    threeHorn(leader,1.15,0,h.speed,leaderDip,h.bob,t||clock,
+      {dir:face,worry:press,joy:mood});
+    threeHorn(calfX,.51,1,Math.max(h.speed,4*tuck*(1-tuck)*Number(!t)),0,-h.bob,clock+80,
+      {dir:t>27?1:-1,flop,joy:mood,worry:press});
+    if (s.wait && nearHerd()) {
+      heart(calfX-9,468,s.wait/37);
+      glow(cx(),feet()-17,55,"255,210,78",.66*shelter);
+    }
+    if (pushing && s.age<20) {
+      const kick=sin(PI*s.age/20);
+      for(const [x,y] of [[leader-46,382],[806,342],[1148,392]]) PictureCue.rays(x,y,-1.14,kick*.72);
+    }
+    if (running || s.herdDone) {
+      heart(calfX,458,t/68);
+      heart(h.x+69,394,(t-launch)/120);
+      if (h.speed>.1) for(let i=0;i<22;i++) {
         const z=frac(t/26+i*.32);
-        oval(h.x-(i%2?220:46)-z*116,535-z*(i%3*9+16),z*23,z*14,"rgba(255,212,134,"+(.57*(1-z))+")");
+        oval(h.x-16-i%6*74-z*116,535-z*(i%3*9+16),z*23,z*14,"rgba(255,212,134,"+(.57*(1-z))+")");
       }
-    } else if (!s.herdDone && !wait) invitation(504,397);
+    }
   }
 
   function nest(x,y,front) {
@@ -853,7 +1093,7 @@ const Volcano = (() => {
     const t=tickCount-s.takeoff, age=tickCount-s.landed;
     const flying=s.trip==="flight", arrived=s.flown && s.landed>0;
     const calling=arrived && age<110;
-    nest(3072,508,front);
+    nest(3972,508,front);
     nest(home,y,front);
     if (!front) {
       local(home+64,y-27-4*sin(.107*tickCount)-(calling?Math.abs(sin(age*.16))*13:0),()=>{
@@ -876,40 +1116,135 @@ const Volcano = (() => {
     if (flying) {
       const p=flight(t);
       pterosaur(p.wingX,p.wingY,-.32*sin(PI*clamp(t/49,0,1)),ease((t-26)/16));
-    } else if (!s.flown || cx()<3550) {
-      if (!s.wait) invitation(3072,397);
-      pterosaur(3306+48*sin(tickCount*.024),151+14*sin(tickCount*.05),0,0);
+    } else if (!s.flown || cx()<4450) {
+      pterosaur(4206+48*sin(tickCount*.024),151+14*sin(tickCount*.05),0,0);
     } else if (arrived && age<180) {
       pterosaur(home+age*6,y-41-2.8*age,-.28,ease(1-age/20));
     }
   }
 
   function wildlife(view) {
-    g=ctx;g.save();g.translate(-view.x,0);g.lineJoin=g.lineCap="round";
+    g=ctx;g.save();g.translate(-view.x,-view.y);g.lineJoin=g.lineCap="round";
     if (state().trip==="arrival") pterosaur(cx(),feet()-41,.18,1);
     if (state().arrived && tickCount-state().arrived<163) {
       const t=tickCount-state().arrived;
       pterosaur(147+t*6,ground(147)-41-t*3.5,-.32,1-ease(t/29));
     }
-    if (view.x<1500 && !state().herdDone) family();
-    if (view.x+view.w>2950 && view.x<4110) rookery(false);
+    if (view.x<2050) family(view);
+    if (view.x+view.w>3850 && view.x<5010) rookery(false);
     g.restore();
+    if (state().trip==="herd") {
+      for (const e of enemies) if (e.trampled && !e.gone) drawRookie(e,view);
+    }
   }
   function foreground(view) {
-    g.save();g.translate(-view.x,0);
+    g.save();g.translate(-view.x,-view.y);
     g.lineJoin=g.lineCap="round";
-    if (view.x+view.w>2950 && view.x<4110) rookery(true);
+    if (view.x+view.w>3850 && view.x<5010) rookery(true);
     g.restore();
   }
 
-  function cues() {
-    const s=state(), x=cx();
-    if (player.ride || s.trip || feet()<128) return;
-    if (nearHerd() || atNest()) PictureCue.show("hide",{progress:s.wait/24});
-    else if (s.flown && s.landed && tickCount-s.landed<88) {
-      const age=tickCount-s.landed;
-      PictureCue.heart(540,96-age*.5,21,1-ease(age/88));
-    } else if ((x>2070 && x<2325) || (x>=4490 && feet()>405)) PictureCue.show("leap");
+  // Imagination. The familiar faces become three-horns. In her head,
+  // they make a lane for her and she gets through all by herself.
+  function wish(s,t) {
+    const change=progress(t,73,103), part=progress(t,108,151);
+    const run=progress(t,119,192), x=mix(-212,145,run);
+    // The lane opens toward us. Anchor the receding feet on turf.
+    oval(0,87,302,54,tone(34,127,"#ffefab","#dce55e","#99be48"));
+    for(let i=0;i<32;i++) oval(sin(i*3.47)*211,49+chance(89+i)*70,5,2,"#ffffceaa");
+    for(const dir of [-1,1]) {
+      const at=25+dir*(74+99*part);
+      const size=1-.24*part;
+      const y=81-25*part;
+      g.save();g.globalAlpha*=1-change;
+      Meadow.revelations.foot(s.art.herd[dir===1?1:0],at,y,130,-dir,.035*sin(t/13+dir));
+      g.restore();
+      g.save();g.globalAlpha*=change;
+      threeHorn(at,size,dir===1?0:2,sin(part*PI),.5*part,0,t+dir*11,{y,dir:-dir,joy:part});
+      g.restore();
+    }
+    if (t>116 && t<192) {
+      oval(x,114,50,7,"#5a15384f");
+      PictureCue.actor("run",Math.floor(t/4)%6,x,114,143);
+      for(let i=1;i<=4;i++) oval(x-34-i*10,109-i*2,3+i,2+i,"#ffe5a8b3");
+    } else Meadow.revelations.expression(s,t>178?4:2,x,114-24*sin(PI*progress(t,192,219)),143);
+    if (t>191) heart(x-47,-8,(t-191)/48);
+  }
+
+  // Recognition. When Momo was very small, Mom made herself small
+  // too. The dip, spring and landing repeat the timing of the real ride.
+  function memory(s,t) {
+    const {foot}=Meadow.revelations;
+    const bow=progress(t,81,105), toss=progress(t,122,163);
+    const dip=sin(PI*progress(t,102,138));
+    const ride=progress(t,164,210);
+    const backX=128-94*progress(t,93,136)+66*ride, y=110;
+    const mx=mix(-78,backX-12,toss), my=y-113*toss-82*sin(toss*PI);
+    const kid=progress(t,138,184);
+    const kx=mix(-193,backX-23,kid),ky=y-160*kid-101*sin(kid*PI);
+    const smile=progress(t,145,174);
+    threeHorn(backX,1.32,0,.46*sin(ride*PI),dip,0,t,{y,dir:t<131?-1:1,joy:smile});
+    if (bow<.8) {
+      local(mx,my,()=>{g.scale(1+.2*bow,1-.52*bow);
+        foot(s.art.mum[0],0,0,137,-1,-.06*sin(t/8));
+      });
+    } else foot(s.art.mum[1],mx,my,160-27*toss,-1,.13*sin(PI*toss));
+    if (kid===0) foot(s.art.foal[0],kx,ky-7*Math.abs(sin(t/11)),87);
+    else foot(s.art.foal[1],kx,ky,87,1,2*PI*kid);
+    if(t>177) PictureCue.heart(backX-97,-58-24*ride,23*progress(t,177,195));
+  }
+
+  function reacting() {
+    const s=state();
+    return s.scene || (s.trip==="herd" && tickCount-s.takeoff>=stampede.throw) ||
+      (s.puzzled!==null && tickCount-s.puzzled<58 && !s.trip && player.action==="stand");
+  }
+  function reaction(view) {
+    const s=state(), t=s.age, {expression}=Meadow.revelations;
+    const x=cx()-view.x, y=feet()-view.y;
+    const size=player.h*MOMO.frame/MOMO.box;
+    g=ctx;g.save();g.lineCap=g.lineJoin="round";
+    if (s.trip==="herd") {
+      const leap=(tickCount-s.takeoff-stampede.throw)/(stampede.land-stampede.throw);
+      local(x,y-23,()=>expression(s,leap<.1?5:4,0,23,size),1,.86*(leap-.5));
+    } else if (!s.scene) {
+      expression(s,1,x,y,size);
+    } else if (s.scene==="wish") {
+      expression(s,t<24?2:4,x,y-9*sin(PI*progress(t,7,36)),size);
+    } else if (s.scene==="memory") {
+      const hop=sin(PI*progress(t,202,241));
+      expression(s,t<58?5:t<191?2:t<254?4:2,x,y-20*hop,size,-1);
+      if (hop>0) PictureCue.rays(x+26,y-49-20*hop,-.59,.7*hop);
+      heart(x-31,y-70,(t-213)/67);
+    } else {
+      const u=progress(t,8,s.scene==="buck"?60:33);
+      const turn=s.scene==="buck"?-2*PI*u:-.41*sin(PI*u);
+      local(x,y-20,()=>{
+        if (t<8) g.scale(1.13,.72);
+        expression(s,t<10?5:1,0,20,size);
+      },1,turn);
+    }
+    g.restore();
+  }
+
+  function revelation(view) {
+    const s=state(), scale=VIEW_W/view.w;
+    const x=(cx()-view.x)*scale, y=(feet()-view.y)*scale;
+    if (s.scene==="wish" || s.scene==="memory") {
+      g=ctx;g.save();g.lineCap=g.lineJoin="round";
+      if (s.scene==="wish")
+        Meadow.revelations.thought(s,wish,38,211,{kind:"wish",x:584,y:222,tail:x+47,size:.91});
+      else Meadow.revelations.thought(s,memory,44,226,{kind:"memory",x:500,y:223,tail:x-56,dir:-1,size:.92});
+      g.restore();
+    } else if (s.puzzled!==null && !s.scene && !s.trip && !player.hidden) {
+      const t=tickCount-s.puzzled;
+      if(t<60) {
+        g=ctx;g.save();
+        g.globalAlpha=progress(t,0,7)-progress(t,38,60);
+        word("?",x+21,y-87-6*sin(t/10),34,"#ffef86",ink);
+        g.restore();
+      }
+    }
   }
 
   // The family at the meadow cliff is the one that helps at the lava vents.
@@ -921,5 +1256,6 @@ const Volcano = (() => {
     g=ctx;
     nest(x,y,front);
   }
-  return {load,begin,floor,carrying,step,ride,scatter,landscape,wildlife,foreground,cues,visitor,cradle,plume};
+  return {load,begin,floor,carrying,story,step,ride,scatter,reacting,zoom,camera,
+    landscape,wildlife,foreground,reaction,revelation,visitor,cradle,plume};
 })();

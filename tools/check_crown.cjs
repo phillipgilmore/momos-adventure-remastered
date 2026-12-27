@@ -71,9 +71,10 @@ async function check() {
         expect(endState==="win","Missing ending");
       }
       await startLevel("volcano");
+      const neck=level.dinoRide.back.x0+5;
       let y=240;
-      while(y<400 && !solidAt(4820,y)) y++;
-      player.x=4820-player.w/2;player.y=y-player.h;
+      while(y<400 && !solidAt(neck,y)) y++;
+      player.x=neck-player.w/2;player.y=y-player.h;
       advance(5);
       expect(player.ride==="slide" && Crown.count()===1,"Leaf collected before reaching the neck");
       advance(10);
