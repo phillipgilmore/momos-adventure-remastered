@@ -4,9 +4,13 @@ Ice World keeps the skating, jump distances and two ways out from `32d87ad`. The
 
 ## Choosing a path
 
-The first checkpoint is on snow before the glacier fork. On the high path, hoofprints become two skate marks beside the “Shhh!” sign. Let go to coast past three Grabwell Sleepers.
+The first checkpoint is on snow before the glacier fork. A lost penguin chick joins Momo on either path. Each route has a different pink thought cloud, and a retry skips any guess the player has already seen.
 
-In the tunnel, lanterns hang between the four groups of icicles. Chips fall and a spot lights up on the floor during the existing shiver before an icicle drops.
+On the high path, Momo imagines leapfrogging a Sleeper. Real jumps and noisy hoofbeats wake the patrol. Amber rings mark noise, while two luminous skate tracks follow a quiet glide. The chick teeters on its heels at the lip and gathers courage as Momo coasts.
+
+In the tunnel, Momo imagines icicles bouncing off her pillow pose. The chick catches a ride on her back. Lanterns hang between four groups of icicles. Chips fall and a spot lights up on the floor before each drop. The close-up pauses this cycle so the player keeps the same opening.
+
+On the far bank, the chick nuzzles its parent. Momo remembers her first skate with Mom under the northern lights. In the tunnel version, Mom waits for the last icicle to fall before they set off. The two crossings rejoin before the ski crest, with both exits still available.
 
 The second checkpoint is at the ski crest, giving Momo room to build speed again. To find the other way out, brake on the slope, drop onto the shelf under the jump and walk left toward the steam.
 
@@ -48,10 +52,10 @@ The automated runs use movement keys at 60 ticks per second.
 
 | Run | Result |
 | --- | --- |
-| Glacier to Moon Base | All three Sleepers stayed asleep. Momo cleared the ski jump, touched all four waterfall shelves, escaped the Warden’s patrol and boarded the rocket. The doors opened before liftoff. The run took 2,274 ticks, about 38 seconds. |
-| Tunnel to Lava Cave | Momo passed all four icicle groups, then triggered the collapse. Steering, jumping and braking during the slide left the secret victory intact. The run took 1,911 ticks, about 32 seconds. |
+| Glacier to Moonrise | All three Sleepers stayed asleep. Momo cleared the ski jump, touched all four waterfall shelves, escaped the Warden’s patrol and boarded the rocket. The doors opened before liftoff. The run took 2,845 ticks, about 47 seconds. |
+| Tunnel to Lava Cave | Momo passed all four icicle groups, then triggered the collapse. Steering, jumping and braking during the slide left the secret victory intact. The run took 2,480 ticks, about 41 seconds. |
 | Sound and pursuit | One hoofbeat drew a peek. Sustained noise woke all three Sleepers and Momo was caught. On the next try she woke one, glided away and left him asleep at his new spot. |
-| Checkpoint recovery | Entering the tunnel too early and getting caught on the glacier each returned Momo to the fork. A missed landing on the waterfall returned her to the ski crest. A capture by the Warden returned her to the beacon. She reached Moon Base on the next try. |
+| Checkpoint recovery | Hiding beneath falling ice returned Momo to the fork. A Sleeper capture returned her to the snowy lip, where she could glide or go back to the tunnel. A missed landing on the waterfall returned her to the ski crest. A capture by the Warden returned her to the beacon. She reached Moonrise on the next try. |
 
 The fork restart puts Momo’s centre at x 3360 with her feet at y 470. The ski crest restart puts her at x 6700, y 250. Starting from rest on the island after the jump gave her only nine successful takeoff ticks for the next gap in a movement test. The crest keeps both exits available.
 

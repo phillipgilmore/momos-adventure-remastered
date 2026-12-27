@@ -452,6 +452,21 @@ function meadowCloseup(){
   ]);
 }
 
+// Same boots and knit hat as the skating sheet, including the crown's
+// anchor when she tips an ear or raises a hoof to her chest.
+function winterCloseup() {
+  const listen=(neck,leg,face,tail)=>pose("winter",126,neck,
+    [[10,48,-4],[9,48,1],[-4,52,-5],leg],tail,face);
+  closeup("ice/expressions",[
+    listen([50,-42,10,12],[8,38,6],"idle",-14),
+    listen([48,-44,-11,0],[26,21,10],"run",9),
+    listen([40,-45,-8,-6],[15,27,9],"gasp",16),
+    listen([47,-41,12,23],[13,30,10],"surprise",-21),
+    listen([46,-39,4,38],[-6,21,10],"tender",-24),
+    listen([45,-46,-14,2],[25,19,9],"joy",16)
+  ]);
+}
+
 const outfits=["plain","winter","miner","shades","wings","space","scuba"];
 const requested=process.argv.slice(2);
 const root=join(__dirname,"../art/sprites");
@@ -459,6 +474,7 @@ for (const outfit of requested.length ? requested : outfits) {
   if(outfit==="--poses") continue;
   if (!outfits.includes(outfit)) throw new Error("Unknown outfit: "+outfit);
   if (outfit==="space") moonCloseup();
+  if (outfit==="winter") winterCloseup();
   if (outfit==="plain") meadowCloseup();
   const rows=rowsFor(outfit);
   const frames=rows.map((row,i)=>row.map((frame,j)=>at(224*j,224*i,frame)).join("\n")).join("\n");
@@ -474,6 +490,7 @@ measuring=true;
 for(const outfit of ["plain","winter","space","scuba"]) anchors[outfit]=rowsFor(outfit);
 meadowCloseup();
 moonCloseup();
+winterCloseup();
 const rows=Object.entries(anchors).map(([key,poses])=>
   '  "' + key + '": [\n    '+poses.map(row=>JSON.stringify(row)).join(",\n    ")+'\n  ]');
 writeFileSync(join(__dirname,"../js/crown-poses.js"),

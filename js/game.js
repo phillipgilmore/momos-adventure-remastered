@@ -1234,7 +1234,7 @@ function drawGrabwellCall(text, e, view) {
   ctx.strokeStyle = "#252b23";
   ctx.fillStyle = "#fff1cd";
   const x = e.x + e.w / 2 - view.x;
-  const y = e.y - (level.caldera ? e.pad.top : 0) - 19 - view.y;
+  const y = e.y - (level.caldera || level.glacier ? e.pad.top : 0) - 19 - view.y;
   ctx.strokeText(text, x, y);
   ctx.fillText(text, x, y);
   ctx.restore();
@@ -1351,7 +1351,7 @@ const ENEMIES = {
       e.phase = "patrol";
       e.timer = 0;
       e.walkTicks = 0;
-      if (level.caldera) {
+      if (level.caldera || level.glacier) {
         // Match the Meadow patrol's size relative to Momo. Keep the boots
         // planted and leave the patrol's movement and catch box unchanged.
         const { rookieFrame, player: foal } = LEVELS.meadow;
@@ -1374,7 +1374,7 @@ const ENEMIES = {
       e.hiddenTicks = 0;
       e.seenTicks = 0;
       e.plodTicks = 0;
-      e.pad = { side: 20, top: 16, bottom: 0 };
+      e.pad = level.glacier ? { side: 47, top: 55, bottom: 0 } : { side: 20, top: 16, bottom: 0 };
       (shared.wardens ??= []).push(e);
     },
     tick: tickMineWarden,
@@ -1407,7 +1407,7 @@ const ENEMIES = {
     setup: function (e) {
       // Only the art extends past his original 40px body. The net and
       // trailing scarf stay clear of the contact and hearing tests.
-      e.pad = { side: 20, top: 16, bottom: 0 };
+      e.pad = { side: 39, top: 43, bottom: 0 };
       e.pose = 0;
       e.facing = -1;
       e.asleep = true;
@@ -1850,8 +1850,10 @@ function momoDoing() {
   if (player.downwardForce > 0) return player.action === "skiUp" || player.action === "skiDown" ? "skiDown" : "down";
   if (level.slide) {
     // Coasting quietly or going faster than a trot on a downhill run.
+    // Between the Sleepers show the hoofbeats they hear, even at speed.
     if (player.skiing && player.boarded === null &&
-        ((!keys.left && !keys.right) || Math.abs(player.speed) > level.player.speed + 0.1)) return "glide";
+        ((!keys.left && !keys.right) || (Math.abs(player.speed) > level.player.speed + 0.1 &&
+          !(level.glacier && IceWorld.onCrossing())))) return "glide";
     if (keys.left || keys.right) return "run";
     return keys.down && Math.abs(player.speed) >= 0.5 ? "hide" : "stand";
   }
@@ -3175,7 +3177,9 @@ function icicleNow(spec) {
   const drop = set.floor - set.top - set.length;                 // how far its tip hangs above the floor
   const fall = Math.ceil(Math.sqrt(2 * drop / ICICLE.pull));    // ticks it takes to fall that far
   const grow = spec[1] - ICICLE.shiver - fall - ICICLE.gone;
-  const at = (tickCount + spec[2]) % spec[1];
+  // A close-up on the sheltered approach cannot spend the player's
+  // safe window, or advance an icicle into a different warning phase.
+  const at = (tickCount - (shared.glacier?.pausedTicks || 0) + spec[2]) % spec[1];
   const it = { x: spec[0], y: set.top, length: set.length, warning: 0, falling: false, smashed: false, landed: false };
   if (at < grow) {
     it.length *= 0.2 + 0.8 * at / grow;
@@ -3934,7 +3938,7 @@ function tick() {
   if (level.beachIntro && Beach.reunion()) return;
   if (level.rescue && Sea.story()) return;
   if (level.caldera && Volcano.story()) return;
-  if (level.glacier && IceWorld.secretExit()) return;
+  if (level.glacier && (IceWorld.story() || IceWorld.secretExit())) return;
   if (level.cavern && Cavern.story()) return;
   if (level.lavaRun && LavaRun.story()) return;
   if (level.sanctuary) return Jungle.tick();
@@ -4009,7 +4013,6 @@ function tick() {
   if (level.lasers) tickLasers();
   if (level.lever) tickLever();
   if (level.checkpoints) saveSpot();
-  if (level.glacier) IceWorld.step();
   if (level.cavern) Cavern.step();
   if (level.lavaRun) LavaRun.step();
   if (level.rescue) Sea.step();
@@ -4029,6 +4032,8 @@ function tick() {
     if (level.lifts && !enemies[i].thrusting) carryOnLifts(enemies[i]);
     if (!guard.kind.paint) animate(guard);
   }
+  // Ice reacts to the noise of this landing and the patrol's actual response.
+  if (level.glacier) IceWorld.step();
   if (!riding && !scripting && !endState && level.heat?.mode==="beach") Beach.heat();
 }
 
@@ -4353,6 +4358,7 @@ function draw() {
   }
   if (shared.geode?.scene==="gate") Ruby.depart(view);
   else if (level.caldera && Volcano.reacting()) Volcano.reaction(view);
+  else if (level.glacier && IceWorld.reacting()) IceWorld.reaction(view);
   else if (level.cavern && Cavern.winter()) Cavern.drawWinter(view);
   // Her pillow pose is already low. Let the hard hat peek out of the ore.
   else drawMomo(oreCover ? { ...view, y: view.y - (player.hidden ? 7 : 18) } : view);
@@ -4361,6 +4367,7 @@ function draw() {
   if (level.beachIntro) Beach.foreground(view);
   if (level.rescue) Sea.foreground(view);
   if (level.caldera) Volcano.foreground(view);
+  if (level.glacier) IceWorld.passenger(view);
   if (level.cavern) Cavern.foreground(view);
   if (level.lavaRun) LavaRun.foreground(view);
   const startled = age - RUBY_STORY.walk;
@@ -4380,7 +4387,7 @@ function draw() {
   if (level.beachIntro) Beach.cues();
   else if (level.rescue) Sea.cues();
   else if (level.caldera) Volcano.revelation(view);
-  else if (level.glacier) IceWorld.cues();
+  else if (level.glacier) IceWorld.cues(view);
   else if (level.cavern) Cavern.cues();
   else if (shuttle) {
     const x=player.x+player.w/2;

@@ -5,31 +5,143 @@ const IceWorld = (() => {
   const ink = "#162c68", brass = "#ffd77b";
   const state = () => shared.glacier;
   const middle = () => player.x + player.w / 2;
+  const feet = () => player.y + player.h;
   const ease = v => { const t=clamp(v,0,1); return t*t*(3-2*t); };
+  const mix = (a,b,u) => a+(b-a)*u;
+  const progress = (t,a,b) => ease((t-a)/(b-a));
   let g;
 
-  function load(retry) {
-    // A retry keeps the static landscape, but resets all cues and actors.
-    const old=state();
-    if (retry && old) return [old.falls,old.bay,old.spruce,old.land];
-    const {falls,bay,spruce}=level.glacier;
-    return Promise.all([loadImage(falls),loadImage(bay),loadImage(spruce)]);
+  async function load(retry) {
+    // Carry the lesson across retries, never the patrol or a running scene.
+    if (retry && state()) {
+      const {falls,bay,spruce,land,art,seen,remembered,crest}=state();
+      return {falls,bay,spruce,land,art,seen,remembered,crest};
+    }
+    const files=level.glacier;
+    const [falls,bay,spruce,mum,lost,faces]=await Promise.all([
+      files.falls,files.bay,files.spruce,"art/leaf/mother.webp","art/meadow/lost.webp",
+      "art/ice/expressions.svg"
+    ].map(path=>loadImage(path)));
+    return {falls,bay,spruce,art:{...Meadow.revelations.family(mum,lost),faces}};
   }
 
-  function begin([falls,bay,spruce,land]) {
-    const s=shared.glacier={falls,bay,spruce,glideAt:null,flag:savedSpot?.spot[0],flagAt:null,slide:null};
-    s.land=land || paintTerrain();
+  function begin(loaded) {
+    const s=shared.glacier={seen:new Set(),...loaded,flag:savedSpot?.spot[0],flagAt:null,slide:null,
+      scene:null,age:0,crest:false,puzzled:loaded.crest?0:null,startled:null,pausedTicks:0,
+      route:loaded.crest?"ridge":null,passengerAt:null,metAt:0,
+      chick:4269,coast:0,crossed:false,tracks:[],beats:[]};
+    if (s.remembered) {
+      s.chick=5952;
+      s.crossed=true;
+    }
+    s.land=loaded.land || paintTerrain();
     s.lights=northernLights();
+    s.sleepers=enemies.filter(e=>e.kind===ENEMIES.sleeper);
     s.crew=enemies.filter(e=>e.homeX>10580 && (e.kind===ENEMIES.rookie || e.kind===ENEMIES.caveWarden));
     for (const guard of s.crew) guard.facing=-1;
+    // A capture still ends the attempt. Take the next one from the
+    // snowy lip, with room to look, build speed or turn back to the fork.
+    if (loaded.crest) {
+      player.x=4214-player.w/2;
+      player.y=120-player.h;
+    }
+  }
+
+  const onCrossing=()=>middle()>=4290 && middle()<5840 && feet()<400;
+  const duration={wish:248,memory:318};
+  function scene(name) {
+    const s=state();
+    s.scene=name;
+    s.age=0;
+    player.squash=0;
+    player.facing=name==="wish"?1:-1;
+    jumpHeld=keys.up;
+  }
+
+  // Both close-ups start on snow. Keep the player's speed through the
+  // first one, so holding Right resumes the same run down the bank.
+  function story() {
+    const s=state();
+    if (!s.scene) return false;
+    const t=++s.age, memory=s.scene==="memory";
+    s.pausedTicks++;
+    jumpHeld=keys.up;
+    if (t===28) playEffect("art/meadow/pip.mp3");
+    if (memory && t===76) playEffect("art/cave/chime.mp3");
+    if (!memory && s.route==="tunnel" && t===130) playEffect("art/cave/bounce.mp3");
+    if (memory && t===245) playEffect("art/meadow/answer.mp3");
+    if (t>=duration[s.scene]) {
+      s.scene=null;
+      if (memory) {
+        s.remembered=true;
+        player.speed=0;
+      }
+      animateMomo();
+    }
+    tickEffects();
+    return true;
   }
 
   function step() {
     const s=state(),x=middle();
-    if (s.glideAt===null && x>=3830 && x<4420 && player.y<285) s.glideAt=tickCount;
     if (savedSpot && savedSpot.spot[0]!==s.flag) {
       s.flag=savedSpot.spot[0];
       s.flagAt=tickCount;
+    }
+    if (endState==="caught" && s.route==="ridge" && s.sleepers.some(e=>!e.asleep && touching(e,player))) {
+      s.crest=true;
+    }
+    if (endState || s.remembered || x>6240) return;
+    // Choose at the landing, never just by horizontal position. A player
+    // can still backtrack from the crest to the sheltered lower path.
+    if (!player.downwardForce && !s.crossed) {
+      const route=feet()===120 && x>=4160 && x<4300 ? "ridge" :
+        feet()===600 && x>=3820 && x<4310 ? "tunnel" : null;
+      if (route && route!==s.route) {
+        const first=!s.route;
+        s.route=route;
+        s.metAt=tickCount;
+        s.passengerAt=null;
+        s.chick=route==="ridge"?4269:Math.max(3908,x+48);
+        if (first && !s.seen.has(route) && (route==="ridge" || x<4180)) {
+          s.seen.add(route);
+          scene("wish");
+          return;
+        }
+        if (route==="tunnel") s.puzzled=tickCount;
+      }
+    }
+    if (!s.route) return;
+    if (s.route==="tunnel") {
+      if (s.passengerAt===null && x>=3860) s.passengerAt=tickCount;
+      if (x>=5850 && !player.downwardForce && feet()===600) s.crossed=true;
+      if (s.crossed && x>=6030 && !player.downwardForce) scene("memory");
+      return;
+    }
+    if (x<4100) return;
+    const awake=s.sleepers.some(e=>!e.asleep);
+    if (s.sleepers.some(e=>!e.asleep && e.wokeAt===tickCount)) {
+      if (s.startled===null || tickCount-s.startled>90) playEffect("art/fall/wake.mp3");
+      s.startled=tickCount;
+    }
+    const quiet=onCrossing() && player.action==="glide" && !player.loud && player.speed>1;
+    if (quiet) {
+      s.coast+=player.speed;
+      s.tracks.push({x,y:feet()+Math.max(0,groundGap(player)),at:tickCount});
+    } else if (onCrossing() && player.loud && (player.loud>1 || tickCount%9===0)) {
+      s.beats.push({x,y:feet(),at:tickCount,thump:player.loud>1});
+    }
+    while (s.tracks.length && tickCount-s.tracks[0].at>25) s.tracks.shift();
+    while (s.beats.length && tickCount-s.beats[0].at>24) s.beats.shift();
+
+    // A few steps, then the chick skates on its heels. It balks at a
+    // shout, but ventures further as Momo learns to travel quietly.
+    if (s.chick<4440) s.chick=Math.min(4440,s.chick+(s.chick<4300?2.6:5));
+    if (s.coast>60 && !awake) s.chick=Math.max(s.chick,Math.min(x+78,s.chick+11,5810));
+    if (onCrossing() && x>=5800 && s.coast>60 && !awake) s.crossed=true;
+    if (s.crossed) {
+      s.chick=Math.min(5952,s.chick+9);
+      if (feet()===600 && !player.downwardForce && x>=5840 && !awake && s.chick===5952) scene("memory");
     }
   }
 
@@ -88,9 +200,13 @@ const IceWorld = (() => {
     return true;
   }
 
+  function focus() {
+    const {scene,age}=state();
+    return scene ? progress(age,0,50)-progress(age,duration[scene]-51,duration[scene]) : 0;
+  }
   function zoom() {
     const a=state().slide;
-    return a?1+1.36*ease((tickCount-a.start)/56):1;
+    return a?1+1.36*ease((tickCount-a.start)/56):1+1.25*focus();
   }
 
   // Frame the two high jumps before take-off. Follow the route, so the
@@ -285,37 +401,6 @@ const IceWorld = (() => {
     }
   }
 
-  function sign(x,y,kind,width) {
-    local(x,y,()=>{
-      const w=width/2;
-      box(-7,-71,14,73,3,"#995342","#4b2843",3);
-      box(-4,-52,4,48,2,"#efaa57");
-      box(-w,-109,width,61,8,"#502941",ink,3);
-      box(3-w,-106,width-6,53,6,shade(-104,-53,"#ffec9d","#f7ae55","#dc7840"),"#ffcb67",2);
-      for (const side of [-1,1]) oval((w-10)*side,-80,2.5,2.5,"#663a40");
-      local(0,-78,()=>{
-        const paint="#522443";
-        if (kind==="moon") {
-          path("M-23 -18 A18 18 0 1 0 -12 11 Q-36 11 -23 -18Z","#fff5b5",paint,2);
-          line("M5 0 H36 M25 -11 L36 0 L25 11",paint,5);
-        } else if(kind==="falls" || kind==="jump") {
-          line(kind==="falls" ? "M-47 16 h32 v-11 h23 v-12 h23 v-11 h17" :
-            "M-45 16 Q-18 17 -9 5 M13 8 H44",paint,4);
-          line("M-29 4 Q-23 -14 7 -14 M-3 -20 L7 -14 L-2 -6",paint,3);
-        } else if(kind==="quiet") {
-          line("M-32 12 H19 Q27 12 31 6 M-30 2 H22",paint,3);
-          word("z",0,-9,17,paint);
-          word("Z",15,-15,19,paint);
-        } else {
-          line("M-43 -2 h22 m-17 8 h17 m-9 8 h9",paint,3);
-          line("M-9 -17 V7 M-19 -3 L-9 8 L1 -3 M-19 15 H2",paint,4);
-          box(20,-10,6,23,1,paint); box(32,-10,6,23,1,paint);
-        }
-      });
-      snow(-w+2,-109,width-4);
-    });
-  }
-
   function tunnel() {
     // The lamps light safe pockets between the four groups of falling teeth.
     g.save();
@@ -391,11 +476,17 @@ const IceWorld = (() => {
       [2,8189,745,165],[2,8699,740,161],[2,9363,750,169],[2,10907,755,203],
       [2,11625,734,172]]) prop(id,x,y,w,x%2===1);
 
-    sign(245,220,"brake",136);
-    sign(4232,120,"quiet",107);
-    sign(6706,250,"jump",132);
-    sign(8095,520,"moon",124);
-    sign(9257,530,"falls",137);
+    // Mark the takeoffs with the same expedition lamps as the tunnel.
+    // Only the crescent gives away the destination of the last climb.
+    for(const [x,y] of [[245,220],[6706,250],[8095,520],[9257,530]]) local(x,y,()=>{
+      box(-5,-70,10,71,4,"#ae6345",ink,2);
+      box(-3,-70,3,63,1,"#ffca73");
+      if (x===8095) {
+        oval(0,-70,24,24,ink,brass,3);
+        path("M4 -86 A16 16 0 1 0 15 -66 Q-6 -62 4 -86Z","#fff4b3");
+        snow(-20,-92,40);
+      } else lantern(0,-72,1);
+    });
     // Small hoofprints become a pair of uninterrupted, polished lines.
     for (let i=0;i<6;i++) local(4248+i*11,127+5*(i%2),()=>{
       g.rotate(1.24);
@@ -597,6 +688,150 @@ const IceWorld = (() => {
     });
   }
 
+  // A chick that still has its down. The parent has the same sweep of
+  // dark feathers, with gold along the cheeks instead of a tousled tuft.
+  function penguin(x,y,dir,adult,lean,joy,flap) {
+    const t=tickCount, rim="#172353", orange="#ff992b";
+    const coat=adult?"#16265a":"#697eac";
+    local(x,y,()=>{
+      g.scale(dir,1);
+      oval(0,0,25,4,"#0f2c885a");
+      for (const side of [-1,1]) local(side*10,-3,()=>{
+        g.rotate(side*.12-.45*lean);
+        path("M-7 -1 Q-5 -11 3 -7 Q17 -8 15 0 Q4 4 -6 2Z",orange,rim,2);
+      });
+      g.translate(0,-5);g.rotate(lean*.32);
+      const wing=side=>local(side*15,-29,()=>{
+        g.rotate(-side*(.4+flap*1.12+.09*sin(t*.34)));
+        path("M-6 0 Q0 -10 7 0 Q11 12 2 30 Q-7 30 -6 0Z",coat,rim,2.5);
+        line("M-3 4 Q-3 20 1 24","#9ee0f9",1.5);
+      });
+      wing(1);
+      g.scale(1,(adult?1.31:1)+.025*sin(t/11));
+      path("M-18 -34 Q-33 2 1 0 Q34 0 19 -34Z",shade(-32,0,coat,"#354875"),rim,2.5);
+      oval(5,-17,15,16,shade(-31,0,adult?"#ffae25":"#c4e9fa","#fffbef","#afaedc"));
+      local(0,-38,()=>{
+        g.rotate(.09*sin(t/18)+.12*joy);
+        if (!adult) path("M-9 -15 Q-14 -30 -1 -20 Q3 -33 5 -16",coat,rim,2.5);
+        oval(0,0,22,19,shade(-19,19,"#4960a0","#182350","#332e59"),rim,2.3);
+        if (adult) path("M-18 -1 Q-15 16 0 15 L-3 9 Q-10 6 -10 -2 Q-14 -11 -18 -1Z",brass);
+        else path("M-12 12 Q-20 -5 -8 -10 Q-1 -13 6 -6 Q17 -15 20 -3 Q24 16 3 17Z",
+          shade(-13,17,"#d5eafa","#fffdfa","#f9e4d1"));
+        const blink=joy || (t+(adult?61:0))%124<6;
+        for (const eye of [0,14]) {
+          const ex=adult?eye+5:eye-3;
+          if (adult && eye) continue;
+          if (blink) local(ex,1,()=>line("M-4 0 Q0 -7 4 0",adult?"#ffefe0":rim,2.4));
+          else {
+            oval(ex,0,3.6,5,"#211734",adult?"#93ace0":null,1);
+            oval(ex-1,-2,1.45,1.7,"#fff");
+          }
+        }
+        path(adult?"M15 1 Q29 0 33 6 L17 8Z":"M3 5 Q9 0 14 5 L8 10Z",orange,rim,1.6);
+        line("M-16 -9 Q-9 -18 0 -16","#99caf4",2);
+      });
+      wing(-1);
+    },adult?1.04:.74);
+  }
+
+  // Stay on the same ribbons of ice as Momo and hop across the seams.
+  function chickFeet(x) {
+    if (x<=4300) return 120;
+    if (x<4540) return mix(120,230,(x-4300)/240);
+    if (x<4940) return 230+(x-4540)/40;
+    if (x<5020) return mix(240,285,(x-4940)/80)-23*sin(PI*(x-4940)/80);
+    if (x<5420) return 285+(x-5020)/40;
+    if (x<5500) return mix(295,340,(x-5420)/80)-23*sin(PI*(x-5420)/80);
+    if (x<=5810) return 340+(x-5500)/34;
+    const u=(x-5810)/142;
+    return 349+251*u*u-50*sin(u*PI);
+  }
+
+  // A stamping hoof throws warm sound ripples. The two thin ribbons
+  // only grow from quiet motion and follow the ice over both drops.
+  function crossing() {
+    const s=state(),t=tickCount;
+    for (const beat of s.beats) {
+      const f=(t-beat.at)/25, r=(beat.thump?151:78)*f+4;
+      local(beat.x,beat.y,()=>{
+        g.globalAlpha=1-f;
+        oval(0,0,r,r*.23,null,"#fb742c",4);
+        oval(0,-2,r,r*.23,null,"#fff59a",2);
+        for (const d of [-1,1]) {
+          g.beginPath();g.arc(0,0,r,-2.75,-1.92);
+          paint(null,"#ff9a47",5);
+          paint(null,"#fffbc3",2);g.scale(-1,1);
+        }
+      });
+    }
+    for (let i=1;i<s.tracks.length;i++) {
+      const a=s.tracks[i-1],b=s.tracks[i];
+      if (b.at-a.at>1) continue;
+      const f=(t-b.at)/26;
+      local(b.x,b.y,()=>{
+        g.globalAlpha=1-f;
+        for(const dy of [0,5]) {
+          g.beginPath();g.moveTo(0,dy);g.lineTo(a.x-b.x,a.y-b.y+dy);
+          paint(null,dy?"#b271fc":"#0cf8ee",6);
+          paint(null,"#f0ffff",2);
+        }
+        if (!(b.at%4)) glint(0,-5-f*(13+19*chance(b.at)),4+3*sin(f*PI),"#ecffff",1-f);
+      });
+    }
+    const home=s.crossed && (s.route==="tunnel" || s.chick>=5952);
+    const tHome=s.scene==="memory"?s.age:0;
+    const cuddle=home ? progress(tHome,4,38)+(s.remembered?1:0) : 0;
+    const x=(home?5952:s.chick)-14*cuddle;
+    const skating=!home && ((x>4300 && x<4440) || (x>=4440 && s.coast>60 && !s.sleepers.some(e=>!e.asleep)));
+    const shake=!skating && !home && x>=4440 ? sin(t*.85)*1.5 : 0;
+    if (skating) {
+      for(let i=1;i<=7;i++) {
+        const u=Math.max(4300,x-i*7);
+        local(u,chickFeet(u),()=>glint(0,-5-6*sin(i+t*.13),5,"#ffffff",1-i/8));
+      }
+    }
+    penguin(5906,600,1,true,.38*cuddle,home,home?.1:.56+.38*sin(t/10));
+    if (home || s.route==="ridge") {
+      const y=(home?600:chickFeet(x))-17*sin(PI*progress(tHome,4,36));
+      emerge(x+shake,y,()=>penguin(0,0,skating?1:-1,false,
+        skating?-.55:cuddle*.42,skating || home,skating?.93:home?.14:.19));
+    }
+    if (tHome>19 && tHome<73) local(5929,510-(tHome-19)*.6,()=>{
+      PictureCue.heart(0,0,12*sin(PI*(tHome-19)/54));
+    });
+  }
+
+  function emerge(x,y,draw) {
+    const s=state();
+    const u=s.metAt?progress(tickCount-s.metAt,0,24):1;
+    local(x,y,()=>{
+      if (u<1) {
+        g.beginPath();g.rect(-45,-95,90,96);g.clip();
+        g.translate(0,46*(1-u)-18*sin(PI*u));
+      }
+      draw();
+    });
+  }
+
+  // In the tunnel the chick prefers a lift. It grips the scarf, ducks
+  // with Momo and springs clear at the last safe patch of snow.
+  function passenger(view) {
+    const s=state();
+    if (s.route!=="tunnel" || s.crossed) return;
+    const aboard=s.passengerAt===null?0:progress(tickCount-s.passengerAt,0,25);
+    const off=progress(middle(),5788,5850);
+    const x=mix(mix(s.chick,middle()-14*player.facing,aboard),5952,off);
+    const y=mix(mix(600,feet()-(player.action==="hide"?15:28),aboard),600,off);
+    const hop=sin(PI*aboard)+sin(PI*off);
+    g=ctx;
+    emerge(x-view.x,y-45*hop-view.y,()=>{
+      g.lineJoin=g.lineCap="round";
+      const scale=1-.34*aboard*(1-off);
+      g.scale(scale,scale);
+      penguin(0,0,aboard<.5?-1:1,false,-.23*hop,off>0,hop);
+    });
+  }
+
   function air(view) {
     const t=tickCount;
     if (view.x<5910 && view.x+view.w>4150) {
@@ -637,6 +872,12 @@ const IceWorld = (() => {
 
   function camera(view) {
     view.y=-headroom();
+    const s=state();
+    if (s.scene) {
+      const u=focus();
+      view.x=mix(view.x,middle()-view.w*(s.scene==="memory"?.75:.26),u);
+      view.y=mix(view.y,feet()-view.h*.86,u);
+    }
     const a=state().slide;
     if (a) {
       const t=tickCount-a.start;
@@ -824,6 +1065,10 @@ const IceWorld = (() => {
     g.drawImage(state().land,view.x,top,view.w,view.h,view.x,top,view.w,view.h);
     if (view.x+view.w>11034) boardingPad();
     air(view);
+    if (view.x<6100 && view.x+view.w>4150) crossing();
+    for (const [x,y] of [[245,148],[6706,178],[9257,458]]) {
+      if (x>view.x-40 && x<view.x+view.w+40) shine(x,y,54,"255,169,71",.55+.09*sin(tickCount/14));
+    }
     g.restore();
   }
 
@@ -847,7 +1092,180 @@ const IceWorld = (() => {
     g.restore();
   }
 
-  function cues() {
+  // Two versions of a frozen pond. The pink sky stays bright even
+  // while the guard snores. In the memory the real aurora returns.
+  function pond(s) {
+    const memory=s.scene==="memory";
+    g.save();
+    g.globalAlpha*=memory?.81:.24;
+    g.drawImage(s.falls,-497,-209,1290,430);
+    if (memory) {
+      g.translate(-340,-192);
+      g.scale(.77,.77);
+      aurora(-46,g.globalAlpha);
+    }
+    g.restore();
+    for(const d of [-1,1]) {
+      prop(0,302*d,64,174,d===1);
+      prop(3,252*d,70,146);
+    }
+    path("M-370 41 Q-180 57 0 47 T370 41 V180 H-370Z","#ebffff");
+    box(-360,59,720,170,0,shade(59,186,"#4e71bb","#69d3f0","#4754af"));
+    for(let i=0;i<52;i++) {
+      const x=sin(i*1.61)*310, y=65+i*2.1;
+      local(x,y,()=>line("M-12 0 l44 -2","#f3ffff56",i%4+1));
+    }
+  }
+
+  // In Momo's imagination even a shard as long as her leg bounces
+  // harmlessly off her pillow pose.
+  function pillowWish(s,t) {
+    const drop=progress(t,91,129), bounce=progress(t,130,181);
+    const squash=sin(PI*progress(t,125,145));
+    const x=-53+218*bounce, y=-128+194*drop-139*sin(PI*bounce)+45*bounce;
+    for(const d of [-1,1]) local(d*124,-183,()=>{
+      path("M-40 0 H35 L22 61 L7 38 L-12 116 L-32 33Z",shade(0,107,"#406bc6","#a1eeff"),ink,3);
+      line("M-2 25 L-13 84 M21 20 L22 45","#efffff",5);
+    });
+    oval(0,110,98,9,"#26388283");
+    local(0,108,()=>{
+      g.scale(1+.16*squash,1-.28*squash);
+      if (t<83) face(s,1,0,0,176);
+      else PictureCue.actor("hide",t<90?2:t<96?4:0,0,0,202);
+    });
+    local(x+sin(t*1.6)*4*(1-drop),y,()=>{
+      g.rotate(-4*bounce);
+      path("M-34 -89 L-23 -111 L30 -104 L32 -79 L0 0Z",shade(-103,0,"#4c69b5","#96ecff"),ink,3);
+      path("M-24 -82 L-1 -89 L-2 -19Z","#e8fcff");
+    });
+    if (t>=131 && t<176) PictureCue.rays(-49,21,-2.25,sin(PI*(t-131)/45));
+    if (t>167) PictureCue.heart(56,9,21*progress(t,167,182));
+  }
+
+  // After vaulting the Rookie in the bowl, surely she can just
+  // leapfrog this one too. Even the landing doesn't disturb his nap.
+  function wish(s,t) {
+    const run=progress(t,64,179), leap=progress(t,94,154);
+    const x=mix(-207,193,run), y=118-182*sin(PI*leap);
+    const nap=s.sleepers[0].left[0];
+    oval(1,89,74,11,"#20264c66");
+    g.drawImage(nap,-109,-50+3*sin(t/8),218,153-3*sin(t/8));
+    for(let i=0;i<3;i++) {
+      const p=frac(t/81+i/3);
+      local(-31-67*p,-37-p*56,()=>{
+        g.globalAlpha*=sin(p*PI);
+        word("z",0,0,21+14*p,"white",ink);
+      });
+    }
+    oval(x,119,49,6,"#35214e69");
+    if (t>=94 && t<155) {
+      PictureCue.actor(leap<.5?"skiUp":"skiDown",Math.floor(t/4)%4,x,y,122);
+    } else if (t>=65 && t<175) {
+      PictureCue.actor("run",Math.floor(t/4)%6,x,y,125);
+    } else face(s,t<94?1:5,x,y,129,t<94?1:-1);
+    if (t>=174) PictureCue.rays(x+14,10,-.8,.87*progress(t,174,188));
+  }
+
+  // The same shiver, shower of chips and impact as the real tunnel.
+  function rememberedIce(t) {
+    path("M-50 -196 H171 V-143 L137 -125 L83 -134 L42 -119 L-9 -134 L-50 -137Z",
+      shade(-183,-118,"#212066","#4567ad","#a4f8ff"),ink,2);
+    for (let i=0;i<3;i++) {
+      const age=t-114-i*5;
+      const x=16+i*47, y=-140;
+      if (age<18) local(x+3*sin(t*1.65+i),y+Math.max(0,age)**2*.57,()=>{
+        path("M-22 0 H22 L0 74Z",shade(0,74,"#92bdf9","#ebfffe"),"#4569b5",2.5);
+        path("M-18 4 L-3 57 L-4 5Z","white");
+        const chip=frac((age+17)/14);
+        oval(-12,72+74*chip,3,5,"#e9feff");
+      });
+      else local(x,108,()=>{
+        const f=progress(age,18,34);
+        g.globalAlpha*=1-f;
+        for (let n=0;n<6;n++) local((n-2.5)*24*f,-30*(1+n%3)*sin(f*PI),()=>{
+          g.rotate(f*6+n);
+          path("M0 -12 L6 0 L-5 7Z","#ddfffd","#769bdf",1.5);
+        });
+      });
+    }
+  }
+
+  // Her first skate. On the lower route she remembers the pause too.
+  // Mom waited for the last shard to break before pushing off.
+  function memory(s,t) {
+    const tunnel=s.route==="tunnel";
+    const push=progress(t,tunnel?144:99,184), alone=progress(t,156,240);
+    const mx=-178+115*push, x=mx+95+144*alone;
+    if (tunnel) rememberedIce(t);
+    const joy=progress(t,189,211);
+    const kid=s.art.foal[joy>.5?0:3];
+    const peek=t>=163 && t<197;
+    const y=111-13*sin(PI*joy)-10*sin(PI*progress(t,154,172));
+    const lineEnd=x-32;
+    for (const offset of [0,6]) {
+      g.beginPath();
+      g.moveTo(-194,103+offset);
+      g.bezierCurveTo(-142,92+offset,-98,126+offset,lineEnd,109+offset);
+      paint(null,offset?"#b98bff":"#47ffe0",7);
+      paint(null,"#f6ffff",2);
+    }
+    const family=()=>{
+      Meadow.revelations.foot(s.art.mum[0],mx,106,162,-1,.065*sin(t/11));
+      Meadow.revelations.foot(kid,x,y,joy>.5?123:97,peek?-1:1,
+        .14*sin(t*.27)*(1-push)+.07*sin(t*.11));
+    };
+    g.save();g.translate(0,158);g.scale(1,-.45);g.globalAlpha*=.29;family();g.restore();
+    family();
+    if (t>177) {
+      const love=progress(t,177,198);
+      PictureCue.heart(mx+121,-47-17*love,23*love);
+    }
+  }
+
+  function face(s,pose,x,y,size,dir=1) {
+    local(x,y,()=>{
+      g.scale(dir,1);
+      g.drawImage(s.art.faces,448*pose,0,448,448,-size/2,-size*MOMO.ground/MOMO.frame,size,size);
+      Crown.frame(CROWN_POSES["ice/expressions"][pose],0,0,size,1,"winter");
+    });
+  }
+
+  function puzzled() {
+    const s=state();
+    return s.puzzled!==null && tickCount-s.puzzled<65 && !player.hidden;
+  }
+  function reacting() {
+    const s=state();
+    return s.scene || (puzzled() && player.action==="stand") ||
+      (s.startled!==null && tickCount-s.startled<18 && !player.hidden);
+  }
+  function reaction(view) {
+    const s=state(),t=s.age, memory=s.scene==="memory";
+    const x=middle()-view.x, y=feet()-view.y;
+    const hop=memory ? sin(PI*progress(t,240,278)) : s.scene ? .43*sin(PI*progress(t,15,45)) : 0;
+    const pose=memory ? (t<32?2:t<208?4:t<242?0:5) :
+      s.scene ? (t<32?0:t<162?1:5) : puzzled()?3:2;
+    g=ctx;
+    face(s,pose,x,y-18*hop,player.h*MOMO.frame/MOMO.box,memory?-1:1);
+    if (memory && hop>0) PictureCue.rays(x+23,y-47-18*hop,-.64,.64*hop);
+    if (memory && t>250) PictureCue.heart(x-31,y-74-9*hop,10*sin(PI*(t-250)/68));
+  }
+  function revelation(view) {
+    const s=state(), z=VIEW_W/view.w, x=(middle()-view.x)*z;
+    g=ctx;g.save();g.lineJoin=g.lineCap="round";
+    if (s.scene==="wish") {
+      Meadow.revelations.thought(s,s.route==="tunnel"?pillowWish:wish,40,208,
+        {kind:"wish",x:582,y:215,tail:x+48,size:.92,backdrop:pond});
+    } else if (s.scene==="memory") {
+      Meadow.revelations.thought(s,memory,74,248,{kind:"memory",x:504,y:209,tail:x-59,dir:-1,size:.9,backdrop:pond});
+    } else if (puzzled()) {
+      g.globalAlpha=1-progress(tickCount-s.puzzled,40,65);
+      word("?",x+24,(feet()-view.y)*z-77+4*sin(tickCount/7),34,brass,ink);
+    }
+    g.restore();
+  }
+
+  function cues(view) {
     const s=state();
     if (player.boarded!==null) return;
     if (s.slide) {
@@ -860,9 +1278,8 @@ const IceWorld = (() => {
       ctx.restore();
       return;
     }
-    const glide=s.glideAt!==null && tickCount-s.glideAt<155 && middle()<4790 && player.y<325;
     const reached=s.flagAt!==null && tickCount-s.flagAt<72;
-    if (glide) PictureCue.show("glide",{y:365});
+    if (s.scene || puzzled()) revelation(view);
     else if (reached) {
       g=ctx;
       local(540,43,()=>{
@@ -871,8 +1288,8 @@ const IceWorld = (() => {
         path("M-8 -14 H14 L7 -6 L14 2 H-8Z",brass);
       });
     } else if (tickCount<100 && !s.flag) drawLabel(level.name);
-    else if (middle()<495 && player.speed>3) PictureCue.show("brake",{y:365});
   }
 
-  return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch,secretExit,zoom};
+  return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch,secretExit,zoom,passenger,
+    story,reacting,reaction,onCrossing};
 })();

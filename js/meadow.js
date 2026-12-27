@@ -70,15 +70,20 @@ const Meadow=(()=>{
       return c;
     });
   }
+  function familyArt(mum,lost) {
+    return {
+      mum:cut(mum,[[89,0,482,612,216],[625,866,621,287,310]]),
+      foal:cut(lost,[[21,48,585,460,346],[648,126,598,392,350],[95,691,479,515,305],[673,645,545,579,322]]),
+    };
+  }
   function revelationArt(a) {
     return {
-      mum:cut(a.mum,[[89,0,482,612,216],[625,866,621,287,310]]),
+      ...familyArt(a.mum,a.lost),
       herd:cut(a.crossing,[[51,562,396,415,184],[475,562,360,415,171],[884,624,319,353,146],
         [19,1030,405,187,207],[445,1030,396,187,202],[863,1030,379,187,189]]),
       faces:cut(a.faces,Array.from({length:24},(_,i)=>[i*448,0,448,448,224])),
       ground:cut(a.banks,[[5,162,1245,293],[10,522,1234,294,570],[0,901,1254,228,810]]),
       trees:cut(a.grove,[[0,4,630,600],[638,22,616,572],[5,744,607,467,300],[615,624,636,616]]),
-      foal:cut(a.lost,[[21,48,585,460,346],[648,126,598,392,350],[95,691,479,515,305],[673,645,545,579,322]]),
     };
   }
   function begin(a) {
@@ -1465,7 +1470,7 @@ const Meadow=(()=>{
   }
   const polygonRing=new Path2D(outside);
   polygonRing.addPath(stone);
-  function thought(s,picture,from,end,{kind="message",x=592,y=223,tail=294,dir=1,size=1}={}) {
+  function thought(s,picture,from,end,{kind="message",x=592,y=223,tail=294,dir=1,size=1,backdrop}={}) {
     const t=s.age;
     const memory=kind==="memory",wish=kind==="wish";
     const open=ease(t,from,from+21),close=ease(t,end,end+18);
@@ -1513,19 +1518,22 @@ const Meadow=(()=>{
     g.addColorStop(.68,memory?"#94fafa":wish?"#ffe49d":"#ffb55a");
     g.addColorStop(1,memory?"#91a3f9":"#ffc34b");
     ctx.fillStyle=g;ctx.fillRect(-350,-212,700,424);
-    ctx.save();ctx.globalAlpha*=memory ? .28 : .44;
-    ctx.drawImage(artImage,-395+(memory?0:t*.27),-195,1050,408);
-    for(const d of [-1,1]) foot(s.art.trees[wish?1:0],320*d,144,294,d);
-    ctx.restore();
-    if(memory) glow(0,16,226,.5,"215,255,250");
-    else glow(-28,16,277,.63);
-    ctx.drawImage(s.art.ground[0],-356,80,712,174);
+    if (backdrop) backdrop(s,t);
+    else {
+      ctx.save();ctx.globalAlpha*=memory ? .28 : .44;
+      ctx.drawImage(artImage,-395+(memory?0:t*.27),-195,1050,408);
+      for(const d of [-1,1]) foot(s.art.trees[wish?1:0],320*d,144,294,d);
+      ctx.restore();
+      if(memory) glow(0,16,226,.5,"215,255,250");
+      else glow(-28,16,277,.63);
+      ctx.drawImage(s.art.ground[0],-356,80,712,174);
+    }
     for(let i=0;i<36;i++) {
       const x=sin(i*42)*320, y=wrap(i*61-t*.51,345)-181;
       star(x,y,3+i%8,.56+.39*sin(t/11+i));
     }
     picture(s,t);
-    for(const d of [-1,1]) foot(s.art.trees[2],287*d,180,164,d);
+    if(!backdrop) for(const d of [-1,1]) foot(s.art.trees[2],287*d,180,164,d);
     ctx.restore();
     if(memory) memoryGlint(t);
     else {
@@ -1616,6 +1624,6 @@ const Meadow=(()=>{
     cues(s);
     ctx.restore();
   }
-  const revelations={load:loadRevelation,art:revelationArt,thought,expression,foot};
+  const revelations={load:loadRevelation,art:revelationArt,family:familyArt,thought,expression,foot};
   return {map,solid,load,begin,scripted,tick,draw,revelations};
 })();
