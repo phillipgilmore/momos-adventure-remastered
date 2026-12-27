@@ -287,14 +287,15 @@ const Volcano = (() => {
     const t=tickCount-e.trampled, air=clamp((t-8)/53,0,1);
     const squash=progress(t,0,4)-progress(t,8,13);
     const x=e.x+e.w/2-v.x, y=e.y+e.h-v.y;
+    const height=e.h+e.pad.top;
     ctx.save();
     ctx.translate(x-74*air,y);
     ctx.scale(1+.6*squash,1-.79*squash);
-    ctx.translate(0,-e.h/2);ctx.rotate(-2*PI*air);ctx.translate(-x,-y+e.h/2);
+    ctx.translate(0,-height/2);ctx.rotate(-2*PI*air);ctx.translate(-x,-y+height/2);
     drawBody(e,v);
     ctx.restore();
     if (t>12 && t<48) for(let i=-1;i<=1;i++) {
-      ctx.save();glint(x-74*air+i*26,y-e.h-12+8*sin(i+t*.3),9,"#ffed7e",1);ctx.restore();
+      ctx.save();glint(x-74*air+i*26,y-height-12+8*sin(i+t*.3),9,"#ffed7e",1);ctx.restore();
     }
   }
 

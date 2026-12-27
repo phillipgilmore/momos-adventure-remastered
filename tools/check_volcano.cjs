@@ -83,6 +83,13 @@ async function check() {
       }
 
       await start();
+      const meadow=LEVELS.meadow;
+      for (const e of enemies.filter(e=>e.kind.sprite==="rookie")) {
+        const scale=player.h/meadow.player.h;
+        expect(Math.abs(e.w+2*e.pad.side-meadow.rookieFrame.w*scale)<1 &&
+          Math.abs(e.h+e.pad.top-meadow.rookieFrame.h*scale)<1,"Rookie scale drifted from Meadow");
+        expect(e.pad.bottom===0 && e.w===40 && e.h===40,"Moved the boots or changed the catch box");
+      }
       expect(enemies.every(e=>e.x>VIEW_W),"Patrol visible from start");
       until(()=>shared.volcano.scene==="jostle","right");
       expect(wishes===1 && !memories,"Missing guess or premature memory");

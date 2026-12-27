@@ -1234,7 +1234,7 @@ function drawGrabwellCall(text, e, view) {
   ctx.strokeStyle = "#252b23";
   ctx.fillStyle = "#fff1cd";
   const x = e.x + e.w / 2 - view.x;
-  const y = e.y - 19 - view.y;
+  const y = e.y - (level.caldera ? e.pad.top : 0) - 19 - view.y;
   ctx.strokeText(text, x, y);
   ctx.fillText(text, x, y);
   ctx.restore();
@@ -1351,7 +1351,15 @@ const ENEMIES = {
       e.phase = "patrol";
       e.timer = 0;
       e.walkTicks = 0;
-      e.pad = { side: 13, top: 14, bottom: 0 };
+      if (level.caldera) {
+        // Match the Meadow patrol's size relative to Momo. Keep the boots
+        // planted and leave the patrol's movement and catch box unchanged.
+        const { rookieFrame, player: foal } = LEVELS.meadow;
+        const scale = level.player.h / foal.h;
+        e.pad = { side: (rookieFrame.w * scale - e.w) / 2, top: rookieFrame.h * scale - e.h, bottom: 0 };
+      } else {
+        e.pad = { side: 13, top: 14, bottom: 0 };
+      }
     },
     tick: tickRookie,
     draw: function (e, view) {

@@ -816,11 +816,12 @@ const Meadow=(()=>{
 
   function threat(s) {
     const e=s.threat;
-    if(!s.clear && !e && visible(post,90)) foot(s.art.rookie[0],post+10,538,157,-1);
+    const {w,h}=level.rookieFrame;
+    if(!s.clear && !e && visible(post,90)) foot(s.art.rookie[0],post+10,538,w,-1);
     if(s.scene==="remember" && s.age<43) {
       const run=s.age*4;
       ctx.save();ctx.globalAlpha=1-ease(s.age,21,43);
-      Stride.draw("rookie",s.art.rookie[1],cx()-67-run,536,157,127,-1,run,false);
+      Stride.draw("rookie",s.art.rookie[1],cx()-67-run,536,w,h,-1,run,false);
       ctx.restore();
     }
     if(!e || (!s.clear && s.scene==="snag")) return;
@@ -845,13 +846,13 @@ const Meadow=(()=>{
     } else {
       oval(x,y,44,6,"#3f163962");
       if(x===e.shore && !snag && !alarm) {
-        foot(s.art.rookie[7],x+10,y+2,157,-1);
+        foot(s.art.rookie[7],x+10,y+2,w,-1);
       } else if (snag || alarm || !e.stepSpeed) {
-        foot(s.art.rookie[snag?3:alarm?2:0],x+10,y+2,157,-1);
+        foot(s.art.rookie[snag?3:alarm?2:0],x+10,y+2,w,-1);
       } else {
         const running=passed || s.clear===2;
         const dir=!s.clear && !e.searching ? 1:-1;
-        Stride.draw(running?"dash":"rookie",s.art.rookie[running?4:1],x+10,y,157,127,dir,e.travel,running);
+        Stride.draw(running?"dash":"rookie",s.art.rookie[running?4:1],x+10,y,w,h,dir,e.travel,running);
       }
       if(s.clear===2 && !passed && !alarm) {
         glow(x-47,y-27,42,.45,"255,80,31");
@@ -1146,10 +1147,10 @@ const Meadow=(()=>{
     const drop=ease(t,7,16);
     ctx.save();ctx.translate(cx(),y);ctx.scale(dx<0?-1:1,1);
     const man=mix(abs(dx)+10,87,ease(t,0,10));
-    if(t<9) foot(s.art.rookie[2],man,1,157,-1);
+    if(t<9) foot(s.art.rookie[2],man,1,level.rookieFrame.w,-1);
     else {
       ctx.save();ctx.beginPath();ctx.rect(51,-156,132,160);ctx.clip();
-      foot(s.art.rookie[3],man,1,157,-1);
+      foot(s.art.rookie[3],man,1,level.rookieFrame.w,-1);
       ctx.restore();
     }
     const base=mix(feet()-y,0,drop);
