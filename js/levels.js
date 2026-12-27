@@ -139,18 +139,20 @@ const LEVELS = {
   ice: {
     name: "Ice World",
     art: "art/ice/pass.webp",
-    collision: "maps/ice_block.png?3",     // from tools/build_ice_world.py, which sets out the shape of the level
+    collision: "maps/ice_block.png?4",     // from tools/build_ice_world.py, which sets out the shape of the level
     music: "sound/Ice world.m4a",
     standOffset: 14,                       // keeps her hooves on the ice as she speeds down a slope
-    // Two snowy run-ups, then the amber beacon above the launch bay.
-    checkpoints: [[3300, 3340, 430], [6640, 6680, 210], [10334, 10334, 180]],
-    glacier: { falls: "art/ice/falls.webp", bay: "art/ice/bay.webp", spruce: "art/ice/spruce.webp" },
+    checkpoints: [[2960,3040,444],[5540,5585,485],[7300,7340,430],[10640,10680,210],
+      [13800,13880,490],[14334,14334,-1920,[-1960,-1880]]],
+    bumped: { ...MODALS.dizzy, title: "Oof! Solid rock!", action: "Try again" },
+    caught: MODALS.capturedFirst,
+    glacier: { summit: 14280, rise: 2100, falls: "art/ice/falls.webp", bay: "art/ice/bay.webp", spruce: "art/ice/spruce.webp" },
     alive: ["snow", ["snow", { count: 12, size: [2.6, 4.4], front: true }],
       ["glints", { colors: ["#ffffff", "#dff0ff"] }], ["glints", { on: "ice", per: 2.2, colors: ["#ffffff"] }], "icewater",
       // Warm air escaping from the grotto below the ski jump.
-      ["steam", { spots: [[7080, 606]], puffs: 5, rise: 120, size: [10, 30], spread: 20 }]],
+      ["steam", { spots: [[11080, 606]], puffs: 5, rise: 120, size: [10, 30], spread: 20 }]],
     dust: "#ffffff",
-    player: { x: 60, y: 100, outfit: "winter", jump: -10 },
+    player: { x: 396, y: 180, outfit: "winter", jump: -10 },
     // How she moves here: see slideMomo in game.js. Each is a change of speed per tick.
     slide: {
       snow: 0.6,       // on snow she has grip: she is at full speed, or stopped, almost at once
@@ -159,7 +161,8 @@ const LEVELS = {
       brake: 0.16,     // ... or this fast when she holds down, or pushes back against her slide
       pull: 0.26,      // how hard a slope of bare ice pulls her down it
       air: 0.2,        // how much she can steer in the air
-      max: 10          // the fastest she can slide
+      boost: 0.19, sprint: 12.4,
+      max: 10          // speed limit on the short jump above the grotto
     },
     // Sleepers above the glacier. Each hears her within `hears` of him: trotting makes 1 noise a
     // tick, a jump or a landing wakes him at once, and gliding with the keys let go makes none. Noise he has
@@ -170,27 +173,26 @@ const LEVELS = {
     // many ticks a whole turn takes, and how far into its turn it starts. See icicleNow in game.js.
     icicles: {
       top: 420, floor: 600, length: 54, wide: 26,
-      rows: [[4354, 120, 0], [4390, 120, 8], [4426, 120, 16],
-        [4684, 104, 40], [4720, 104, 48], [4756, 104, 56],
-        [5124, 92, 16], [5160, 92, 8], [5196, 92, 0],
+      rows: [[8354, 120, 0], [8390, 120, 8], [8426, 120, 16],
+        [8684, 104, 40], [8720, 104, 48], [8756, 104, 56],
+        [9124, 92, 16], [9160, 92, 8], [9196, 92, 0],
         // the last lot fall one after another, from left to right, at about the speed she trots
-        [5574, 110, 45], [5610, 110, 36], [5646, 110, 27], [5694, 110, 18], [5730, 110, 9], [5766, 110, 0]]
+        [9574, 110, 45], [9610, 110, 36], [9646, 110, 27], [9694, 110, 18], [9730, 110, 9], [9766, 110, 0]]
     },
     // The way out: she climbs in at `door`, and it takes her to the Moon. See drawRocket in game.js.
     rocket: {
-      sheet: "art/sprites/rocket.png", x: 11150, y: 120, w: 180, h: 380,
-      door: { x0: 11220, x1: 11260, y0: 420, y1: 500 },
-      hatch: { x: 11240, y: 467 },
+      sheet: "art/sprites/rocket.png", x: 15150, y: -1980, w: 180, h: 380,
+      door: { x0: 15220, x1: 15260, y0: -1680, y1: -1600 },
+      hatch: { x: 15240, y: -1633 },
       window: { x: 90, y: 150, r: 21 },                 // on the rocket's picture: where she looks out
       nozzle: 8                                         // how far above the ground its flame starts
     },
     enemies: [
-      ["rookie", 2860, 540, 2790, 2930], ["rookie", 8600, 440, 8530, 8670],
-      ["rookie", 9200, 489, 9130, 9270],
-      // The Warden calls the entrance and pad patrols in from both sides.
-      ["caveWarden", 11078, 452, 126],
-      ["rookie", 10770, 460, 10710, 10800], ["rookie", 11266, 460, 11246, 11286]
-    ].concat(spots("sleeper", [[4850, 90], [5330, 145], [5740, 200]])),
+      ["snowScout",6070,485],
+      ["caveWarden",13948,-1928,390],
+      ["caveWarden",15096,-1648,740],
+      ["rookie",14986,-1640,14500,15000], ["rookie",15560,-1640,15196,15600]
+    ].concat(spots("sleeper", [[8850, 90], [9330, 145], [9740, 200]])),
     pit: MODALS.chilly,
     secretWin: { ...MODALS.win, bar: "grotto", title: "Secret Exit Found!", action: "Explore the Lava Cave" },
     next: "moon",

@@ -184,6 +184,10 @@ function readCollision(image) {
 function cellAt(x, y) {
   x = Math.floor(x);
   y = Math.floor(y);
+  if (level.glacier && x>=level.glacier.summit) {
+    y+=level.glacier.rise;
+    if (x>=14560 && y<80) return SOLID;
+  }
   if (upsideDown) y = collision.height - 1 - y;   // while a lift beam has Momo: see turnOver
   if (x < 0 || x >= collision.width || y < 0) return EMPTY;
   if (y >= collision.height) return PIT;
@@ -654,20 +658,28 @@ function tickSleeper(e) {
   if (e.gone || !near(e, 2)) return;
   const s = level.sleeper;
   const inEarshot = Math.abs(player.x - e.x) < s.hears && Math.abs(player.y - e.y) < s.hears / 2;
-  const heard = inEarshot ? player.loud : 0;
+  // A powered stride echoes down the entire glacier. Every post
+  // scrambles, but they still only have the last sound to aim for.
+  const echo=IceRun.blast();
+  const heard = echo ? s.wakeAt : inEarshot ? player.loud : 0;
+  // A single tentative step earns a peek. Several distinct taps in
+  // quick succession carry on the ice, even at walking speed.
+  const since=tickCount-e.heardAt;
+  const tap=heard===1 && since>1 && since<20;
   if (heard) {
     e.soundX = player.x;
     e.heardAt = tickCount;
   }
   if (e.asleep) {
     walk(e);
-    e.noise = heard ? e.noise + heard : Math.max(0, e.noise - 0.5);
+    e.noise = heard ? e.noise + heard + (tap ? 12 : 0) : Math.max(0, e.noise - 0.5);
     e.pose = e.noise > 0 ? 1 : 0;
     if (e.noise < s.wakeAt) return;
     e.asleep = false;
     e.wokeAt = tickCount;
     e.pose = 2;
   }
+  if (echo) e.pursuit=true;
 
   const age = tickCount - e.wokeAt;
   const quiet = tickCount - e.heardAt;
@@ -681,14 +693,16 @@ function tickSleeper(e) {
   const under = standingOn(e);
   if (under !== EMPTY) {
     const braking = quiet >= s.coast || (quiet > 0 && dx * e.speed < 0);
-    const target = braking ? 0 : clamp(dx, -s.speed, s.speed);
-    e.speed = toward(e.speed, target, under === ICE ? s.grip : 1.2);
+    const pace=e.pursuit?16:s.speed;
+    const target = braking ? 0 : clamp(dx, -pace, pace);
+    e.speed = toward(e.speed, target, e.pursuit?1.5:under === ICE ? s.grip : 1.2);
     if (e.speed) e.facing = Math.sign(e.speed);
     if (under === ICE && Math.abs(e.speed) > 2 && tickCount % 3 === 0) {
       addEffect("puff", e.x + e.w / 2, e.y + e.h - 3, -e.speed * 0.25, -0.7, 4);
     }
     if (!e.speed && quiet >= s.sleepAfter) {
       e.asleep = true;
+      e.pursuit = false;
       e.noise = 0;
       e.pose = 0;
       return;
@@ -697,7 +711,7 @@ function tickSleeper(e) {
   walk(e);
   const stride = Math.floor((age - s.windup) / 5) % 4;
   e.pose = e.speed ? [3, 4, 5, 4][stride] : quiet ? 1 : 2;
-  if (!player.hidden) catchMomo(e);
+  // IceRun.contact handles this even on a listening or sleeping frame.
 }
 
 // Over a sleeper's head: a string of z's while he sleeps, a question mark that grows as he stirs, and an
@@ -981,6 +995,7 @@ function advanceMineWarden(e, targetX, pace) {
 
 function tickMineWarden(e) {
   if (e.gone) return;
+  if (level.glacier) return IceRun.patrol(e);
   if (tickGrabwellTraverse(e)) {
     catchMomo(e);
     return;
@@ -1242,6 +1257,7 @@ function drawGrabwellCall(text, e, view) {
 
 function tickRookie(e) {
   if (e.gone || !near(e, 2)) return;
+  if (level.glacier) return IceRun.patrol(e);
   if (level.caldera && Volcano.scatter(e)) return;
   if (tickGrabwellTraverse(e)) return;
   if (e.ledgeRest > 0) {
@@ -1401,12 +1417,21 @@ const ENEMIES = {
       runCatcher(e, level.catcher);
     }
   },
+  snowScout: {
+    sprite:"rookie", w:40, h:40,
+    setup(e) {
+      e.disguised=true;
+      e.facing=-1;
+      e.pad={side:36,top:51,bottom:0};
+    },
+    tick: e=>IceRun.scout(e)
+  },
   // The glacier patrol gives chase on slippery ice after waking.
   sleeper: {
     sprite: "sleeper", w: 40, h: 40, bonk: true,
     setup: function (e) {
-      // Only the art extends past his original 40px body. The net and
-      // trailing scarf stay clear of the contact and hearing tests.
+      // Hearing and walking use the original body. IceRun.contact also
+      // accounts for the hood and net outside this box.
       e.pad = { side: 39, top: 43, bottom: 0 };
       e.pose = 0;
       e.facing = -1;
@@ -1668,7 +1693,7 @@ let momoSheet = null;
 
 // The Jungle also loads her diving gear for the swim in from the sea.
 function momoSheetPath(outfit) {
-  return "sprites/momo_" + outfit + ".png?v=" + (outfit === "winter" ? 3 : 2);
+  return "sprites/momo_" + outfit + ".png?v=" + (outfit === "winter" ? 4 : 2);
 }
 
 function makeMomo(p) {
@@ -1849,6 +1874,10 @@ function momoDoing() {
   // Keep smiling all the way down a jump. Slipping off a ledge is still a surprise.
   if (player.downwardForce > 0) return player.action === "skiUp" || player.action === "skiDown" ? "skiDown" : "down";
   if (level.slide) {
+    // The launch bay has a short run-out. Stay upright as she comes
+    // to rest here so a glide never reads as a held pillow pose.
+    if (level.glacier && player.x>=level.glacier.summit && !keys.down)
+      return keys.left || keys.right ? "run" : "stand";
     // Coasting quietly or going faster than a trot on a downhill run.
     // Between the Sleepers show the hoofbeats they hear, even at speed.
     if (player.skiing && player.boarded === null &&
@@ -2187,17 +2216,19 @@ function slideMomo() {
   const m = player;
   const want = keys.left ? -level.player.speed : keys.right ? level.player.speed : 0;
   const under = standingOn(m);
+  const powered=level.glacier && IceRun.push(under);
   if (under === EMPTY) {
     if (want !== 0 && want * (want - m.speed) > 0) m.speed = toward(m.speed, want, s.air);
   } else if (under === ICE) {
     const slope = slopeUnder(m);
     m.speed += s.pull * slope / (1 + slope * slope);
     if (keys.down) m.speed = toward(m.speed, 0, s.brake);
-    else if (want === 0) m.speed = toward(m.speed, 0, s.coast);
+    else if (powered) m.speed = toward(m.speed, IceRun.limit(), s.boost);
+    else if (want === 0) m.speed = toward(m.speed, 0, level.glacier && m.x>=level.glacier.summit ? s.snow : s.coast);
     else if (want * m.speed < 0) m.speed = toward(m.speed, want, s.brake);    // turning back: she skids to a stop first
     else if (Math.abs(m.speed) > Math.abs(want)) m.speed = toward(m.speed, want, s.coast);   // faster than she can trot
     else m.speed = toward(m.speed, want, s.grip);
-    m.speed = clamp(m.speed, -s.max, s.max);
+    m.speed = clamp(m.speed, -s.max, level.glacier ? IceRun.limit() : s.max);
   } else {
     m.speed = toward(m.speed, want, s.snow);
   }
@@ -2212,6 +2243,7 @@ function slideMomo() {
 // descending cabin never pins Momo. Mine carts keep a full body for Grabwell pathing (3rd arg set),
 // and only their deck strip counts as a standable floor.
 function softSolidAt(x, y, passingCart) {
+  if (level.glacier) return IceRun.floor(x,y);
   if (level.cavern) return Cavern.floor(x,y);
   if (level.festival) return Home.floor(x,y);
   if (level.sanctuary) return Jungle.floor(x, y);
@@ -3276,6 +3308,9 @@ function onRocket() {
     if (player.x + player.w < d.x0 || player.x > d.x1 || player.y + player.h < d.y0 || player.y > d.y1) return false;
     player.boarded = tickCount;
     player.speed = 0;
+    player.hidden=false;
+    player.action="stand";
+    player.col=0;
     player.facing = 1;
     kickDust([-1, 1]);
   }
@@ -3914,6 +3949,7 @@ function tickGalleryChase() {
 }
 
 function saveSpot() {
+  if (level.glacier && (player.downwardForce || !onGround(player))) return;
   level.checkpoints.forEach(function (spot) {
     if (player.x < spot[0] || (spot[3] && (player.y < spot[3][0] || player.y > spot[3][1]))) return;
     const changedRoute = spot[3] && savedSpot?.spot[3] && spot !== savedSpot.spot &&
@@ -4025,6 +4061,7 @@ function tick() {
     const guard = enemies[i];
     const before = guard.x;
     guard.kind.tick(guard);
+    if (level.glacier && IceRun.contact(guard)) finish("caught");
     if (level.galleryChase && guard.homeX >= level.galleryChase.gate) {
       guard.x = Math.max(guard.x, level.galleryChase.gate);
     }
@@ -4331,7 +4368,7 @@ function draw() {
   if (level.lever) drawLever(view);
   if (level.lasers && shared.geode?.scene!=="gate") drawLasers(view);
   enemies.forEach(function (enemy) {
-    if (enemy.gone) return;
+    if (enemy.gone || enemy.disguised) return;
     if (enemy.kind.drawBehind) enemy.kind.drawBehind(enemy, view);
     if (level.caldera && enemy.trampled) return;  // Draw the comic tumble in front of the stampede.
     if (enemy.kind.paint) enemy.kind.paint(enemy, view);
@@ -4518,7 +4555,7 @@ async function startLevel(id, retry, trail) {
   if (level.sanctuary) Jungle.begin(loaded[6], retry);
   if (level.rescue) Sea.begin(loaded[6], retry);
   if (level.caldera) Volcano.begin(loaded[6], fromMeadow);
-  if (level.glacier) IceWorld.begin(loaded[6]);
+  if (level.glacier) IceWorld.begin(loaded[6],retry);
   if (level.cavern) Cavern.begin(loaded[6], retry);
   startLoop();
 }
@@ -4558,6 +4595,13 @@ window.addEventListener("keyup", function (event) {
   const name = keyMap[event.code];
   if (!name) return;
   keys[name] = false;
+});
+
+// A focus change can swallow the matching keyup, leaving a brake or
+// hide latched even though the player has let go of the keyboard.
+window.addEventListener("blur", () => {
+  for (const key of Object.keys(keys)) keys[key]=false;
+  jumpHeld=false;
 });
 
 playButton.addEventListener("click", function () {

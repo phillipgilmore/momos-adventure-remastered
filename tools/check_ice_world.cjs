@@ -19,7 +19,8 @@ async function check() {
         await startLevel("ice");
         const x = () => player.x + player.w / 2;
         const feet = () => player.y + player.h;
-        const grounded = () => player.downwardForce >= 0 && onGround(player);
+        const ice = () => shared.glacier;
+        const grounded = () => !ice().scene && !ice().event && !player.downwardForce && onGround(player);
         function expect(ok, message) {
           if (!ok) throw Error(message + " at tick " + tickCount + ", x=" + Math.round(x()) +
             ", feet=" + Math.round(feet()) + ", result=" + endState);
@@ -27,15 +28,16 @@ async function check() {
         expect(levelId === "ice" && running, "Could not start Ice World");
         const sleeping = () => enemies.filter(e => e.asleep).length;
         const patrol = () => shared.glacier.crew.filter(e => e.kind === ENEMIES.rookie);
-        const warden = () => shared.wardens[0];
+        const warden = () => shared.wardens[1];
+        const scout = () => enemies.find(e => e.kind === ENEMIES.snowScout);
         expect(sleeping() === 3 && !savedSpot, "Bad starting state");
-        expect(shared.wardens.length === 1 && patrol().length === 2, "Missing launch guards");
+        expect(shared.wardens.length === 2 && patrol().length === 2, "Missing launch guards");
         // Look at the same patch of sky twice, excluding snow and camera motion.
         function sky() {
-          IceWorld.landscape({x: 6500, y: 0, w: VIEW_W, h: VIEW_H});
+          IceWorld.landscape({x: 10500, y: 0, w: VIEW_W, h: VIEW_H});
           return ctx.getImageData(590, 40, 360, 120).data;
         }
-        const landings = new Set();
+        let upside = false;
         const scenes = [];
         let freeze;
         let sawWindow = false, lifted = false, parting = false, warned = false, rallied = false;
@@ -45,7 +47,7 @@ async function check() {
           const s = shared.glacier;
           if (s.scene) {
             if (!s.age) {
-              scenes.push(s.route + "/" + s.scene);
+              scenes.push(s.lesson + "/" + s.scene);
               freeze = [x(),feet(),tickCount-s.pausedTicks];
             }
             expect(x() === freeze[0] && feet() === freeze[1] && tickCount-s.pausedTicks === freeze[2],
@@ -55,14 +57,22 @@ async function check() {
               draw();
             }
           }
+          if (s.event === "loop" && feet() < 190 && !upside) {
+            upside = true;
+            draw();
+          }
           if (upper) expect(!shared.glacier.slide, "Ski jump triggered the secret exit");
           if (route !== "retry") expect(sleeping() === 3, "Woke a Sleeper on the quiet route");
           if (tickCount % 60 === 0) draw();
           if (player.boarded === null) {
             expect(IceWorld.aperture() === 0, "Opened roof on approach");
-            expect(feet() + IceWorld.headroom() >= 60, "Jumped out of view");
+            if (x() > 13100 && feet() < 0 && !endState) {
+              const view = {x: x()-378, w: VIEW_W, h: VIEW_H};
+              IceWorld.camera(view);
+              expect(feet()-view.y >= 60 && feet()-view.y <= VIEW_H, "Climber out of view");
+            }
             if (warden().call && patrol().every(e => grabwellRally(e) === warden())) rallied = true;
-            if (x() > 4200 && x() < 5800 && feet() === level.icicles.floor &&
+            if (x() > 8200 && x() < 9800 && feet() === level.icicles.floor &&
                 level.icicles.rows.some(row => icicleNow(row).warning > 0 && Math.abs(row[0]-x()) < 180)) {
               warned = true;
             }
@@ -82,15 +92,10 @@ async function check() {
             }
             if (rocketRise() > 40) lifted = true;
           }
-          if (grounded() && x() > 9440 && x() < 10240) {
-            for (const h of [480, 410, 340, 270]) {
-              if (feet() <= h && h - feet() <= level.standOffset) landings.add(h);
-            }
-          }
         }
         function until(test, input) {
           const start = tickCount;
-          while (!test() && !endState && tickCount - start < 850) step(input);
+          while (!test() && !endState && tickCount - start < 1200) step(input);
           expect(test(), "Failed movement with " + input);
         }
         function hold(input, ticks) {
@@ -115,137 +120,185 @@ async function check() {
             "Retry kept an old scene or sound");
           draw();
         }
-        jump(1580, 2640, 3120); // First gap, Catcher in the bowl, second gap.
+        expect(ice().event === "arrival", "Missing snow landing");
+        hold("", 40);
+        expect(ice().puffs.length && feet() === 220, "Missed entrance drift");
+        until(grounded, "");
         if (route === "retry") {
+          until(() => endState === "pit", "left");
+          await retry(416, 220);
+          go(985);
+          until(() => ice().props[0].broken, "down");
+          expect(player.speed < 2 && ice().puzzled !== null, "Braking smashed powder at full speed");
           until(() => endState === "pit", "right");
-          expect(warned && x() > 4650 && x() < 4800, "Missed second icicle group");
-          await retry(3360, 470);
-          expect(scenes.join() === "tunnel/wish", "Tunnel failure earned a memory");
-          go(4330);
-          until(() => endState === "pit", "down");
-          expect(player.hidden && scenes.length === 1, "Pillow protected Momo or repeated her wish");
-          await retry(3360, 470);
-          jump(3470, 3730, 4020);
-          go(4340);
-          const sleepers = enemies.filter(e => e.kind === ENEMIES.sleeper);
-          const first = sleepers[0];
-          await Promise.all([...first.left, ...first.right].map(image => image.decode()));
-          expect(first.asleep && first.pose === 0, "Sleeper missed nap");
-          until(() => first.asleep && first.pose === 1, "right");
+          await retry(416, 220);
+        }
+        jump(2130);
+        expect(player.speed > 11 && ice().props.slice(0,3).every(p => p.broken), "Lost the powder run");
+        if (route === "retry") {
+          jump(3340);
+          until(() => ice().event === "bump", "right");
+          hold("", 35);
           draw();
+          until(() => endState === "bumped", "");
+          await retry(3060, 484);
+          expect(ice().powderDone, "Forgot the powder memory");
+          go(3400);
+          hold("right", 16);
+          expect(x() < 3470 && !player.speed, "Walked through rock");
+          jump(3410,3860,4770);
+          until(() => endState === "caught", "right");
+          expect(IceRun.contact(scout()), "Missed scout capture");
+          await retry(5605,525);
+          go(5850);
+          hold("down", 100);
+          expect(player.hidden && scout().hop && x() > scout().x, "Scout didn't overshoot");
+          jump(6710);
+        } else {
+          jump(3340,3860,4770,5800,6710);
+        }
+        go(7370);
+        expect(scout().gone && ice().powderDone && scenes.join() === "snow/wish,snow/memory", "Wrong powder lesson");
+        if (route === "retry") {
+          go(8330);
+          until(() => endState === "pit", "down");
+          expect(warned && ice().passengerAt !== null, "Missed tunnel warning");
+          await retry(7360,470);
+          jump(7470,7730,8020);
+          until(() => sleeping() === 0, "right");
+          expect(ice().beats.some(b => b.thump) && ice().sleepers.every(e => e.pursuit), "Missing sprint alarm");
+          until(() => endState === "caught", "right");
+          expect(x() < 9000, "Outran the patrol");
+          await retry(8214,120);
+          expect(IceWorld.reacting() && !ice().remembered, "Missing puzzled retry");
+          go(8325);
+          until(() => x() >= 8460, "");
+          jump(8460);
+          expect(sleeping() < 3, "Silent leap");
+          until(() => endState === "caught", "right");
+          await retry(8214,120);
+          go(8325);
+          until(() => x() >= 8440, "");
+          hold("down", 31);
+          const first = ice().sleepers[0];
+          step("right");
+          expect(first.pose === 1 && first.asleep && ice().beats.length, "First hoofbeat went unheard");
           hold("", 2);
-          expect(first.asleep && first.pose === 0, "Sleeper stayed alert after a single hoofbeat");
-          until(() => !first.asleep, "right");
-          expect(first.pose === 2, "Missing startled pose");
-          until(() => first.pose === 3, "right");
-          draw();
-          until(() => endState === "caught", "right");
-          expect(sleeping() === 0, "Noise did not wake the patrol");
-          for (const e of sleepers) {
-            for (const side of ["left", "right"]) {
-              expect(e[side].length === 6 && SPRITES.sleeper[side].every((path,i) =>
-                e[side][i] === spriteImages[path] && !SPRITES.rookie[side].includes(path)), "Lost winter outfit during chase");
-            }
+          expect(first.pose === 0 && first.asleep, "One hoofbeat woke a Sleeper");
+          for (let i=0; i<3; i++) {
+            step("right");
+            hold("", 2);
           }
-          await retry(4214, 120);
-          expect(IceWorld.reacting() && !shared.glacier.remembered, "Missing puzzled retry on snow");
-          jump(4460);
-          expect(shared.glacier.startled === tickCount && sleeping() === 2, "Leapfrog went unheard");
+          expect(!first.asleep && sleeping() === 2 && !first.pursuit, "Tiptoeing did not alert the nearby Sleeper");
           until(() => endState === "caught", "right");
-          await retry(4214, 120);
-          // It must also be possible to change routes after waking the patrol.
-          until(() => x() < 3750, "left");
-          go(4330);
-          expect(shared.glacier.route === "tunnel", "Crest retry locked the fork");
+          await retry(8214,120);
+          until(() => x() < 7750, "left");
+          go(8330);
+          expect(ice().route === "tunnel", "Retry locked the fork");
           until(() => endState === "pit", "down");
-          await retry(3360, 470);
+          await retry(7360,470);
         }
         if (upper) {
-          jump(3470, 3730, 4020);
-          go(4380);
-          expect(feet() < 200, "Missed the upper ramp");
-          expect(shared.glacier.beats.length && player.action === "run", "Missing noisy steps");
-          if (route === "retry") {
-            // Wake the first Sleeper, then slide away from the last hoofbeat.
-            const first = enemies.find(e => e.kind === ENEMIES.sleeper);
-            until(() => !first.asleep, "right");
-            const soundX = first.soundX;
-            hold("", level.sleeper.windup + 10);
-            expect(Math.abs(first.speed) > level.player.speed, "Sleeper could not outrun a trot");
-            expect(first.soundX === soundX && player.x > soundX, "Sleeper tracked a silent glide");
-            until(() => first.asleep, "");
-            expect(first.pose === 0 && !first.speed && tickCount - first.heardAt === level.sleeper.sleepAfter,
-              "Sleeper did not settle after losing the trail");
-            until(() => x() > 5850, "");
-          } else {
-            hold("", 10);
-            expect(player.action === "glide" && shared.glacier.tracks.length, "Missing quiet glide past the Sleepers");
-            hold("", 261);
-          }
-          expect(x() > 5850 && feet() < 600, "Lost momentum on the glide");
+          jump(7470,7730,8020);
+          go(8325);
+          expect(feet() < 200 && ice().beats.length && player.action === "run", "Missing noisy steps");
+          hold("", 14);
+          expect(player.action === "glide" && ice().tracks.length, "Missing quiet glide");
+          until(() => x() >= 9850, "");
         } else {
-          go(4000);
-          hold("", 94); // Wait on snow before entering the falling icicles.
-          go(5810);
+          go(8000);
+          hold("", 34);
+          go(9810);
           expect(feet() === level.icicles.floor, "Missed the tunnel");
-          expect(warned && shared.glacier.passengerAt !== null, "Missing passenger or warnings");
+          expect(warned && ice().passengerAt !== null, "Missing passenger or warnings");
         }
-        expect(sleeping() === 3, "Sleeper still chasing at the end of the glacier");
-        jump(6160, 6372, 6560);
+        expect(sleeping() === 3, "Patrol still awake");
+        jump(10160,10372,10560);
         const expected = upper ? "ridge/wish,ridge/memory" : "tunnel/wish,tunnel/memory";
-        expect(scenes.join() === (route === "retry" ? "tunnel/wish," : "") + expected &&
-          shared.glacier.remembered && shared.glacier.crossed, "Wrong revelation " + scenes);
-        expect(player.action === "up", "Snow jump used the ski pose");
+        const previous = route === "retry" ? "tunnel/wish," : "";
+        expect(scenes.join() === "snow/wish,snow/memory," + previous + expected &&
+          ice().remembered && ice().crossed, "Wrong revelations " + scenes);
+        expect(player.action === "up", "Snow jump used ski pose");
 
         if (upper) {
           if (route === "retry") {
-            jump(7300, 8140, 8760, 9415);
             until(() => endState === "pit", "right");
-            expect(x() > 9440, "Did not reach the falls");
-            await retry(6700, 250);
-            landings.clear();
+            await retry(10700,250);
           }
-          go(7300);
-          expect(player.speed > 9, "Too slow for the ski jump");
-          expect(player.action === "glide", "Lost the grin going downhill with Right held");
+          go(11280);
+          expect(player.speed > 9 && player.action === "glide", "Slow ski approach");
           const before = sky();
-          jump(7300);
+          jump(11280);
           expect(player.action === "skiUp", "Missing ski takeoff");
           until(() => player.downwardForce > 0, "right");
           expect(player.action === "skiDown", "Lost the grin at the top of the jump");
-          until(() => player.downwardForce === 0, "right");
-          expect(player.action === "glide", "Missing glide on landing");
-          jump(8140, 8760, 9415);
+          jump(12560);
+          expect(upside && ice().looped && player.speed > 13, "Missed the loop");
           const after = sky();
           expect(after.some((v,i) => Math.abs(v-before[i]) > 20), "Aurora did not move");
-          go(9480);
-          hold("left", 20); // Check her speed in midair to land on the first shelf.
-          jump(9560, 9780, 9990, 10190, 10700);
+          until(() => ice().event === "drift", "right");
+          until(grounded, "");
+          expect(ice().rested && !player.speed && feet() === 530, "Missed the snowbank");
+          go(13840);
+          let retriedSummit = false;
+          for (let i=0; i<IceRun.shelves.length; i++) {
+            const [u,h,w] = IceRun.shelves[i];
+            const target = u+Math.min(w/2,82);
+            const sign = target > x() ? 1 : -1;
+            const dir = sign > 0 ? "right" : "left";
+            until(() => grounded() && (target-x())*sign <= 145, dir);
+            step(dir+"up");
+            until(grounded, dir);
+            hold("", 7);
+            expect(feet() === h, "Missed waterfall shelf " + i);
+            if ([8,12,16].includes(i)) expect(savedSpot.spot[2] === h-40, "Missed climb checkpoint");
+            if (i === 18 && route === "retry" && !retriedSummit) {
+              until(() => endState === "caught", "");
+              expect(IceRun.contact(shared.wardens[0]), "Summit Warden stayed at his post");
+              await retry(13294,-1603);
+              retriedSummit = true;
+              i = 16;
+            }
+          }
+          expect(530-feet() >= 3*VIEW_H && shared.wardens[0].plodding, "Missing summit challenge");
+          jump(13680);
+          go(14354);
           if (route === "retry") {
             until(() => endState === "caught", "right");
-            expect(rallied && warden().plodding && touching(warden(), player), "Missed the Warden");
-            await retry(10354, 220);
+            expect(patrol().some(IceRun.contact), "Rookie missed contact");
+            await retry(14354,-1880);
+            go(14680);
+            hold("", 9);
+            expect(!player.hidden && player.action === "stand" && !player.speed, "Automatic hide in bay");
+            hold("down", 12);
+            expect(player.hidden && patrol().every(e => e.searching), "Rookies saw through pillow");
+            window.dispatchEvent(new Event("blur"));
+            tick();
+            expect(!keys.down && !player.hidden && player.action === "stand", "Stuck brake");
+            until(() => warden().plodding, "down");
+            expect(warden().seenTicks === 144 && player.hidden, "Warden did not take over");
+            until(() => endState === "caught", "down");
+            expect(rallied && IceRun.contact(warden()) && player.hidden, "Pillow fooled the Warden");
+            await retry(14354,-1880);
             expect(!warden().call && !warden().plodding, "Warden still alerted after retry");
             rallied = false;
-            jump(10700);
           }
-          jump(11000);
+          jump(14700,14982);
           until(() => player.boarded !== null, "right");
-          expect(rallied, "Warden did not call both Rookies");
+          expect(rallied && !player.hidden, "Warden did not call both Rookies");
           until(() => endState === "win", "");
           expect(modalTitle.textContent === MODALS.win.title, "Wrong rocket victory");
           expect(Crown.count() === 2, "Rocket picked up the hidden leaf");
-          expect(landings.size === 4, "Skipped a waterfall ledge");
           expect(sawWindow && parting && lifted, "Skipped the launch sequence");
         } else {
-          go(6960);
+          go(10960);
           hold("down", 1);
           expect(player.action === "hide" && !player.hidden, "Lost the braking pose");
           hold("down", 53);
-          go(7390);
+          go(11390);
           until(() => grounded() && feet() === 590, "left");
-          expect(!shared.glacier.slide && x() > 7340, "Missed the lower shelf");
-          until(() => shared.glacier.slide, "left");
+          expect(!ice().slide && x() > 11340, "Missed the lower shelf");
+          until(() => ice().slide, "left");
           const slide = shared.glacier.slide;
           expect(slide.angle === 0 && music.paused, "Missing pause before the break");
           // Try to turn, jump and brake against the slide.
@@ -256,7 +309,7 @@ async function check() {
           expect(Crown.count() === 2, "Cracks alone collected the leaf");
           until(() => player.y > VIEW_H + 20, "down");
           expect(Crown.count() === 3, "Missed the leaf on the way into the shaft");
-          expect(x() > 7050 && x() < 7110 && player.boarded === null, "Missed the shaft");
+          expect(x() > 11050 && x() < 11110 && player.boarded === null, "Missed the shaft");
           hold("right", 59);
           draw();
           expect(modalEl.classList.contains("hidden") && music.paused && stinger.paused,

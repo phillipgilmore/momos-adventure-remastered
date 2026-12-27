@@ -167,7 +167,19 @@ define("sunnies",
   path("M-17 -8 L-10 -10 L0 3 L-4 7Z M17 -8 L23 -9 L31 1 L28 6Z","#8cdbff")+
   line("M-5 -9 L2 -1 M27 -9 L32 -4",white,1.5)+star(-17,-8,5.7));
 
-// Ice. A stocking cap and a double-wrapped scarf, both striped like her.
+// Ice. A quilted parka under a long scarf. Leave the striped haunch
+// and the four leg joints free, even when the jacket folds flat.
+gradient("parkaBlue",["#87fff2","#15b8cd","#0782ba","#484293"]);
+define("parka",
+  path("M-32 -37 Q-18 -43 -1 -39 Q17 -42 25 -55 L59 -36 Q61 -15 63 -1 Q64 24 44 30 L-17 34 Q-38 29 -32 12 Q-43 1 -34 -11 Q-42 -27 -32 -37Z",paint("parkaBlue"),ink,3.6)+
+  line("M-33 -12 Q-7 -6 24 -15 M-31 11 Q4 16 54 3 M-13 -37 Q-21 -21 -13 14","#235281",3)+
+  line("M-28 -31 L-22 -31 M-26 -6 L-20 -5 M-26 16 L-20 18","#aefff9",4)+
+  path("M-32 18 Q-4 27 54 15 L51 28 Q19 41 -21 34 Q-32 30 -32 18Z","#fff5e0",ink,3)+
+  line("M0 -22 v30 M-13 -15 L13 1 M-13 1 L13 -15 M-4 -19 L0 -14 L4 -19","#faffff",3.5)+
+  jewel(0,-7,4,butter,1.5));
+define("wrap",
+  path("M-23 -34 Q9 -49 49 -32 L53 -13 Q7 -4 -25 -19 Q-33 -29 -23 -34Z",berry,ink,3.5)+
+  line("M-13 -32 L-9 -20 M-3 -34 L2 -17 M25 -34 L28 -18",butter,5));
 define("hat",
   path("M-33 -24 C-39 -54 -9 -56 12 -45 Q28 -41 31 -22Z",berry,ink)+
   path("M-33 -36 Q-15 -46 24 -35 L27 -30 Q-10 -41 -33 -30Z",butter)+
@@ -265,7 +277,7 @@ function beam(x,y,angle) {
 }
 
 function costumeBack(outfit,bob,flap) {
-  if (outfit==="winter") return at(24,-20,tilt(bob*3,use("muffler")));
+  if (outfit==="winter") return at(18,-36,tilt(9+bob*3,size(1.64,1.36,use("muffler"))));
   if (outfit==="space") return at(-14,-17,tilt(-12,use("pack")));
   if (outfit==="wings") return at(9,-26,tilt(flap-9,size(.87,.85,use("wing"))));
   return "";
@@ -295,6 +307,7 @@ function pose(outfit,y,neck,legs,tail,expression,lean=0,flap=0,bob=0) {
   const lamp=outfit==="miner" ? beam(14,-28,5) : "";
   return at(102,y,tilt(lean,at(-50,-6,tilt(tail,use("tail")))
     +limb(0,-10,15)+limb(1,46,15)+costumeBack(outfit,bob,flap)+use("body")
+    +(winter?use("parka")+use("wrap"):"")
     +limb(2,-30,14)+limb(3,31,15)+accessory+
     at(hx,hy+lift,tilt(pitch,size(scale,scale,head(outfit,expression,ears,bob)+lamp)))));
 }
@@ -360,7 +373,8 @@ function pillow(outfit,bounce,inkOnly) {
   const tail=at(51,156-bounce,tilt(67+bounce*4,use("tail")));
   let clothes="";
   if (wings) clothes=at(112,155-bounce,tilt(-17+bounce,size(1,.78,use("wing"))));
-  if (winter) clothes=at(116,161-bounce,tilt(8+bounce,use("muffler")));
+  if (winter) clothes=at(87,167-bounce,size(.95,.5,use("parka")))+
+    at(114,151-bounce,tilt(11+bounce,size(1.38,1,use("muffler"))));
   if (space) clothes=at(76,166-bounce,tilt(-18,size(.85,.82,use("pack"))));
   const bubble=diving ? at(67,142-bounce, jewel(0,0,6,ice,1.7)+jewel(-8,-11,3.2,ice,1.5)) : "";
   return tail+rearLegs(true,83,162)+at(144,162,stretched(true,false))+

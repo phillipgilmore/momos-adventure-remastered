@@ -1,0 +1,270 @@
+// Ice World mechanics outside the two glacier paths. Heights below zero
+// are real world positions. Only the short launch bay is stored in the map.
+const IceRun=(()=>{
+  const {sin,cos,PI,abs}=Math;
+  const state=()=>shared.glacier;
+  const x=()=>player.x+player.w/2;
+  const feet=()=>player.y+player.h;
+  const at=(a,b)=>x()>=a && x()<b;
+  const lerp=(a,b,u)=>a+(b-a)*u;
+  const loop={x:12260,y:543,radius:181};
+  // Long shelves at the turns give room to reverse direction. The
+  // one-way tops are also the coordinates used to draw the ice.
+  const shelves=[
+    [13978,410,152],[13790,285,144],[13594,165,142],[13394,45,144],[13202,-80,160],
+    [13396,-206,148],[13595,-326,140],[13788,-452,150],[13981,-575,158],
+    [13797,-708,138],[13601,-832,150],[13408,-964,142],[13212,-1089,157],
+    [13402,-1213,138],[13599,-1338,151],[13404,-1470,141],[13214,-1603,160],
+    [13396,-1740,150],[13516,-1880,764]
+  ];
+  function floor(u,v) {
+    return u>=13200 && u<14280 && v<=414 && shelves.some(([l,h,w])=>u>=l && u<l+w && v>=h && v<h+4);
+  }
+  function begin(retry) {
+    const s=state();
+    s.props=[[1080,"powder"],[1710,"powder"],[2060,"powder"],
+      [3470,"rock"],[4145,"rock"],[4700,"powder"],[6420,"powder"],[6665,"powder"]]
+      .map(([x,kind])=>({x,kind,y:surfaceAt(x),broken:false}));
+    s.puffs=[];
+    s.looped=false;
+    s.event=null;
+    s.boost=false;
+    s.rested=x()>=13800;
+    s.camY=x()>=14280?-level.glacier.rise:Math.min(0,feet()-440);
+    s.shelfY=s.camY;
+    if (!retry) event("arrival");
+    else if (!savedSpot) place(416,220);
+  }
+  function place(u,v) {
+    player.x=u-player.w/2;
+    player.y=v-player.h;
+  }
+  function event(type) {
+    const s=state();
+    s.event=type;
+    s.time=0;
+    s.from=x();s.base=feet();
+    s.momentum=player.speed;
+    player.speed=player.downwardForce=player.jumpHeight=player.airTicks=0;
+    player.hidden=player.skiing=false;
+    player.squash=player.roll=0;
+    player.facing=1;
+    if (type==="arrival") place(416,-30);
+  }
+  function spray(x,y,parts=false) {
+    const s=state();
+    s.puffs.push({x,y,parts,start:tickCount});
+    for (let i=0;i<12;i++) addEffect("puff",x,y-12,(i-6)*.85,-1-(i%5),7+i%6);
+    playEffect("art/fall/rustle.mp3");
+  }
+  function tick() {
+    const s=state();
+    if (!s.event) return false;
+    const t=++s.time;
+    s.pausedTicks++;
+    jumpHeld=keys.up;
+    if (s.event==="loop") {
+      // A fast bottom, a moment of hang time at the crown, then
+      // gravity gives her the speed back. The tangent turns with her.
+      const a=2*PI*t/s.turn;
+      s.angle=a+.25*sin(a);
+      place(loop.x+loop.radius*sin(s.angle),loop.y-loop.radius*(1-cos(s.angle)));
+      if (!(t%2)) addEffect("sparkle",x(),feet(),0,-.45,6,"#a4ffff");
+      if (t>=s.turn) {
+        s.looped=true;s.event=null;
+        place(loop.x,loop.y);
+        player.speed=Math.max(13.7,s.momentum);
+        player.skiing=true;
+      }
+    } else if (s.event==="bump") {
+      const u=Math.min(1,t/26);
+      place(s.from-41*u,s.base-50*sin(PI*u));
+      if (t===1) playEffect("art/cave/bounce.mp3");
+      if (t===87) finish("bumped");
+    } else {
+      const intro=s.event==="arrival", hit=intro?30:1;
+      const start=intro?416:s.from;
+      const y=intro?220:530;
+      if(t<hit) place(start,-30+250*(t/hit)**2);
+      else {
+        const age=t-hit;
+        if (t===hit) spray(start,y);
+        const u=clamp((age-29)/30,0,1);
+        const shake=age>=60 && age<93 ? 4*sin((age-60)*.85) : 0;
+        place(start+shake+(intro?0:40*(1-(1-clamp(age/20,0,1))**2)),y-40*sin(PI*u));
+        if (age===62) spray(x(),y-32);
+        if (age>=101) {
+          s.event=null;
+          player.speed=0;
+          if (!intro) s.rested=true;
+        }
+      }
+    }
+    if (!s.event) animateMomo();
+    tickEffects();
+    return true;
+  }
+
+  // Only the long downhill lanes take a powered stride. Keep fine
+  // control for the tunnel, waterfall, and the guard patrol.
+  function lane() {
+    return x()<7300 || IceWorld.onCrossing() || at(10760,13500) && feet()<585;
+  }
+  function push(under) {
+    const s=state();
+    s.boost=under===ICE && lane() && keys.right && !keys.left && !keys.down && player.speed>=0;
+    return s.boost;
+  }
+  function limit() {
+    if (x()>11500) return 14.4;
+    return x()>10500 ? level.slide.max : level.slide.sprint;
+  }
+  function sprinting() {
+    return state().boost && player.speed>6.8;
+  }
+  function blast() {
+    return IceWorld.onCrossing() && sprinting();
+  }
+  function step() {
+    const s=state();
+    while(s.puffs.length && tickCount-s.puffs[0].start>54) s.puffs.shift();
+    if (x()<7300) {
+      for(const p of s.props) {
+        if (p.broken || abs(x()-p.x)>51 || feet()<p.y-66 || feet()>p.y+55) continue;
+        if (p.kind==="rock") {
+          if (sprinting() || player.speed>7.8) {
+            event("bump");
+            return true;
+          }
+          // A slow encounter gives her a chance to stop and jump.
+          player.x=p.x+(x()<p.x?-51:51)-player.w/2;
+          player.speed=0;
+        } else {
+          p.broken=true;
+          spray(p.x,p.y,true);
+          if (!sprinting()) {
+            player.speed*=.16;
+            player.squash=1;
+            s.puzzled=tickCount;
+          }
+        }
+      }
+    }
+    if (at(loop.x,loop.x+18) && !s.looped && player.speed>=8 && feet()===loop.y) {
+      event("loop");
+      s.turn=Math.round(2*PI*loop.radius/s.momentum);
+      s.angle=0;
+      playEffect("art/fall/gale.mp3");
+      return true;
+    }
+    if (at(13500,14150) && !s.rested && feet()===530 && !player.downwardForce) {
+      event("drift");
+      return true;
+    }
+    if (x()>13100) climb();
+    return false;
+  }
+
+  function climb() {
+    const s=state(), y=feet();
+    if (!player.downwardForce && y<=410) {
+      s.shelfY=clamp(y-440,-level.glacier.rise,0);
+      // Rest on the two wide shelves, even though they share the same
+      // horizontal range as the shelves far below them.
+      for (const i of [8,12,16]) {
+        const [u,h,w]=shelves[i];
+        if (abs(y-h)<=level.standOffset && x()>u-18 && x()<u+w+18 && (!savedSpot || savedSpot.spot[2]>h)) {
+          savedSpot={level:"ice",spot:[13800,u+w/2-20,h-40]};
+        }
+      }
+    }
+    if (x()>=14280) s.shelfY=-level.glacier.rise;
+    if (y>s.camY+615) s.shelfY=Math.min(0,y-510);
+    s.camY=lerp(s.camY,s.shelfY,.103);
+    if (abs(s.shelfY-s.camY)<.25) s.camY=s.shelfY;
+  }
+
+  // The boots under the snow are real. A hidden Momo makes the
+  // scout vault over her on his way to the last movement he saw.
+  function scout(e) {
+    if (e.gone) return;
+    const dx=e.x+20-x();
+    if (e.disguised) {
+      if (dx>265 || dx<0) return;
+      e.disguised=false;
+      e.wokeAt=tickCount;
+      spray(e.x+20,525,true);
+    }
+    const t=tickCount-e.wokeAt;
+    e.facing=-1;
+    e.pose=t<19?2:4+Math.floor(t/5)%2;
+    if(t<19) return;
+    if (player.hidden && dx>70 && dx<115 && !e.hop) e.hop=tickCount;
+    if (e.hop) e.y=485-119*sin(PI*clamp((tickCount-e.hop)/37,0,1));
+    e.speed=-5.6;
+    e.x+=e.speed;
+    if (e.x<5550) {e.gone=true;spray(e.x,525);}
+  }
+  function patrol(e) {
+    const warden=e.kind===ENEMIES.caveWarden;
+    const summit=e.homeX<level.glacier.summit;
+    const dx=x()-(e.x+e.w/2);
+    const inside=summit ? x()<14340 && feet()<=-1630 :
+      x()>=14432 && feet()<-1310;
+    const lo=summit?13518:14404, hi=summit?14260:15680;
+    if (!inside) {
+      e.speed=0;e.pose=0;e.facing=-1;e.call=null;
+      e.plodding=false;e.seenTicks=0;
+      return;
+    }
+    if (warden) {
+      e.seenTicks++;
+      e.call={x:player.x,since:e.call?.since??tickCount,until:tickCount+30};
+      e.plodding=e.seenTicks>=(summit?66:144);
+      if (e.plodding && abs(dx)<84 && feet()<e.y-48 && !e.lunge)
+        e.lunge={dir:e.facing,until:tickCount+32};
+      if (tickCount>=e.lunge?.until) e.lunge=null;
+      e.facing=e.lunge?.dir||Math.sign(dx)||e.facing;
+      e.speed=e.lunge?3.45*e.lunge.dir:e.plodding?clamp(dx,-3.45,3.45):0;
+      // While she is still on the switchbacks he can run to meet her,
+      // but can't camp on the only landing if she pauses to look up.
+      if (summit && feet()>-1880 && x()<13516 && e.x<13800)
+        e.speed=clamp(13800-e.x,0,3.45);
+      e.pose=e.plodding?3+Math.floor(tickCount/8)%2:1+Math.floor(tickCount/9)%2;
+    } else {
+      const leader=grabwellRally(e);
+      e.searching=player.hidden;
+      // Committing to the lunge sends a Rookie past a well-timed
+      // jump. He has to plant his boots before he can turn around.
+      if (abs(dx)<75 && feet()<e.y-44 && !player.hidden && !e.lunge)
+        e.lunge={dir:e.facing,until:tickCount+30};
+      if (player.hidden || tickCount>=e.lunge?.until) e.lunge=null;
+      const to=player.hidden?e.homeX-e.x:e.lunge?e.lunge.dir*100:dx;
+      e.facing=Math.sign(to)||e.facing;
+      const pace=feet()<-1740?1:3.35;
+      e.speed=player.hidden?clamp(to,-1.9,1.9):clamp(to,-pace,pace);
+      if (player.hidden && abs(to)<8) e.speed=0;
+      e.phase=player.hidden?"patrol":"dash";
+      e.pose=player.hidden?6+Math.floor(tickCount/18)%2:4+Math.floor(tickCount/5)%2;
+      if (!leader) e.speed=0;
+    }
+    e.x=clamp(e.x+e.speed,lo,hi);
+  }
+
+  // Use the visible coat, cap, boots and net. A pillow hides her from
+  // sight but cannot make her intangible. Ignore the transparent padding.
+  function contact(e) {
+    if (e.gone || e.disguised || player.boarded!==null) return false;
+    const dx=(x()-e.x-e.w/2)*e.facing;
+    const dy=feet()-e.y-e.h;
+    const warden=e.kind===ENEMIES.caveWarden;
+    const h=warden?92:e.asleep?61:80;
+    const flat=player.action==="hide";
+    const reach=flat?30:26;
+    if (dy < -h || dy > (flat?22:47)) return false;
+    return abs(dx)<reach+(e.asleep?29:23) ||
+      (!e.asleep && dx>0 && dx<reach+(warden?44:50) && dy>=-(warden?75:49) && dy<22);
+  }
+
+  return {begin,step,tick,floor,shelves,scout,patrol,contact,loop,push,limit,sprinting,blast};
+})();

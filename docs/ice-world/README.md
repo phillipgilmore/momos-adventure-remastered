@@ -1,18 +1,30 @@
 # Ice World
 
-Ice World keeps the skating, jump distances and two ways out from `32d87ad`. The climb takes Momo from the last glimpse of Volcano to a guarded Grabwell launch bay under the northern lights.
+Momo lands in a drift above the last glimpse of Volcano. She shakes snow out of her scarf before the player takes over. There’s open water under the cornice on the left.
+
+| Powder run | Glacier loop | Frozen falls |
+| --- | --- | --- |
+| ![Momo approaching the first snow zebra](powder-playable.webp) | ![Upside down under the aurora](loop-playable.webp) | ![Crossing the ledges inside the falls](ascent-playable.webp) |
+
+## Three downhill runs
+
+Hold Right on the long ice slopes to build speed. Release to coast. Down brakes and, once Momo stops, hides her. Jump near the upward lip of each run.
+
+1. Momo imagines sliding under a snow zebra. A slow collision costs most of her momentum. A powered one sends twigs and a carrot flying. On the far bank she remembers Mom leading her through the powder.
+2. Purple scarves and exposed rock mark solid statues. The first stands on grippy snow where Momo can stop and jump. Hitting the second at speed leaves her seeing stars.
+3. The statue with the moving eyes, boots and net is a Grabwell scout. Jump the charge or flatten before he reaches her. Two powder zebras guard the next takeoff.
 
 ## Choosing a path
 
-The first checkpoint is on snow before the glacier fork. A lost penguin chick joins Momo on either path. Each route has a different pink thought cloud, and a retry skips any guess the player has already seen.
+A lost penguin chick joins Momo on either path. Each route has a different thought cloud, and a retry skips guesses the player has already seen.
 
-On the high path, Momo imagines leapfrogging a Sleeper. Real jumps and noisy hoofbeats wake the patrol. Amber rings mark noise, while two luminous skate tracks follow a quiet glide. The chick teeters on its heels at the lip and gathers courage as Momo coasts.
+On the high path, Momo imagines tiptoeing past a Sleeper. Real jumps and noisy hoofbeats wake the patrol. Amber rings mark noise, while two luminous skate tracks follow a quiet glide. The chick teeters on its heels at the lip and gathers courage as Momo coasts.
 
 In the tunnel, Momo imagines icicles bouncing off her pillow pose. The chick catches a ride on her back. Lanterns hang between four groups of icicles. Chips fall and a spot lights up on the floor before each drop. The close-up pauses this cycle so the player keeps the same opening.
 
 On the far bank, the chick nuzzles its parent. Momo remembers her first skate with Mom under the northern lights. In the tunnel version, Mom waits for the last icicle to fall before they set off. The two crossings rejoin before the ski crest, with both exits still available.
 
-The second checkpoint is at the ski crest, giving Momo room to build speed again. To find the other way out, brake on the slope, drop onto the shelf under the jump and walk left toward the steam.
+Another checkpoint is at the ski crest, giving Momo room to build speed again. To find the other way out, brake on the slope, drop onto the shelf under the jump and walk left toward the steam.
 
 ## The secret exit
 
@@ -26,9 +38,13 @@ Between Rookie and Warden, Grabwell trains specialists for a particular environm
 | --- | --- | --- | --- |
 | ![Asleep in his scarf](../../art/sprites/sleeper_l.1.png) | ![One eye open](../../art/sprites/sleeper_l.2.png) | ![Net at the ready](../../art/sprites/sleeper_l.3.png) | ![Charging across the ice](../../art/sprites/sleeper_l.4.png) |
 
-Half a second of trotting, a jump or a hard landing wakes him. After a brief startle he can outrun Momo’s trot. He aims for the last sound he heard. Release the direction keys to glide away, or hold Down to brake and hide once Momo stops. After a second and a half of quiet he tucks back into his scarf right where he stopped.
+Repeated tiptoeing, half a second of trotting, a jump or a hard landing in earshot wakes him. Accelerating to a sprint wakes all three and they can outrun even that burst of speed. They aim for the last sound they heard. Release the direction keys to glide away, or hold Down to brake and hide once Momo stops. After a second and a half of quiet each Sleeper tucks back into his scarf right where he stopped.
 
-## A waterfall you can read at speed
+## The loop and the waterfall
+
+Keep up speed across the first ski jump to ride the loop under the aurora. Jump from the rising bank beyond it. A deep snowdrift catches Momo, stops her momentum and gives her time to spot the first ledge.
+
+Nineteen shelves lead up 2,410 pixels through the frozen falls. Three amber beacons save progress during the climb. A Warden guards the top. The images below show the earlier four-shelf design.
 
 | Before | Art study | In play |
 | --- | --- | --- |
@@ -42,25 +58,14 @@ Mint and lilac curtains ripple over the mountains, even when Momo stops to look.
 | --- | --- | --- |
 | ![The striped rocket directly under an ice roof](launch-current.webp) | ![Open launch doors framing the Moon and a Grabwell ore cart](launch-study.webp) | ![Momo in the porthole as the doors part over the rocket](launch-playable.webp) |
 
-The amber beacon marks a third checkpoint at the top of the falls. Below it, a Warden calls in the two Rookies guarding the approach and hatch. Jump the entrance patrol, land on the ice and jump again over the Warden to reach the rocket.
+The beacon beyond the summit Warden saves a final checkpoint. A second Warden calls both Rookies as Momo enters the launch bay. Hiding fools the Rookies. After 2.4 seconds the Warden gives chase himself, even if Momo is still hiding. Physical contact with a Grabwell guard ends the attempt. Jump the entrance patrol, land on the ice and jump again to reach the rocket.
 
 A familiar ruby cart from Volcano gives away the rocket’s purpose. Momo slips aboard the very supply line she has been running from. When the engine lights, the Rookies catch their hats in their nets. The doors slide apart and Momo sees the Moon through the porthole.
 
-## Playtest results
+## Playtesting
 
-The automated runs use movement keys at 60 ticks per second.
-
-| Run | Result |
-| --- | --- |
-| Glacier to Moonrise | All three Sleepers stayed asleep. Momo cleared the ski jump, touched all four waterfall shelves, escaped the Warden’s patrol and boarded the rocket. The doors opened before liftoff. The run took 2,845 ticks, about 47 seconds. |
-| Tunnel to Lava Cave | Momo passed all four icicle groups, then triggered the collapse. Steering, jumping and braking during the slide left the secret victory intact. The run took 2,480 ticks, about 41 seconds. |
-| Sound and pursuit | One hoofbeat drew a peek. Sustained noise woke all three Sleepers and Momo was caught. On the next try she woke one, glided away and left him asleep at his new spot. |
-| Checkpoint recovery | Hiding beneath falling ice returned Momo to the fork. A Sleeper capture returned her to the snowy lip, where she could glide or go back to the tunnel. A missed landing on the waterfall returned her to the ski crest. A capture by the Warden returned her to the beacon. She reached Moonrise on the next try. |
-
-The fork restart puts Momo’s centre at x 3360 with her feet at y 470. The ski crest restart puts her at x 6700, y 250. Starting from rest on the island after the jump gave her only nine successful takeoff ticks for the next gap in a movement test. The crest keeps both exits available.
-
-These scripted runs verify the timing and routes. First-time players still need to try discovering the glide and judging the ski jump.
+The automated runs use movement keys at 60 ticks per second. One takes the quiet glide, the loop, the waterfall and the guarded shuttle to Moonrise. Another passes the icicles, brakes into the grotto and reaches Lava Cave with the extra crown leaf. The retry run tests the cliff, braking in powder, stone collisions, the disguised scout, the glacier alarm, the summit, the launch patrol and lost keyboard focus.
 
 With the local preview running, use `node tools/check_ice_world.cjs` to replay all three runs. Pass the remaster URL as the first argument if needed. Set `CHROMIUM_PATH` for a system browser.
 
-See the [level tuning](../../js/levels.js), [landscape and launch doors](../../js/ice.js), [slide, hearing and launch logic](../../js/game.js) and [collision geometry](../../tools/build_ice_world.py).
+See the [level tuning](../../js/levels.js), [landscape and launch doors](../../js/ice.js), [runs and patrols](../../js/ice-run.js), [slide, hearing and launch logic](../../js/game.js) and [collision geometry](../../tools/build_ice_world.py).

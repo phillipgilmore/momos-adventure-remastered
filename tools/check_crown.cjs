@@ -81,7 +81,8 @@ async function check() {
       expect(player.ride==="slide" && Crown.count()===2,"Missing pickup on the neck");
       advance(185);
       await next("ice",2);
-      player.x=7240-player.w/2;player.y=590-player.h;
+      advance(135); // Let her land in the snow and shake it off.
+      player.x=11240-player.w/2;player.y=590-player.h;
       advance(45);
       expect(Crown.count()===2,"Leaf collected before sliding");
       advance(45);

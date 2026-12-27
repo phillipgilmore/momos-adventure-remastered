@@ -13,14 +13,13 @@ Besides the usual black (solid), red (pit) and blue (secret way out), this map h
 is bare ice. It is solid, and anything standing on it slides. Black ground here is snow, which has grip.
 
 From left to right:
-    the start      a snowy cliff, a first gentle slide, and a first gap to jump while sliding
-    the bowl       a half-pipe with Mr. Catcher in the bottom of it, and a jump out over the water
+    the start      a cornice, three snow-sculpture runs and two practice stops
     the glacier    two ways through. Over the top: a ramp, then long lanes of ice past Mr. Catchers asleep on
                    their perches, who wake at the sound of hooves. Underneath: a tunnel hung with icicles that
                    drop in turn
     the ski jump   a long slope to a lip and a wide gap. Under the lip is a ledge, and behind it a warm grotto
                    with a hole in its floor: the secret way down to the Lava Cave
-    the hops       a short landing, then more ice islands over the water
+    the loop       a banked loop and a springboard across the gorge
     the waterfall  a frozen fall to climb, notch by notch
     the hideout    a secret ice cave: the rocket to the Moon waits inside
 
@@ -35,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REMASTER = os.path.dirname(HERE)
 MAP = os.path.join(REMASTER, "maps", "ice_block.png")
 
-W, H = 11900, 675
+W, H = 15900, 675
 WATER = 646
 ICE_DEEP = 20
 
@@ -44,79 +43,47 @@ EMPTY, SNOW, ICE, PIT, BLUE = (255, 255, 255), (0, 0, 0), (0, 220, 255), (255, 0
 # ---------------------------------------------------------------- the shape of the level
 
 LAND = [
-    [(24, 220), (330, 220), (830, 340), (1400, 340), (1650, 420)],
-    [(1850, 440), (2500, 440), (2800, 590), (2950, 590), (3175, 460)],
-    [(3300, 470), (3500, 470), (3500, 600), (6240, 600), (6240, 485), (6440, 485), (6440, 370), (6640, 370),
-     (6640, 250), (6760, 250), (7260, 470), (7340, 455)],
-    [(7340, 590), (7470, 590)],
-    # short landing after the ski jump (the open "far bank" is no longer the end)
-    [(7900, 520), (8220, 520)],
-    # ice island hop
-    [(8480, 485), (8820, 485)],
-    # shelf before the frozen waterfall
-    [(9100, 530), (9420, 530)],
-    # secret hideout floor (rocket inside)
-    [(10580, 500), (11760, 500)],
+    [(244, 236), (462, 220), (795, 220), (1300, 374), (1610, 319), (2040, 463), (2240, 423)],
+    [(2960, 484), (3610, 484), (3820, 411), (4160, 510), (4430, 397), (4750, 529), (4930, 488)],
+    [(5540, 525), (6140, 525), (6320, 490), (6660, 575), (6800, 525)],
+    [(7300, 470), (7500, 470), (7500, 600), (10240, 600), (10240, 485), (10440, 485), (10440, 370), (10640, 370),
+     (10640, 250), (10760, 250), (11260, 470), (11340, 455)],
+    [(11340, 590), (11470, 590)],
+    [(11900, 520), (12140, 543), (12400, 543), (12640, 440)],
+    [(13500, 530), (14150, 530)],
+    # The last 1620 columns are a compact atlas of the launch bay.
+    # IceWorld places them 2100px above the world, beyond the falls.
+    [(14400, 500), (15760, 500)],
 ]
 WALLS = [(0, 0, 24, H), (W - 24, 0, W, H)]
 
 GLACIER_ROOF = 420
-TUNNEL = (4180, 5840, GLACIER_ROOF, 600)
+TUNNEL = (8180, 9840, GLACIER_ROOF, 600)
 GLACIER = [
-    [(4180, 120), (4300, 120), (4540, 230), (4940, 240)],
-    [(5020, 285), (5420, 295)],
-    [(5500, 340), (5840, 350)],
+    [(8180, 120), (8300, 120), (8540, 230), (8940, 240)],
+    [(9020, 285), (9420, 295)],
+    [(9500, 340), (9840, 350)],
 ]
-STEPS = [(3590, 350, 3790, 386), (3880, 235, 4080, 271)]
-PERCHES = [(4830, 130, 4910, 160), (5310, 185, 5390, 215), (5720, 240, 5800, 270)]
+STEPS = [(7590, 350, 7790, 386), (7880, 235, 8080, 271)]
+PERCHES = [(8830, 130, 8910, 160), (9310, 185, 9390, 215), (9720, 240, 9800, 270)]
 
-GROTTO = (7030, 520, 7340, 590)
-HOLE = (7050, 7110)
+GROTTO = (11030, 520, 11340, 590)
+HOLE = (11050, 11110)
 HOLE_EXIT = 612
 
-# Frozen waterfall: rising ledges climbing up and right (clear air above each).
-FALL = [
-    (9440, 480, 9600, 510),
-    (9660, 410, 9820, 440),
-    (9880, 340, 10040, 370),
-    (10100, 270, 10220, 300),
-]
-# Thin crest after the climb, then steps down into the hideout.
-# Gap after the last FALL ledge so Momo's body does not intersect the crest.
-RIDGE = (10280, 220, 10440, 250)
-# Steps down from the ridge into the hideout (walk-off drops).
-HIDE_STEPS = [
-    (10360, 310, 10480, 340),
-    (10420, 400, 10540, 430),
-    (10480, 480, 10620, 510),
-]
-# Roof of the secret cave (hides the rocket from outside).
-HIDE_ROOF = (10580, 80, 11760, 150)
-# Ice wall sealing the cave roof from the left so it is not a walkway over the hideout.
-HIDE_WALL = (10560, 0, 10580, 160)
+# The switchbacks up the waterfall are one-way shelves in js/ice-run.js.
+RIDGE = (14280, 220, 14440, 250)
+HIDE_ROOF = (14580, 80, 15760, 150)
+HIDE_WALL = (14560, 0, 14580, 160)
 
 BARE_ICE = [
-    (330, 200, 1150, 360), (1400, 320, 1650, 440),
-    (1850, 420, 2250, 460), (2500, 420, 3175, 610),
-    (4300, 100, 4940, 260), (5020, 270, 5420, 310), (5500, 325, 5840, 365),
-    (4330, 590, 4450, 610), (4660, 590, 4780, 610), (5100, 590, 5220, 610), (5550, 590, 5790, 610),
-    (6760, 230, 7340, 490),
-    (7900, 500, 8220, 540),
-    (8480, 460, 8820, 510),
-    (9100, 510, 9420, 560),
-    (9440, 180, 10260, 520),  # waterfall ledge tops
-    (10240, 200, 10400, 260),  # ridge
-    (10360, 290, 10620, 520),  # hideout steps
-    (10580, 480, 11200, 540),  # hideout approach; pad stays snowier near the rocket
+    (795, 160, 2241, 500), (3610, 350, 4931, 560), (6140, 420, 6801, 605),
+    (8300, 100, 8940, 260), (9020, 270, 9420, 310), (9500, 325, 9840, 365),
+    (8330, 590, 8450, 610), (8660, 590, 8780, 610), (9100, 590, 9220, 610), (9550, 590, 9790, 610),
+    (10760, 230, 11340, 490),
+    (11900, 405, 12641, 602),
+    (14400, 480, 15200, 540),
 ]
-
-ICICLES = [[4354, 4390, 4426], [4684, 4720, 4756], [5124, 5160, 5196], [5574, 5610, 5646, 5694, 5730, 5766]]
-
-ROCKET_X = 11240
-PAD = (11040, 11640)
-SIGNS = {"hush": 4240, "ski": 6700, "moon": 8050, "climb": 9200}  # "moon" on the short bank is a tease
-
-
 # ---------------------------------------------------------------- the collision map
 
 def build_cells():
@@ -126,7 +93,9 @@ def build_cells():
         draw.polygon(top + [(top[-1][0], H), (top[0][0], H)], fill=SNOW)
     for top in GLACIER:
         draw.polygon(top + [(top[-1][0], GLACIER_ROOF), (top[0][0], GLACIER_ROOF)], fill=SNOW)
-    for x0, y0, x1, y1 in WALLS + STEPS + FALL + HIDE_STEPS + [RIDGE, HIDE_ROOF, HIDE_WALL]:
+    # Undercut the starting cornice, leaving open water on the left.
+    draw.polygon([(244,236),(273,302),(266,351),(303,440),(284,522),(324,H),(0,H),(0,236)],fill=EMPTY)
+    for x0, y0, x1, y1 in WALLS + STEPS + [RIDGE, HIDE_ROOF, HIDE_WALL]:
         draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=SNOW)
     x0, y0, x1, y1 = GROTTO
     draw.rectangle([x0, y0, x1, y1 - 1], fill=EMPTY)
