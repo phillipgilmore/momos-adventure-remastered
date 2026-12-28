@@ -290,6 +290,11 @@ canvas {
   font-size: clamp(18px, min(3.4vw, 5vh), 34px);
 }
 
+.bar-ice .modal-card {
+  animation-duration: .16s;
+  animation-timing-function: ease-out;
+}
+
 .choice {
   display: block;
   width: 1.4em;

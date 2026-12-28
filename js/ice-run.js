@@ -31,17 +31,62 @@ const IceRun=(()=>{
     run(-2430,[[-2730,-380],[-2430,-380],[-1510,88],[-1150,40],[-730,118],[-515,70]])
   ];
   const bankAt=u=>runs.find(b=>u>=b.x && u<b.end);
+  const water={cliff:-839, pass:-198, lake:646};
   function cell(u,v) {
     const b=bankAt(u);
     if (!b) {
-      if (u<runs[0].x) return v>=-839 ? PIT : EMPTY;
+      if (u<runs[0].x) return v>=water.cliff ? PIT : EMPTY;
       if (u<practice.far) return v>=practice.bed ? SOLID : EMPTY;
-      return v >= (u<-2730?-198:646) ? PIT : EMPTY;
+      return v >= (u<runs[2].x?water.pass:water.lake) ? PIT : EMPTY;
     }
     const j=u-b.x;
     if (v<b.tops[j]) return EMPTY;
     return b.icy[j] && v<b.tops[j]+20 ? ICE : SOLID;
   }
+
+  // Find the two banks of each real pool once. The practice hollow has
+  // a snow floor and the secret shaft has its own exit, so neither qualifies.
+  function pools() {
+    const gaps=[
+      {left:level.glacier.west,right:runs[0].x,top:water.cliff,far:runs[0].tops[0]},
+      {left:runs[1].end,right:runs[2].x,top:water.pass,near:runs[1].tops.at(-1),far:runs[2].tops[0]}
+    ];
+    for(let u=0;u<level.glacier.summit;) {
+      if(cellAt(u,water.lake)!==PIT) {u++;continue;}
+      const left=u || runs[2].end;
+      while(u<level.glacier.summit && cellAt(u,water.lake)===PIT) u++;
+      // The first bank overhangs the lake. Its snowy lip is reachable
+      // before the base of the cliff.
+      let right=u;
+      while(right>Math.max(0,left) && surfaceAt(right-1)!==-1) right--;
+      gaps.push({left,right,end:u,top:water.lake,near:left<0?runs[2].tops.at(-1):surfaceAt(left-1),
+        far:right<level.glacier.summit?surfaceAt(right):null});
+    }
+    return gaps;
+  }
+
+  function fallSpeed() {
+    const base=level.gravity, u=x(), y=feet();
+    const gap=state().pools.find(p=>u>=p.left && u<p.right);
+    if (!gap) return base;
+    // Preserve the full jump arc while either bank is reachable, even
+    // with a late turn. Include the step up allowed by walk() at the lip.
+    const reach=(bank,dir)=>{
+      if (bank==null) return 0;
+      const ticks=Math.ceil((bank+20-y)/base);
+      return ticks<0 ? 0 : player.w/2+ticks*Math.max(level.player.speed,dir*player.speed);
+    };
+    if (u-gap.left<reach(gap.near,-1) || gap.right-u<reach(gap.far,1)) return base;
+    return Math.max(base,Math.min(28,player.downwardForce+3,gap.top-y));
+  }
+
+  function fell() {
+    // In the deep ravine the lake is below the frame. End an unrecoverable
+    // fall when Momo disappears, even if the water is still out of sight.
+    if (player.downwardForce>level.gravity && player.y>=horizon(x())+level.viewHeight) return true;
+    return footXs(player).some(u=>cellAt(u,feet())===PIT);
+  }
+
   // Follow the mountain rather than every hop. Look farther down a pitch
   // so that the next lip is already on screen as the player accelerates.
   const trail=[[-8080,-1380],[-7370,-1380],[-6640,-1350],[-5560,-1320],[-4480,-1090],
@@ -341,5 +386,5 @@ const IceRun=(()=>{
   }
 
   return {begin,step,tick,floor,shelves,scout,patrol,contact,loop,push,limit,sprinting,blast,
-    start,practice,runs,cell,horizon};
+    start,practice,runs,cell,horizon,water,pools,fallSpeed,fell};
 })();

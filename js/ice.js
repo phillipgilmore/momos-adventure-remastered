@@ -14,8 +14,8 @@ const IceWorld = (() => {
   async function load(retry) {
     // Carry the lesson across retries, never the patrol or a running scene.
     if (retry && state()) {
-      const {falls,bay,spruce,land,pass,art,seen,remembered,crest,powderDone}=state();
-      return {falls,bay,spruce,land,pass,art,seen,remembered,crest,powderDone};
+      const {falls,bay,spruce,land,pass,pools,art,seen,remembered,crest,powderDone}=state();
+      return {falls,bay,spruce,land,pass,pools,art,seen,remembered,crest,powderDone};
     }
     const files=level.glacier;
     const [falls,bay,spruce,mum,lost,faces]=await Promise.all([
@@ -34,6 +34,7 @@ const IceWorld = (() => {
       s.chick=9952;
       s.crossed=true;
     }
+    s.pools=loaded.pools || IceRun.pools();
     s.land=loaded.land || paintTerrain();
     s.pass=loaded.pass || paintPass();
     s.lights=northernLights();
@@ -279,6 +280,14 @@ const IceWorld = (() => {
     });
   }
 
+  // The snow along the bottom of the sprite must overlap the downhill
+  // side of the root ball. The terrain is drawn over it afterwards.
+  function plant(b,id,x,w) {
+    const i=x-b.x, radius=Math.ceil(w*.35);
+    const base=Math.max(...b.tops.slice(Math.max(0,i-radius),i+radius+1));
+    prop(id,x,base+8,w,x%2===0);
+  }
+
   // Follow connected top surfaces column by column, including overhangs
   // and platforms above other platforms. Only the launch roof moves.
   function shelves() {
@@ -480,11 +489,7 @@ const IceWorld = (() => {
       c.width=b.end-b.x;c.height=Math.max(...b.tops)-y+555;
       g=c.getContext("2d");
       g.translate(-b.x,-y);g.lineJoin=g.lineCap="round";
-      for (const [id,x,w] of plantings[i]) {
-        // Bury the entire root ball, even on a steep pitch.
-        const base=Math.max(...b.tops.slice(x-b.x-w*.35,x-b.x+w*.35));
-        prop(id,x,base+8,w,x%2===0);
-      }
+      for (const [id,x,w] of plantings[i]) plant(b,id,x,w);
       g.save();
       const edge=new Path2D();
       edge.moveTo(b.end,b.tops.at(-1));
@@ -523,7 +528,8 @@ const IceWorld = (() => {
       }
       g.globalAlpha=1;
     }
-    for (const [l,r,y] of [[level.glacier.west,-7630,-839],[-3610,-2550,-198],[-675,0,646]]) {
+    const {cliff,pass,lake}=IceRun.water;
+    for (const [l,r,y] of [[level.glacier.west,-7630,cliff],[-3610,-2550,pass],[-675,0,lake]]) {
       if (view.x>r || view.x+view.w<l) continue;
       box(l,y,r-l,515,0,shade(y,y+130,"#70efff","#2069c5","#0d1c63"));
       for (let i=l;i<r;i+=31) {
@@ -542,25 +548,27 @@ const IceWorld = (() => {
     c.width=collision.width;c.height=collision.height;
     g=c.getContext("2d");
     g.lineJoin=g.lineCap="round";g.imageSmoothingQuality="high";
-    // Painted drifts only grow on the banks. Keep the jumping lanes open.
+    const banks=shelves();
+    // Spruces grow on the lowest bank at the fork, below the jumping lanes.
+    for (const [id,x,w] of [[1,351,150],[1,1570,145],[0,3698,147],[1,4300,139],
+      [1,5622,151],[1,7673,133],[1,10310,124],[0,10504,119],[1,14038,120]]) {
+      const ground=banks.filter(b=>x>=b.x && x<b.x+b.tops.length)
+        .sort((a,b)=>b.tops[x-b.x]-a.tops[x-a.x])[0];
+      if (ground) plant(ground,id,x,w);
+    }
     for (const [id,x,y,w] of [
-      [1,351,237,150],[3,482,227,113],[3,724,232,86],[2,1330,382,77],
-      [1,1570,343,145],[3,1935,461,84],[3,2960,493,92],[2,3225,494,130],
-      [0,3698,432,147],[1,4300,441,139],[3,4640,531,100],[1,5577,538,151],
-      [3,5901,536,88],[2,6208,511,98],[3,6620,586,85],[3,7345,478,81],[2,7483,490,75],[1,7673,612,133],
+      [3,482,227,113],[3,724,232,86],[2,1330,382,77],
+      [3,1935,461,84],[3,2960,493,92],[2,3225,494,130],[3,4640,531,100],
+      [3,5901,536,88],[2,6208,511,98],[3,6620,586,85],[3,7345,478,81],[2,7483,490,75],
       [3,7905,606,74],[2,8090,614,125],[2,9978,615,102],[3,10177,607,92],
-      [1,10271,500,124],[0,10464,400,119],[2,10653,267,55],[2,11961,550,101],
-      [2,13500,536,93],[1,14038,548,120]
+      [2,10653,267,55],[2,11961,550,101],[2,13500,536,93]
     ]) prop(id,x,y,w,x%2===0);
     tunnel();
-    // The water itself ends at the exact surface probed by overPit.
-    for (let x=0;x<c.width;) {
-      if (x>=level.glacier.summit || cellAt(x,646)!==PIT) {x++;continue;}
-      const l=x;
-      while (x<level.glacier.summit && cellAt(x,646)===PIT) x++;
-      box(l,646,x-l,30,0,shade(646,676,"#559af8","#114ead","#0e2c83"));
+    // Continue the water behind the overhanging banks.
+    for (const {left,end,top} of state().pools) {
+      if (top===IceRun.water.lake) box(left,top,end-left,30,0,shade(top,top+30,"#559af8","#114ead","#0e2c83"));
     }
-    shelves().forEach(bank);
+    banks.forEach(bank);
     for (const [id,x,y,w] of [[2,360,770,295],[3,580,732,239],[2,917,762,216],
       [3,1071,746,212],[2,1526,732,148],[3,2033,717,171],[2,2410,731,209],
       [2,7425,707,98],[2,10348,765,244],[3,10563,739,222],[2,10861,735,181],

@@ -128,8 +128,19 @@ async function check() {
           "Stone zebra off the slope");
         until(grounded, "");
         if (route === "retry") {
-          until(() => endState === "pit", "left");
-          await retry(IceRun.start.x, IceRun.start.y);
+          for (const jumpOff of [false, true]) {
+            if (jumpOff) {
+              until(() => x() <= -7780, "left");
+              step("leftup");
+              expect(player.downwardForce < 0, "Missed cliff jump");
+            }
+            until(() => player.downwardForce > 0, "left");
+            const peak = tickCount;
+            until(() => feet() >= IceRun.water.cliff, "left");
+            expect(endState === "pit" && !modalEl.classList.contains("hidden"), "Late cliff loss");
+            expect(tickCount - peak <= (jumpOff ? 48 : 20), "Slow cliff fall");
+            await retry(IceRun.start.x, IceRun.start.y);
+          }
           go(-7070);
           for (const input of ["down","right"]) {
             until(() => ice().event === "snowback", input);
@@ -234,7 +245,11 @@ async function check() {
 
         if (upper) {
           if (route === "retry") {
-            until(() => endState === "pit", "right");
+            go(11500);
+            const drop = tickCount;
+            until(() => feet() >= IceRun.water.lake, "right");
+            expect(endState === "pit" && !modalEl.classList.contains("hidden"), "Late lake loss");
+            expect(tickCount - drop <= 18, "Slow fall from the ski jump");
             await retry(10700,250);
           }
           go(11280);

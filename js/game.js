@@ -332,6 +332,7 @@ function startsBuried(b) {
 
 // How fast a body falls: the level's gravity, unless something has given it a pull of its own.
 function pullOn(b) {
+  if (level.glacier && b === player) return IceRun.fallSpeed();
   return b.pull || level.gravity;
 }
 
@@ -4004,7 +4005,7 @@ function tick() {
     if (shared.geode) Ruby.carryCargo();
     if (touchesKind(player, EXIT)) return shared.geode ? Ruby.portal("win") : finish("win");
     if (touchesKind(player, BLUE_EXIT)) return shared.geode ? Ruby.portal("blue") : finish("blue");
-    if (overPit(player)) return finish("pit");
+    if (!level.glacier && overPit(player)) return finish("pit");
     if (level.fields) {
       feelFields();
       if (player.lifted) turnOver(player);
@@ -4022,6 +4023,7 @@ function tick() {
     const carried = beltUnder(player);
     player.speed += carried;
     walk(player);
+    if (level.glacier && IceRun.fell()) return finish("pit");
     if (beachPlanted()) poseBeachIntro();
     if (carried) player.speed = own;
     carryOnLifts(player);
