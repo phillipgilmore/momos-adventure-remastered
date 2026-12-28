@@ -7,6 +7,7 @@ const Cavern = (() => {
   const feet=()=>player.y+player.h;
   const mix=(a,b,f)=>a+(b-a)*f;
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const progress=(t,start,end)=>ease((t-start)/(end-start));
   const inside=([l,r],x)=>l<=x && x<r;
   const nearView=([l,r],v)=>r>v.x-100 && l<v.x+v.w+100;
   const width=15420;
@@ -34,7 +35,8 @@ const Cavern = (() => {
   const opening={pan:121,wave:179,wide:251,play:313};
   const teeth=[3150,3640];
   const ferry={start:2825,stop:3930,top:525,duration:258};
-  const bridge={bank:429,wait:2500,throw:52,burst:94,trust:24,farewell:91};
+  const bridge={bank:429,wait:2500,throw:52,burst:94,wish:185,trust:24,gust:41,farewell:100};
+  const duration={wish:231,memory:282};
   // Each waterfall drips before the leading edge descends. The same
   // moving edges are used for the hot part of the drawing and the test.
   const falls=[[7770,444,0],[9230,392,64],[11460,243,105],[14460,390,125]];
@@ -61,27 +63,36 @@ const Cavern = (() => {
 
   function load() {
     return Promise.all(["art/cave/basalt.webp","art/cave/wildlife.webp",
-      "art/"+momoSheetPath("winter"),Magma.sheet,"art/run/boulder.webp"].map(loadImage));
+      "art/"+momoSheetPath("winter"),Magma.sheet,"art/run/boulder.webp",
+      "art/leaf/mother.webp","art/meadow/lost.webp","art/cave/expressions.svg",
+      "art/meadow/meadowsky.webp"].map(loadImage));
   }
 
-  function begin([stone,wild,cold,egg,boulder],retry) {
+  function begin([stone,wild,cold,egg,boulder,mum,lost,faces,valley],retry) {
     if(retry && !savedSpot) {player.x=390;player.y=452;}
     const shade=document.createElement("canvas");
     shade.width=540;shade.height=338;
     // Keep the two local performances separate from the regular Rookie AI.
     const [scout,catcher]=enemies;
-    const stranded={...ENEMIES.rookie,tick:crewTick,paint:crewPaint};
+    const stranded={...ENEMIES.rookie,tick:crewTick,paint:crewPaint,draw:null};
     scout.kind=catcher.kind=stranded;
     if(savedSpot) catcher.gone=true;
+    // Walking back off the bridge can cost a life, but never earns a ride.
+    const waiting=savedSpot?.spot===level.checkpoints[0] && !savedSpot.welcomed;
     shared.cavern={stone,wild,cold,egg,boulder,shade,mask:shade.getContext("2d"),
+      art:{...Meadow.revelations.family(mum,lost),faces,valley},scene:null,age:0,puzzled:null,
       heads:[jaw(wild,561),jaw(wild,1333)],
-      scout,catcher,pleaAt:retry?-150:null,noticed:null,meeting:null,welcomed:!!savedSpot,
+      scout,catcher,pleaAt:retry?-150:null,noticed:null,meeting:waiting?encounter(true):null,
+      welcomed:!!savedSpot && !waiting,
       intro:!retry,ride:null,landed:cx()>4000,swamAt:-100,exit:null,cracks:[],
-      bloom:roosts.map(r=>cx()>r.x+600?-200:null),still:0,found:!!savedSpot?.moth,
+      bloom:roosts.map(r=>cx()>r.x+600?-200:null),spores:{},still:0,found:!!savedSpot?.moth,
       flag:savedSpot,flagAt:-200,groundAt:-10,jumpAt:-10};
   }
 
-  const scripted=()=>!!(state()?.intro || state()?.meeting || state()?.ride || state()?.exit);
+  function scripted() {
+    const s=state();
+    return !!(s && (s.intro || s.scene || (s.meeting && !s.meeting.listening) || s.ride || s.exit));
+  }
   const winter=()=>state().intro && tickCount<76;
   function capSize(i,j) {
     const at=state().bloom[i];
@@ -134,7 +145,7 @@ const Cavern = (() => {
 
   function crewTick(e) {
     const s=state();
-    if(s.meeting || e.gone) return;
+    if((s.meeting && e===s.catcher) || e.gone) return;
     if(e===s.catcher && !s.welcomed) {
       if(s.noticed===null) {
         e.pose=6;
@@ -165,11 +176,62 @@ const Cavern = (() => {
   }
 
   const sinceWelcome=a=>a.reply===null?-1:tickCount-a.reply;
+  function encounter(retry=false) {
+    return {at:retry?-bridge.wish:tickCount,from:cx(),cover:0,reply:null,listening:retry,gust:null};
+  }
+
+  function scene(name) {
+    const s=state();
+    s.scene=name;s.age=0;s.puzzled=null;
+    player.facing=name==="wish"?1:-1;
+    pose(cx(),feet(),"stand",0);
+  }
+  function recall(s) {
+    const t=++s.age, wish=s.scene==="wish";
+    if(t===40) playEffect(wish?"art/cloud/twinkle.mp3":"art/cave/chime.mp3");
+    if(!wish && t===207) playEffect("art/meadow/answer.mp3");
+    if(t>=duration[s.scene]) {
+      if(wish) s.meeting.listening=true;
+      s.scene=null;
+      player.facing=1;
+    }
+  }
+
+  // Let the usual movement and hiding rules answer the question. The
+  // animal shields the moth with a sneeze if Momo tries to rush past it.
+  function listen(a) {
+    if(cx()>=2540) {
+      a.gust={at:tickCount,x:cx(),y:feet()};
+      a.listening=false;
+      state().groundAt=state().jumpAt=-10;
+      playEffect("art/cave/bounce.mp3");
+      return;
+    }
+    a.cover=player.hidden && at(bridge.wait,bridge.bank,202)?a.cover+1:0;
+    if(a.cover===bridge.trust) {
+      a.reply=tickCount;
+      a.listening=false;
+      state().puzzled=null;
+      playEffect("art/cave/chime.mp3");
+    }
+  }
 
   // The cast passes over Momo, aimed at the light. The salamander melts
   // the net. Only the player can offer the terrified moth a hiding place.
   function meeting(a) {
     const s=state(),e=s.catcher,t=tickCount-a.at;
+    if(a.gust) {
+      const u=clamp((tickCount-a.gust.at)/bridge.gust,0,1);
+      pose(mix(a.gust.x,2415,1-(1-u)**2),mix(a.gust.y,bridge.bank,u)-77*sin(u*PI),
+        u<.45?"up":"down",Math.floor(t/5)%4,-.22*sin(u*PI));
+      if(u===1) {
+        pose(2415,bridge.bank,"stand",0);
+        kickDust([-2,-1,1,2]);
+        s.puzzled=tickCount;
+        a.gust=null;a.listening=true;
+      }
+      return;
+    }
     const hit=t-bridge.burst;
     if(t<bridge.throw-12) pursue(e);
     else if(hit<0) {
@@ -191,22 +253,17 @@ const Cavern = (() => {
       return;
     }
     player.facing=t<bridge.throw+12?-1:1;
-    if(hit>=20 && a.reply===null) {
-      a.cover=keys.down?a.cover+1:0;
-      if(a.cover===bridge.trust) {
-        a.reply=tickCount;
-        playEffect("art/cave/chime.mp3");
-      }
-    }
     const reply=sinceWelcome(a);
-    if(a.cover && reply<42) {
-      pose(bridge.wait,bridge.bank,"hide",a.cover<4?2:a.cover<9?4:0);
+    if(reply>=0) {
+      pose(cx(),bridge.bank,reply<48?"hide":"stand",0);
     } else {
       pose(bridge.wait,bridge.bank,"stand",Math.floor(t/20)%3);
       player.squash=Math.max(0,1-Math.abs(hit-5)/7);
+      if(t===bridge.wish) scene("wish");
     }
     if(reply>=bridge.farewell) {
       s.welcomed=true;s.meeting=null;e.gone=true;
+      if(savedSpot) savedSpot.welcomed=true;
     }
   }
 
@@ -230,6 +287,8 @@ const Cavern = (() => {
       if(leap===42) {
         s.ride=null;s.landed=true;s.swamAt=tickCount;
         kickDust([-1.5,-.5,.5,1.5]);
+        saveSpot();
+        scene("memory");
       }
     }
   }
@@ -261,7 +320,8 @@ const Cavern = (() => {
     const s=state();
     if(!scripted()) return false;
     jumpHeld=keys.up;
-    if(s.intro) arrival(tickCount);
+    if(s.scene) recall(s);
+    else if(s.intro) arrival(tickCount);
     else if(s.meeting) {
       const before=s.catcher.x;
       meeting(s.meeting);
@@ -286,8 +346,9 @@ const Cavern = (() => {
     const s=state();
     if(savedSpot!==s.flag) {s.flag=savedSpot;s.flagAt=tickCount;}
     if(s.found && savedSpot) savedSpot.moth=true;
+    if(s.meeting && cx()>2140) return listen(s.meeting);
     if(!s.welcomed && at(bridge.wait,bridge.bank,190)) {
-      s.meeting={at:tickCount,from:cx(),cover:0,reply:null};
+      s.meeting=encounter();
       s.groundAt=s.jumpAt=-10;
       return;
     }
@@ -305,10 +366,22 @@ const Cavern = (() => {
     const roost=roosts.findIndex((r,i)=>s.bloom[i]===null && at(r.x,r.y,174));
     const little=!s.found && at(...baby,105);
     s.still=(roost>=0 || little) && player.hidden?s.still+1:0;
-    if(s.still===24) {
+    if(s.still===bridge.trust) {
       if(little) {s.found=true;s.friendAt=tickCount;}
       else s.bloom[roost]=tickCount;
       playEffect("art/cave/chime.mp3");
+    }
+    // Each mushroom answers a landing once. Read the flight time before
+    // animateMomo clears it. The glow never displaces the solid cap.
+    if(cx()>4700 && cx()<7210 && !player.downwardForce && player.airTicks>5) {
+      for(const [i,{caps}] of roosts.entries()) {
+        const j=caps.findIndex(([l,r,h])=>at((l+r)/2,h,(r-l)/2+14));
+        if(j>=0 && capSize(i,j)===1) {
+          s.spores[caps[j][0]]=tickCount;
+          playEffect("art/cloud/bell"+j+".mp3");
+          break;
+        }
+      }
     }
     for(const [x,y,offset] of falls) {
       const f=lavafall(x,offset);
@@ -325,16 +398,31 @@ const Cavern = (() => {
     });
   }
 
-  const closeUp=t=>ease((t-bridge.burst-30)/40);
+  const closeUp=t=>progress(t,bridge.burst+24,bridge.wish);
+  const focus=s=>s.scene?progress(s.age,0,45)*(1-progress(s.age,duration[s.scene]-46,duration[s.scene])):0;
+  const attention=a=>progress(tickCount-a.at,0,38)*(1-progress(sinceWelcome(a),43,bridge.farewell))*
+    progress(cx(),2150,2340);
+  // Pull back gently for the two vertical routes. The camera follows
+  // the rock profile instead of bobbing with every jump.
+  const ridges=[...basalt,...spire,...crust,...roosts.flatMap(r=>r.caps)].filter(p=>p[2]<370);
+  function highRoute(x) {
+    let height=0;
+    for(const [l,r,y] of ridges) {
+      // Keep that framing through a full jump beyond either edge.
+      const distance=Math.max(l-x,x-r,0);
+      height=Math.max(height,Math.min(1,(370-y)/120)*(1-progress(distance,156,635)));
+    }
+    return height;
+  }
   function zoom() {
-    const s=state();
-    if(s.intro) return 1+.94*ease(tickCount/92)*(1-ease((tickCount-opening.wide)/(opening.play-opening.wide)));
+    const s=state(),normal=1.21-.18*highRoute(cx());
+    if(s.intro) return mix(1+1.03*ease(tickCount/92),normal,progress(tickCount,opening.wide,opening.play));
     if(s.meeting) {
       const t=tickCount-s.meeting.at;
-      return 1+(.27*ease(t/38)+.9*closeUp(t))*(1-ease((sinceWelcome(s.meeting)-36)/54));
+      return mix(normal,1.25+.64*closeUp(t),attention(s.meeting))+.36*focus(s);
     }
-    if(s.exit) return 1+.31*ease((tickCount-s.exit.at)/51);
-    return 1;
+    if(s.exit) return mix(normal,1.42,ease((tickCount-s.exit.at)/51));
+    return normal+.95*focus(s);
   }
   function camera(v) {
     const s=state();
@@ -348,21 +436,28 @@ const Cavern = (() => {
     }
     if(s.meeting) {
       const t=tickCount-s.meeting.at;
-      const focus=ease(t/36)*(1-ease((sinceWelcome(s.meeting)-36)/54));
-      const close=closeUp(t);
-      v.x=mix(v.x,mix(2440,2584,close)-v.w/2,focus);
-      v.y=mix(v.y,405-v.h/2,focus);
+      const weight=attention(s.meeting),close=closeUp(t);
+      v.x=mix(v.x,mix(2440,cx()+86,close)-v.w/2,weight);
+      v.y=mix(v.y,mix(365,385,close)-v.h/2,weight);
+      if(s.meeting.listening || s.meeting.gust) v.y=Math.min(v.y,feet()-83);
       const hit=t-bridge.burst;
       if(hit>=0 && hit<12) v.y+=4*cos(hit*1.6)*(1-hit/12);
     }
+    if(s.scene) {
+      v.x=mix(v.x,cx()-v.w*(s.scene==="wish"?.24:.76),focus(s));
+      v.y=mix(v.y,feet()-v.h*.85,focus(s));
+    }
     if(s.exit) {
       const t=tickCount-s.exit.at;
-      v.x=mix(s.exit.from-v.w*.35,14790-v.w/2,ease(t/49))+110*ease((t-94)/58);
+      v.x=mix(v.x,14790-v.w/2,ease(t/49))+110*ease((t-94)/58);
       v.y=mix(675-v.h,47,ease(t/47))+95*ease((t-100)/57);
       const shake=ease((t-68)/27)*(1-ease((t-140)/49));
       v.x+=(8*sin(t*1.7)+4*cos(t*.68))*shake;
       v.y+=7*sin(t*2.4)*shake;
     }
+    // Leave room for the helmet and leaves even at the apex above the
+    // last shelf. Keep the lava in view on the floor of the same chamber.
+    v.y=clamp(v.y,0,675-v.h)-43*highRoute(cx())*progress(270-feet(),0,163);
   }
 
   // Back, middle and foreground are drawn at different depths. Light
@@ -403,13 +498,16 @@ const Cavern = (() => {
   function lit(x,y,r,amount=1) {
     lights.push([x,y,r,amount]);
   }
-  function moth(x,y,w,flip=false) {
+  function wings(x,y,w,flip=false) {
     const down=(tickCount+Math.floor(w))%13>=7;
     local(x,y,()=>{
       g.scale(flip?-1:1,1);
-      glow(0,0,w*1.18,.52);
+      glow(0,0,w*1.18,.52*g.globalAlpha);
       sprite(down?11:10,-w*.56,-w*(down?.23:.34),w);
     });
+  }
+  function moth(x,y,w,flip=false) {
+    wings(x,y,w,flip);
     lit(x,y,3*w);
   }
 
@@ -426,11 +524,12 @@ const Cavern = (() => {
     g.globalAlpha=1;
     g.fillStyle=grad(0,675,"#0b041676","#270e2508","#390e226e");
     g.fillRect(0,0,v.w,675);
+    const clearance=1-.63*highRoute(cx());
     for(let i=0;i<7;i++) {
       const x=i*490-v.x*.11-235;
       if(x>v.w || x<-520) continue;
       g.globalAlpha=.76;
-      sprite(4,x,-13,500,78+74*chance(i*5+1));
+      sprite(4,x,-13,500,(78+74*chance(i*5+1))*clearance);
     }
     g.globalAlpha=1;
   }
@@ -670,9 +769,10 @@ const Cavern = (() => {
     const hop=casting || t<14?0:Math.max(0,sin((t-14)*PI/16));
     const wave=casting && t<0?.8:sin((t-14)*.31);
     const img=e.right[6];
-    g.scale(e.facing*.37,.37);
+    const scale=(e.h+e.pad.top)/168;
+    g.scale(e.facing*scale,scale);
     if(!img?.naturalWidth) return;
-    if(running) Stride.draw("search",null,19,0,207,168,1,e.travel/.37,true);
+    if(running) Stride.draw("search",null,19,0,207,168,1,e.travel/scale,true);
     local(-84,-161-hop*35,()=>{
       g.save();
       if(running) g.clip(new Path2D("M0 0H132V115H0Z"));
@@ -708,6 +808,8 @@ const Cavern = (() => {
       // The distracted Rookie rubs his temple, then leans over the gap.
       const peek=ease((sin(tickCount*.045)-.29)*1.55);
       local(x-v.x,y-v.y,()=>{
+        const scale=(e.h+e.pad.top)/56;
+        g.scale(scale,scale);
         if(peek>.64) g.drawImage(e.right[7],-32,-55,69,56);
         else {
           g.drawImage(e.right[6],-29,-55,69,56);
@@ -728,7 +830,7 @@ const Cavern = (() => {
       },hit>=0 && hit<22?-.85*sin(PI*hit/22):0);
     } else drawBody(e,v);
     if(pleading || hit>=0 || e.phase==="windup") {
-      panic(x-v.x,y-v.y-43,e.facing);
+      panic(x-v.x,y-v.y-(e.h+e.pad.top)*.74,e.facing);
       lit(x,y-30,120);
     }
   }
@@ -817,11 +919,15 @@ const Cavern = (() => {
     const rise=ease((hit+30)/24)*(1-ease((reply-40)/28));
     if(!rise) return;
     const peer=ease((hit-5)/28),bow=ease(reply/23);
-    const x=mix(2740,2598-35*peer-34*bow,rise);
-    const y=mix(661,311+54*peer+39*bow+3*sin(t*.11),rise);
-    const flare=1-ease((reply+1)/17);
+    const sneeze=a.gust?tickCount-a.gust.at:-1;
+    const dip=sin(PI*progress(sneeze,0,22));
+    const listen=a.cover/bridge.trust;
+    const x=mix(2740,2598-35*peer-34*bow+19*dip,rise);
+    const y=mix(661,311+54*peer+11*listen+28*bow-8*dip+3*sin(t*.11),rise);
+    const flare=(1-.52*listen)*(1-ease((reply+1)/17));
     const breath=ease((hit+12)/9)*(1-ease((hit-1)/10));
-    const blink=reply>=10 && reply<48;
+    const blink=(reply>=10 && reply<48) || (sneeze>=0 && sneeze<13) ||
+      (a.listening && t%154<13);
     const edge="#2b1027";
     lit(x+90,y,258);
     g.save();g.beginPath();g.rect(2410,120,630,470);g.clip();
@@ -847,7 +953,8 @@ const Cavern = (() => {
       for(let i=0;i<6;i++) {
         const px=152+i*11,py=20+i*39+2*sin(t*.1+i);
         const r=12+4*sin(t*.13-i);
-        glow(px,py,51,.37+.4*flare);
+          const pulse=sin(PI*progress(reply,4+i*5,25+i*5));
+          glow(px,py,51+27*pulse,.37+.4*flare+.5*pulse);
         local(px,py,()=>{
           oval(0,0,r+3,r,"#ce4017");oval(-1,-1,r,r*.8,"#ffab16");
           oval(-3,-3,r*.65,r*.52,"#ffdf31");oval(-6,-3,r*.3,r*.32,"#ffffa6");
@@ -874,9 +981,9 @@ const Cavern = (() => {
           paint("M6 9Q41 12 83 7Q46 19 6 9Z","#5d1424");
           g.restore();
         }
-        if(breath>0) {
+        if(breath>0 || dip>0) {
           paint("M4 6Q36 12 82 9Q35 40 5 21Z","#651128",edge);
-          glow(15,11,92,breath);
+          glow(15,11,92,breath+.54*dip);
         }
       },.12*(1-peer)-.08*bow);
       // The outstretched forepaw relaxes with the slow blink.
@@ -906,6 +1013,18 @@ const Cavern = (() => {
         }
       }
     }
+    if(sneeze>=0) {
+      // A warm huff, with a few little smoke rings following Momo.
+      for(let i=0;i<9;i++) {
+        const f=clamp((sneeze-i)/28,0,1);
+        local(mix(x,cx()-26,f),mix(y+12,feet()-30,f)+sin(PI*f)*((i%3)*20-40),()=>{
+          g.globalAlpha=.75*sin(f*PI);
+          g.scale(.45+f,1);
+          g.beginPath();g.ellipse(0,0,4+f*9,6+f*18,0,0,PI*2);
+          g.strokeStyle=i%2?"#ffcd8a":"#fff4d1";g.lineWidth=3;g.stroke();
+        },-.2);
+      }
+    }
     if(reply>=13 && reply<52) kindness(x-7,y-47,reply-13);
   }
 
@@ -915,10 +1034,10 @@ const Cavern = (() => {
     if(hit<0) {
       const u=(t-bridge.throw)/(bridge.burst-bridge.throw);
       const start=state().catcher.x+46;
-      const x=mix(start,2445,u),y=mix(445,239,u)-104*sin(PI*u);
+      const x=mix(start,2445,u),y=mix(436,239,u)-104*sin(PI*u);
       lit(x,y,140);
       const cord=new Path2D();
-      cord.moveTo(start,454);cord.quadraticCurveTo(x-85*u,452,x,y);
+      cord.moveTo(start,442);cord.quadraticCurveTo(x-85*u,452,x,y);
       paint(cord,null,"#281528",4);paint(cord,null,"#ed9c52",1.6);
       local(x,y,()=>{
         g.scale(.38+.62*u,.38+.62*u);
@@ -951,6 +1070,18 @@ const Cavern = (() => {
     });
   }
 
+  // One tentative dip, two heartbeats of light, then retreat. The same
+  // little dance plays out beside Momo and in each unlit grove.
+  function seeking(x,y,w,trust) {
+    const u=tickCount%154, dip=sin(PI*progress(u,31,131));
+    const f=trust+(1-trust)*.73*dip;
+    const px=mix(x,cx()-11*player.facing,f);
+    const py=mix(y,feet()-27,f)-17*sin(f*PI);
+    const beat=sin(PI*progress(u,69,84))+sin(PI*progress(u,84,110));
+    glow(px,py,55+38*beat,.34+.34*beat,"255,204,75");
+    moth(px,py,w+4*beat,px>cx());
+  }
+
   // A single light leads from the broken bridge to the first roost.
   function fugitive() {
     const s=state(),a=s.meeting;
@@ -959,15 +1090,24 @@ const Cavern = (() => {
     let x=2533+22*sin(t*.057),y=295+12*sin(t*.09);
     if(a) {
       const hit=t-a.at-bridge.burst,reply=sinceWelcome(a);
-      const flee=ease((hit+30)/19),nest=ease(a.cover/bridge.trust);
+      const flee=ease((hit+30)/19);
+      if(a.listening && at(bridge.wait,bridge.bank,202))
+        return seeking(cx()-73+10*sin(t*.11),360+8*sin(t*.14),37,ease(a.cover/bridge.trust));
       const depart=ease((reply-29)/56);
-      x=mix(mix(x,2498+sin(t*.23)*16*(1-nest),flee),ferry.start,depart);
-      y=mix(mix(y,355+45*nest+7*cos(t*.32)*(1-nest),flee),455,depart)-116*sin(depart*PI);
+      x=mix(mix(x,2430+sin(t*.13)*16,flee),ferry.start,depart);
+      y=mix(mix(y,355+7*cos(t*.19),flee),455,depart)-116*sin(depart*PI);
+      if(reply>=0) {
+        x=mix(cx()-11,ferry.start,depart);
+        y=mix(402,455,depart)-136*sin(depart*PI);
+      }
     } else if(s.welcomed) {
       const f=s.ride?ease((t-s.ride.at)/64):0;
-      x=mix(ferry.start,(s.ride?.x??0)+208,f)+12*sin(t*.07);
+      x=mix(ferry.start,(s.ride?.x??0)+336,f)+12*sin(t*.07);
       y=455+10*sin(t*.12)-58*f;
       if(s.ride) {
+        // The moth, a little ahead of its friends, has to squeeze
+        // through the same narrow spaces between stone and lava.
+        for(const px of teeth) y=mix(517,y,progress(Math.abs(x-px),22,108));
         const arrive=ease((t-s.ride.at-ferry.duration)/64);
         x=mix(x,roosts[0].x+9+43*cos(t*.039),arrive);
         y=mix(y,roosts[0].y-115+12*sin(t*.072),arrive);
@@ -1029,8 +1169,9 @@ const Cavern = (() => {
         sprite(8,x-95,y-110,177,113);lit(x,y-57,215);
         glow(x-18,y-65,114,.52+.1*sin(t*.11));
         if(s.bloom[i]===null && (i || s.landed)) {
-          const settle=at(x,y,174)?ease(s.still/24):0;
-          moth(mix(x+9+43*cos(t*.039),cx(),settle),mix(y-115+12*sin(t*.072),feet()-40,settle),47,true);
+          const mx=x+9+43*cos(t*.039),my=y-115+12*sin(t*.072);
+          if(at(x,y,174)) seeking(mx,my,44,ease(s.still/bridge.trust));
+          else moth(mx,my,47,true);
         }
       }
       // Paint the stems first. The tall stems used to cut right through
@@ -1066,6 +1207,20 @@ const Cavern = (() => {
             if(landed) glow(0,2,width*.55,.67);
           }
           lit(c,h,151,.92);
+          const age=t-(s.spores[l]??-52);
+          if(age<52) {
+            const f=age/52;
+            glow(0,-5,167,.5*(1-f),"255,212,69");
+            lit(c,h-41,236,1-f);
+            for(let k=0;k<16;k++) {
+              const dir=k%2?1:-1;
+              const dx=dir*(19+chance(l+k)*52+f*56);
+              const dy=6-f*(136+chance(k)*132)+119*f*f;
+              g.save();
+              glint(dx,dy,3+3*chance(k+7),k%3?"#ffed89":"#ffd1e4",1-f);
+              g.restore();
+            }
+          }
           for(let k=0;k<6;k++) {
             const f=frac(t/85+k/6);
             oval(-width*.5+width*chance(k+l),20+62*f,1.4,2.3,"#ffcf67");
@@ -1074,8 +1229,10 @@ const Cavern = (() => {
       });
     });
     if(!s.found && capSize(1,6)===1) {
-      moth(baby[0],baby[1]-44+6*sin(t*.08),34,true);
-      glow(baby[0],baby[1]-35,64,.8,"250,64,100");
+      const [x,y]=baby;
+      if(at(x,y,105)) seeking(x+36,y-78,34,ease(s.still/bridge.trust));
+      else moth(x,y-44+6*sin(t*.08),34,true);
+      glow(x,y-35,64,.8,"250,64,100");
     }
   }
 
@@ -1158,10 +1315,11 @@ const Cavern = (() => {
 
   function landscape(v) {
     g=ctx;lights.length=0;
-    g.save();g.translate(0,-v.y);
+    g.save();
     g.lineJoin=g.lineCap="round";
+    g.translate(0,-Math.max(0,v.y));
     vault(v);
-    g.translate(-v.x,0);
+    g.translate(-v.x,-Math.min(0,v.y));
     if(v.x<4170) camp();
     // One river under all the banks. Only draw the exposed stretches.
     basalt.forEach((p,i)=>{
@@ -1255,7 +1413,8 @@ const Cavern = (() => {
       glow(x+player.facing*5,y,24,.33,"255,211,85");
       local(x,y,()=>{
         g.scale(player.facing,1);
-        if(s.meeting) g.globalAlpha=.24;
+        if(player.hidden) g.globalAlpha=.03;
+        else if(s.meeting) g.globalAlpha=.24;
         const beam=g.createLinearGradient(0,0,197,0);
         beam.addColorStop(0,"#fff19646");beam.addColorStop(1,"#ffd44400");
         paint("M0 -3L198 -44V81L0 4Z",beam);
@@ -1263,7 +1422,7 @@ const Cavern = (() => {
       if(n) companions(s,t);
     } else lit(cx(),feet()-21,140);
     fugitive();
-    signs();
+    celebration();
     g.restore();
     // Permanent lava light, the moving helmet, moths and weak rock rims
     // all contribute before applying the falloff once at half resolution.
@@ -1289,33 +1448,9 @@ const Cavern = (() => {
     }
   }
 
-  // Use the same press-and-hold sign for sheltering and calling a moth.
-  function downSign(x,y,charge) {
-    local(x,y+3*sin(tickCount*.14),()=>{
-      g.lineCap=g.lineJoin="round";
-      glow(0,0,47,.35);
-      oval(0,0,17,17,"#29172a");
-      g.beginPath();g.arc(0,0,17,0,PI*2);
-      g.lineWidth=1.7;g.strokeStyle="#f7a354";g.stroke();
-      paint("M0 -9V8M-8 1L0 9 8 1",null,"#fff6bc",3.5);
-      if(charge) {
-        g.beginPath();g.arc(0,0,19,-PI/2,2*PI*charge-PI/2);
-        g.lineWidth=3;g.strokeStyle="#fff890";g.stroke();
-      }
-    });
-    lit(x,y,96);
-  }
-
-  function signs() {
+  function celebration() {
     const s=state(),x=cx(),t=tickCount;
-    if(s.meeting) {
-      const a=s.meeting;
-      if(t-a.at>=bridge.burst+20 && a.reply===null)
-        downSign(bridge.wait,279,a.cover/bridge.trust);
-    } else if(roosts.some((r,i)=>s.bloom[i]===null && at(r.x,r.y,174)) ||
-        !s.found && at(...baby,105)) {
-      downSign(x,feet()-78,s.still/24);
-    } else if(s.friendAt && t-s.friendAt<39) kindness(x,feet()-68,t-s.friendAt);
+    if(s.friendAt && t-s.friendAt<39) kindness(x,feet()-68,t-s.friendAt);
     if(t-s.flagAt<65) {
       const f=(t-s.flagAt)/65;
       const [px,,py]=s.flag.spot;
@@ -1325,14 +1460,135 @@ const Cavern = (() => {
     }
   }
 
-  function cues() {
-    if(state().flag || tickCount<opening.play || tickCount>=opening.play+104) return;
+  function face(s,i,x,y,size,dir=1) {
+    local(x,y,()=>{
+      g.scale(dir,1);
+      g.drawImage(s.art.faces,i*448,0,448,448,-size/2,-size*MOMO.ground/MOMO.frame,size,size);
+      Crown.frame(CROWN_POSES["cave/expressions"][i],0,0,size,1,"miner");
+    });
+  }
+  function puzzled(s) {
+    return s.puzzled!==null && tickCount-s.puzzled<64 && !player.hidden && !s.meeting?.gust;
+  }
+  function reacting() {
+    const s=state(),a=s.meeting;
+    return s.scene || a?.gust || (puzzled(s) && player.action==="stand") ||
+      (a && tickCount-a.at>=bridge.burst && player.action==="stand" && !player.hidden);
+  }
+  function reaction(v) {
+    const s=state(),a=s.meeting,t=s.age;
+    const x=cx()-v.x,y=feet()-v.y,size=player.h*MOMO.frame/MOMO.box;
+    g=ctx;
+    if(s.scene==="wish") face(s,t<23?2:t<175?0:4,x,y-7*sin(PI*progress(t,12,40)),size);
+    else if(s.scene==="memory") {
+      const hop=sin(PI*progress(t,206,247));
+      face(s,t<31?2:t<205?3:4,x,y-hop*21,size,-1);
+      if(hop) PictureCue.rays(x+23,y-51-21*hop,-.66,.67*hop);
+      if(t>219) PictureCue.heart(x-28,y-74-12*hop,10*sin(PI*(t-219)/63));
+    } else if(a.gust) {
+      local(x,y-20,()=>face(s,1,0,20,size),player.roll*PI);
+    } else {
+      const look=tickCount-a.at<bridge.burst+47?1:puzzled(s)?2:sinceWelcome(a)>46?4:3;
+      face(s,look,x,y,size,player.facing);
+    }
+  }
+
+  // Momo remembers the herd's springy backs. Surely she can just
+  // vault onto this big one's nose and ride away in triumph?
+  function wish(s,t) {
+    const leap=progress(t,83,145),dip=sin(PI*progress(t,140,170)),swim=progress(t,160,217);
+    const x=mix(-204,116,leap)+94*swim, y=78-38*leap-103*sin(PI*leap)+14*dip;
+    sprite(0,-516,70,404,118);
+    for(let i=0;i<8;i++) {
+      const u=frac(t/42+i*.139);
+      oval(244-u*440,112+i*6,18,.9,"#fff5c0");
+    }
+    local(56+94*swim,44+14*dip,()=>{
+      g.scale(1,1-.15*dip);
+      sprite(leap===1?7:6,-184,-14,385,91);
+    });
+    if(t<82) face(s,0,x,y,137);
+    else if(leap<1) PictureCue.actor(leap<.5?"up":"down",Math.floor(t/6)%4,x,y,135);
+    else {
+      face(s,4,x,y,137);
+      PictureCue.heart(x+50,y-96,20*progress(t,145,162));
+    }
+  }
+
+  function dream(s,t) {
+    g.save();g.globalAlpha*=.36;
+    g.drawImage(artImage,0,2,1536,333,-501,-203,1100,434);
+    g.restore();
+    g.fillStyle=grad(91,109,"#fff795","#ff8c28","#bd465c");g.fillRect(-360,91,720,109);
+    glow(66,90,151,.38*g.globalAlpha);
+  }
+
+  // In the rain at home, Mom once made herself small enough for
+  // another little light to feel safe. Repeat the moth's two pulses.
+  function rain(s,t) {
+    const dark=1-progress(t,139,188);
+    g.fillStyle=grad(-210,366,"#181448","#243771","#32879b","#b1fff1");
+    g.fillRect(-370,-209,740,418);
     g.save();
-    g.globalAlpha=ease((tickCount-opening.play)/16)*ease((opening.play+104-tickCount)/24);
-    g.font="bold 20px DejaVu Sans,sans-serif";
-    g.textAlign="center";
-    g.fillStyle="#ffe3ad";g.fillText("Lava Cave",540,45);
+    g.globalAlpha*=.81-.54*dark;
+    g.drawImage(s.art.valley,-544+t*.17,-205,1020,408);
+    g.restore();
+    for(let i=0;i<90;i++) {
+      const u=frac(t/31+chance(i)),y=-192+u*300;
+      local(-358+chance(i+228)*758-58*u,y,()=>{
+        g.globalAlpha*=.51*dark;
+        paint("M0 0L-4 18",null,"#b4f3ff",1.5);
+      });
+    }
+    oval(0,151,387,86,grad(63,130,"#79cca2bd","#227870c0","#164361c9"));
+    for(let i=0;i<56;i++) {
+      const x=320*cos(i*4.27),y=82+chance(i)*63;
+      oval(x,y,7,2,"#b9fdd468");
+    }
+  }
+  function memory(s,t) {
+    const {foot}=Meadow.revelations;
+    const bow=progress(t,80,113),nest=progress(t,112,160),rise=progress(t,177,233);
+    const kid=progress(t,119,163);
+    const px=mix(-178,-121,kid),x=mix(-31+27*sin(t*.12),-24,nest)+33*rise;
+    const y=mix(-53+15*cos(t*.18),67,nest)-125*rise;
+    oval(89,96,132,11,"#091e457a");oval(px,105,57,6,"#091e457a");
+    if(bow<.7) local(92,96,()=>{
+      g.scale(1+bow*.24,1-bow*.55);
+      foot(s.art.mum[0],0,0,155,1,-.11*bow);
+    });
+    else foot(s.art.mum[1],97,96,225-12*sin(PI*bow),1,.02*sin(t/11));
+    foot(s.art.foal[t<126?3:0],px,105-16*sin(PI*kid),101);
+    const beat=sin(PI*progress(t,145,164))+sin(PI*progress(t,164,185));
+    glow(x,y,71+34*beat,.53*g.globalAlpha,"255,195,62");
+    wings(x,y,64+9*beat,rise>.35);
+    for(let i=0;i<30;i++) {
+      const u=progress(t,149+i,218+i);
+      if(!u) continue;
+      const px=-24+u*(chance(i)*560-245),py=53-u*(29+chance(i+50)*199);
+      glow(px,py,18,u*.7*g.globalAlpha,"255,201,54");
+      oval(px,py,3*u,3*u,"#fff693");
+    }
+    if(t>182) PictureCue.heart(-104,-16,21*progress(t,182,205));
+  }
+
+  function revelation(view) {
+    const s=state(),z=VIEW_W/view.w,x=(cx()-view.x)*z;
+    g=ctx;g.save();g.lineCap=g.lineJoin="round";
+    if(s.scene==="wish") Meadow.revelations.thought(s,wish,37,189,
+      {kind:"wish",x:569,y:211,tail:x+53,size:.92,backdrop:dream});
+    else if(s.scene==="memory") Meadow.revelations.thought(s,memory,39,225,
+      {kind:"memory",x:510,y:216,tail:x-58,dir:-1,size:.94,backdrop:rain});
+    else if(puzzled(s)) {
+      const t=tickCount-s.puzzled;
+      local(x+40,(feet()-view.y-72)*z+5*sin(t*.14),()=>{
+        g.globalAlpha=1-progress(t,40,64);
+        const q="M-11 -9C-12 -30 22 -24 9 -7Q0 -2 0 4M0 15V16";
+        paint(q,null,"#431433",12);paint(q,null,"#ffdf63",6);
+      },.1*sin(t*.21));
+    }
     g.restore();
   }
-  return {map,load,begin,scripted,floor,story,step,zoom,camera,landscape,winter,drawWinter,foreground,cues};
+  return {map,load,begin,scripted,floor,story,step,zoom,camera,landscape,winter,drawWinter,foreground,
+    reacting,reaction,revelation};
 })();

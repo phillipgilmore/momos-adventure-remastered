@@ -481,6 +481,20 @@ function winterCloseup() {
   ]);
 }
 
+// A brave idea, a startled recoil, a puzzled tilt, concern and relief.
+// Keep the lamp and the moving leaf crown attached to the same head.
+function minerCloseup() {
+  const look=(neck,leg,face,tail)=>pose("miner",126,neck,
+    [[10,48,-4],[9,48,1],[-4,52,-5],leg],tail,face);
+  closeup("cave/expressions",[
+    look([46,-44,-10,6],[18,26,8],"run",9),
+    look([35,-46,-9,-13],[23,21,10],"gasp",24),
+    look([47,-40,14,18],[15,31,10],"surprise",-14),
+    look([46,-35,8,38],[-7,20,12],"tender",-26),
+    look([45,-45,-13,3],[25,18,10],"joy",18)
+  ]);
+}
+
 const outfits=["plain","winter","miner","shades","wings","space","scuba"];
 const requested=process.argv.slice(2);
 const root=join(__dirname,"../art/sprites");
@@ -489,6 +503,7 @@ for (const outfit of requested.length ? requested : outfits) {
   if (!outfits.includes(outfit)) throw new Error("Unknown outfit: "+outfit);
   if (outfit==="space") moonCloseup();
   if (outfit==="winter") winterCloseup();
+  if (outfit==="miner") minerCloseup();
   if (outfit==="plain") meadowCloseup();
   const rows=rowsFor(outfit);
   const frames=rows.map((row,i)=>row.map((frame,j)=>at(224*j,224*i,frame)).join("\n")).join("\n");
@@ -505,6 +520,7 @@ for(const outfit of ["plain","winter","space","scuba"]) anchors[outfit]=rowsFor(
 meadowCloseup();
 moonCloseup();
 winterCloseup();
+minerCloseup();
 const rows=Object.entries(anchors).map(([key,poses])=>
   '  "' + key + '": [\n    '+poses.map(row=>JSON.stringify(row)).join(",\n    ")+'\n  ]');
 writeFileSync(join(__dirname,"../js/crown-poses.js"),

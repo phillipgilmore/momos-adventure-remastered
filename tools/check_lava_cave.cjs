@@ -1,5 +1,5 @@
-// Play through both mushroom paths using only the movement keys. The second
-// run also takes a fall in each chamber and retries from the real modal.
+// Play through both mushroom paths using only the movement keys. Try a
+// first-time solve, walking away, and a failed leap at the guardian.
 const { chromium } = require("playwright");
 
 async function check() {
@@ -44,6 +44,10 @@ async function check() {
         const cave=()=>shared.cavern;
         const grounded=()=>onGround(player) && player.downwardForce>=0;
         const retries=[];
+        const scenes=[];
+        let prompts=0;
+        const show=PictureCue.show;
+        PictureCue.show=()=>{prompts++;};
         let total=0;
         function expect(ok,message) {
           if(!ok) throw Error(message+" at "+[tickCount,x(),feet(),endState].join(", "));
@@ -53,8 +57,17 @@ async function check() {
           for(const key of Object.keys(keys)) keys[key]=input.includes(key);
           tick();
           total++;
+          if(cave().scene && cave().age===0) scenes.push(cave().scene);
+          if(cave().scene && cave().age===135) {
+            expect(Cavern.zoom()>2,"Missing close-up");
+            draw();
+          }
           if(tickCount%90===0) draw();
-          if(!Cavern.scripted()) expect(feet()>=50,"Jump out of view");
+          if(!Cavern.scripted()) {
+            const zoom=Cavern.zoom(),view={x:0,w:VIEW_W/zoom,h:VIEW_H/zoom};
+            Cavern.camera(view);
+            expect(feet()-view.y>=70 && feet()-view.y<=view.h,"Jump or crown out of view");
+          }
         }
         function hold(n,input) {while(n-->0) press(input);}
         function until(test,input) {
@@ -103,20 +116,40 @@ async function check() {
         expect(!Cavern.winter() && player.downwardForce===0 && feet()<350,"Missed helmet");
         until(()=>!cave().intro);
         expect(grounded() && enemies.length===2,"Bad landing or stranded crew");
+        const frame=LEVELS.meadow.rookieFrame;
+        const ratio=level.player.h/LEVELS.meadow.player.h;
+        expect(enemies.every(e=>e.h+e.pad.top===frame.h*ratio && e.w+2*e.pad.side===frame.w*ratio),
+          "Wrong Rookie size");
         jump(674,880);jump(981,1124);go(1360);vent(0);jump(1360,1556);
         expect(cave().noticed===null && enemies[1].x===2090 && enemies[1].pose===6,"Left the bridge early");
         go(1650);
         expect(cave().noticed!==null && enemies[1].facing===-1,"Missed the bridge pursuit");
         jump(1810,2010);jump(2127,2326);
         until(()=>cave().meeting,"right");
-        const meeting=cave().meeting;
+        let meeting=cave().meeting;
         hold(81,"right");draw();
         expect(enemies[1].facing===1 && enemies[1].x<2140,"Missed cast from the bank");
         until(()=>enemies[1].y<445);hold(7);draw();
         expect(enemies[1].y<445 && !Cavern.floor(2825,525),"No recoil or early ferry");
-        hold(14);
+        until(()=>cave().scene==="wish");
+        hold(143,"rightup");
+        expect(x()===2500 && feet()===429 && !meeting.cover,"Moved during the wish");
+        until(()=>!Cavern.scripted());
+        expect(meeting.listening && !cave().welcomed && !Cavern.floor(2825,525),"Free ferry");
+        if(route==="climb") {
+          await retry("pit",2340,"left");
+          meeting=cave().meeting;
+          expect(meeting?.listening && !cave().welcomed && !Cavern.floor(2825,525),"Skipped the moth on retry");
+          until(()=>meeting.gust,"right");
+          until(()=>meeting.listening);
+        }
         if(high) {
-          hold(60,"rightup");
+          press("rightup");
+          until(()=>meeting.gust,"right");
+          hold(13);draw();
+          until(()=>meeting.listening);
+          expect(cave().puzzled===tickCount && x()<2500 && grounded(),"Missed gentle rebuff");
+          hold(9);draw();
           hold(18,"down");hold(2);
           expect(!meeting.cover && meeting.reply===null && !player.hidden,"False welcome");
         }
@@ -133,12 +166,19 @@ async function check() {
         }
         until(()=>cave().landed,"down");
         expect(grounded() && !player.hidden,"Missed dismount");
+        expect(cave().scene==="memory" && savedSpot.spot[0]===4170,"Missing recognition");
+        hold(120,"rightup");
+        expect(x()===4220 && feet()===465,"Moved during memory");
+        until(()=>!Cavern.scripted());
         if(high) await retry("pit",4170,"right");
         go(4450);hold(15,"down");hold(2);
         expect(cave().bloom[0]===null && !Cavern.floor(4770,384),"False bloom");
         hold(48,"down");draw();
         expect(Cavern.floor(4770,384),"Mushroom did not open");
-        jump(4588,4742);jump(4872,5022);jump(5130,5340);jump(5450,5635);
+        jump(4588,4742);jump(4872,5022);jump(5130,5340);
+        expect(Object.keys(cave().spores).length===3,"A mushroom missed a landing");
+        draw();
+        jump(5450,5635);
         if(high) await retry("pit",5670,"right");
         go(5825);hold(72,"down");
         if(high) {
@@ -199,7 +239,9 @@ async function check() {
         expect(!endState && feet()>VIEW_H && x()>14850,"Did not fall down the shaft");
         until(()=>endState);
         expect(endState==="win" && modalTitle.textContent===level.win.title,"No victory");
-        return {route,total,retries};
+        expect(scenes.join()==="wish,memory" && !prompts,"Repeated revelation or key prompt");
+        PictureCue.show=show;
+        return {route,total,retries,scenes};
       },route);
       await page.evaluate(()=>modalEl.click());
       await page.waitForFunction(()=>levelId==="lavaRun" && running,null,{polling:50,timeout:15000});

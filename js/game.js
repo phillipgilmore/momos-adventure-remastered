@@ -1369,7 +1369,7 @@ const ENEMIES = {
       e.phase = "patrol";
       e.timer = 0;
       e.walkTicks = 0;
-      if (level.caldera || level.glacier) {
+      if (level.caldera || level.glacier || level.cavern) {
         // Match the Meadow patrol's size relative to Momo. Keep the boots
         // planted and leave the patrol's movement and catch box unchanged.
         const { rookieFrame, player: foal } = LEVELS.meadow;
@@ -2023,7 +2023,8 @@ function drawMomo(view, sheet = momoSheet) {
   const row = (MOMO.rows[m.action] ?? MOMO.winterRows[m.action]) * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
   const passenger = level.solar || (level.lunar && (shared.lunar.sled || shared.lunar.ride)) ||
-    (level.caldera && (Volcano.carrying() || shared.volcano.wait)) || (level.firstSteps && shared.meadow.scene === "flight");
+    (level.caldera && (Volcano.carrying() || shared.volcano.wait)) || (level.cavern && shared.cavern.meeting) ||
+    (level.firstSteps && shared.meadow.scene === "flight");
   if (m.hidden && !passenger) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
   drawMomoFrame(sheet, m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {
@@ -4400,6 +4401,7 @@ function draw() {
   else if (level.caldera && Volcano.reacting()) Volcano.reaction(view);
   else if (level.glacier && IceWorld.reacting()) IceWorld.reaction(view);
   else if (level.cavern && Cavern.winter()) Cavern.drawWinter(view);
+  else if (level.cavern && Cavern.reacting()) Cavern.reaction(view);
   // Her pillow pose is already low. Let the hard hat peek out of the ore.
   else drawMomo(oreCover ? { ...view, y: view.y - (player.hidden ? 7 : 18) } : view);
   if (oreCover) drawOreCover(view, shuttle);
@@ -4428,7 +4430,7 @@ function draw() {
   else if (level.rescue) Sea.cues();
   else if (level.caldera) Volcano.revelation(view);
   else if (level.glacier) IceWorld.cues(view);
-  else if (level.cavern) Cavern.cues();
+  else if (level.cavern) Cavern.revelation(view);
   else if (shuttle) {
     const x=player.x+player.w/2;
     // The rake's amber arrow marks the instant to jump. Stay tucked

@@ -383,8 +383,10 @@ const LEVELS = {
     enemies: [
       ["rookie", 810, 452, 720, 910], ["rookie", 2090, 445, 1690, 2100]
     ],
-    clipped: { ...MODALS.bumped, title: "Mind the stalactites!", action: "Hold Down to duck" },
-    scalded: { ...MODALS.toasted, action: "Watch for drips and bubbles" },
+    caught: MODALS.capturedFirst,
+    pit: { ...MODALS.toasted, action: "Try again" },
+    clipped: { ...MODALS.bumped, title: "Bonk!", action: "Try again" },
+    scalded: { ...MODALS.toasted, action: "Try again" },
     win: { ...MODALS.win, title: "Run, Momo, run!", action: "Into Lava Run" },
     next: "lavaRun"
   },
