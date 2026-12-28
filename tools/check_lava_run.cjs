@@ -109,19 +109,20 @@ async function check() {
         jump(2685);slide(3160,3310);jump(3586);
         expect(x()-egg().x<340 && x()-egg().x>150,"Egg fell out of the chase");
         if(retry) await lose("flared",3880,"right");
-        slide(4050);jump(4185);slide(4660);jump(4925);slide(5220);
+        slide(4050);jump(4185);slide(4590,4710);jump(4866);jump(5145);
+        slide(5630);jump(5765);slide(6240);jump(6505);slide(6800);
         if(retry) {
-          await lose("pit",3880,"right");
-          slide(4050);jump(4185);slide(4660);jump(4925);slide(5220);
+          await lose("pit",5460,"right");
+          slide(5630);jump(5765);slide(6240);jump(6505);slide(6800);
         }
-        jump(5358);
-        expect(run().exit && x()>5540 && player.y===442,"Missed hatching ledge");
+        jump(6938);
+        expect(run().exit && x()>7120 && player.y===442,"Missed hatching ledge");
         const start=run().exit.at;
         until(()=>tickCount-start===80,"leftdown");
-        expect(egg().fallAt && egg().x<5554 && x()===5700 && player.facing===-1,"Egg crossed the pool");
+        expect(egg().fallAt && egg().x<7134 && x()===7280 && player.facing===-1,"Egg crossed the pool");
         draw();
         until(()=>tickCount-start===266,"leftdown");
-        expect(player.roll>2 && player.y<240 && x()>5800,"No airborne somersault");
+        expect(player.roll>2 && player.y<240 && x()>7380,"No airborne somersault");
         draw();
         until(()=>tickCount-start===346,"leftdown");
         expect(momoSheet===run().scuba && player.y<420,"Missing flipper breach");

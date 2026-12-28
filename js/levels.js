@@ -397,7 +397,7 @@ const LEVELS = {
     music: "sound/lavaboss_music.mp3",
     player: { x: 310, y: -82, outfit: "miner", speed: 4.5, jumpLimit: 1.9 },
     dust: "#ffbf6e",
-    checkpoints: [[2350, 2390, 316], [3880, 3920, 396]],
+    checkpoints: [[2350, 2390, 316], [3880, 3920, 396], [5460, 5500, 413]],
     caught: { ...MODALS.toasted, title: "The egg caught up!", action: "Keep running!" },
     flared: { ...MODALS.toasted, title: "Fierce little guardians!", action: "Try again" },
     clipped: { ...MODALS.bumped, title: "Mind the crystals!", action: "Hold Down to slide under" },

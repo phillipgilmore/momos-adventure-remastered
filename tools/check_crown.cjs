@@ -116,8 +116,8 @@ async function check() {
       advance(195);
       await next("lavaRun",4);
       shared.run.intro=false;
-      shared.run.egg.x=5320;
-      shared.run.exit={at:tickCount,x:5660};
+      shared.run.egg.x=6900;
+      shared.run.exit={at:tickCount,x:7240};
       advance(35);
       expect(Crown.count()===5,"Missed the bank before the egg hatched");
       advance(365);

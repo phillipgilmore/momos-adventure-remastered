@@ -928,6 +928,7 @@ const Jungle = (() => {
       threshold(v);
     }
     branches(v);
+    Trails.gate();
     companion();
     if (s.memories || s.revealed) {
       light(cx(),feet()-31,66,s.revealed ? gold : lilac,.51);

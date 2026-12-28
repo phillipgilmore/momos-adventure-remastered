@@ -1,0 +1,269 @@
+// The secret route remembers Mom. Players arriving from the upper fork
+// can make the same discoveries in Sea and Jungle on their own.
+(()=>{
+  const {add,local,path,shade,glow,star,oval,stamp,crop,wash,ease,lerp,burst,bump,direction}=Trails;
+  const {sin,cos,PI,abs,hypot}=Math;
+  const family={mum:"leaf/mother",lost:"meadow/lost"};
+  function scene(s,name) {
+    s.age=0;s.scene=name;
+    playEffect(name==="memory"?"art/cloud/chorus.mp3":"art/cloud/twinkle.mp3");
+  }
+  function notice(s) {
+    if(s.noticed) return;
+    s.noticed=true;burst(s,s.x,s.y-49);
+    if(shared.crown.lower) scene(s,"memory");
+  }
+  function puzzle(s) {
+    if(s.puzzled && s.t-s.puzzled<75) local(s.x+37,s.y-102+4*sin(s.t*.12),()=>{
+      const q="M-11 -9C-12 -30 22 -24 9 -7Q0 -2 0 4M0 15V16";
+      path(q,null,"#431433",11);path(q,null,"#ffdf63",6);
+    });
+  }
+  const lesson={
+    start(s){s.safe=[s.x,s.y];if(shared.crown.lower) scene(s,"wish");},
+    restore(s){s.puzzled=s.t;},
+    story(s) {
+      if(++s.age>=(s.scene==="memory"?232:182)) {
+        if(s.scene==="memory") s.proud=s.t;
+        s.scene=null;
+      }
+    },
+    front(s){
+      puzzle(s);
+      if(s.proud && s.t-s.proud<76) PictureCue.heart(s.x+27,s.y-100-16*sin((s.t-s.proud)/23),17);
+    },
+    vision(s){
+      const memory=s.scene==="memory";
+      Meadow.revelations.thought(s,(s,t)=>{
+        const u=ease(t,54,memory?173:139);
+        const hide=memory && u>.27 && u<.79 && levelId!=="sea";
+        const kid=(x,y,joy=false)=>stamp(s.art.lost,joy?[21,48,585,460]:[673,645,545,579],x,y,joy?119:95);
+        if(memory){
+          const drift=levelId==="sea"?256*u:0;
+          local(-71+drift,95-62*sin(u*PI),()=>{
+            ctx.scale(-1,1);
+            stamp(s.art.mum,hide?[625,866,621,287]:[89,0,482,612],0,0,hide?187:145);
+          },-.1*sin(u*PI));
+          kid(-201+drift,95-26*u,u>.76);
+          if(u>.78) PictureCue.heart(-158+drift,-41,18*ease(u,.78,1));
+        } else {
+          const leap=sin(PI*u);
+          kid(-164+289*u,84-124*leap,true);
+        }
+        if(levelId==="lavaCave"){
+          for(let i=0;i<3;i++) {
+            const awake=memory && u>.24+.15*i;
+            const x=64+84*i, y=97-(awake?30*i:0);
+            cap(x,y,94,awake);
+            if(awake) moth(x,y-47,81,t);
+          }
+        } else if(levelId==="underwaterCave"){
+          jelly(s,143+23*sin(t*.06),-10,163,hide);
+          if(!memory) star(110,-4,20+sin(t/9)*8);
+        } else {
+          turtle(141,74-152*sin(PI*u),103,t);
+          for(let i=0;i<16;i++) star(47+147*sin(i*1.2+t/34),86-140*frac(i*.38+t/90),6,"#b0ffed");
+        }
+      },21,memory?203:153,{kind:s.scene,x:539,y:227,tail:clamp(s.x-s.camera+50,190,741),size:.94,
+        backdrop:()=>{ctx.fillStyle=memory?"#14307039":"#ff9eaa4a";ctx.fillRect(-360,-200,720,400);}});
+    }
+  };
+
+  function moth(x,y,w,t){
+    stamp(shared.cavern.wild,sin(t*.23)>0?[92,623,558,360]:[850,684,550,310],x,y+sin(t*.081)*7,w);
+    glow(x,y-12,w,"255,171,46",.47);
+  }
+  function cap(x,y,w,awake) {
+    if(awake) glow(x,y,w*.83,"255,140,50",.48);
+    stamp(shared.cavern.stone,[788,707,716,291],x,y+w*.33,w*1.08,w*.37);
+  }
+  add("lavaCave",{
+    ...lesson,limit:631,files:family,gate:[10080,522],ready:()=>!Cavern.scripted(),
+    decks:[[180,487,370,"rest"],[505,401,185],[830,326,167],[1152,386,240,"rest"],
+      [1460,294,184],[1763,369,162],[2094,449,181],[2445,381,388,"rest"]],
+    move(s,b) {
+      if(b.type==="rest") return;
+      const from=b.i<3?0:3;
+      const at=s.decks[from].wake;
+      const f=at?ease(s.t-at-(b.i-from-1)*17,0,26):0;
+      b.y=b.top+450*(1-f);b.off=!f;
+    },
+    step(s) {
+      const b=s.floor;
+      if(b?.type==="rest" && s.low>=14 && !b.wake){
+        b.wake=s.t;burst(s,b.x,b.y-9);playEffect("art/cave/chime.mp3");
+      }
+    },
+    land(s,b) {
+      if(b.i===3) notice(s);
+      if(!b.type) {burst(s,s.x,s.y,"#faff9b",9);playEffect("art/cave/bounce.mp3");}
+    },
+    background(s) {
+      crop(artImage,s.camera,[0,343,1536,333]);
+      wash(shade(0,675,"#15082536","#140c3061","#ff661486"));
+    },
+    paint(s,b){
+      if(!b.type) {
+        local(b.x,b.y,()=>path("M-18 24Q19 120 -11 218L-8 402H18Q8 310 24 202T16 24Z",shade(23,300,"#f39e46","#7e2d43","#211237")));
+        return cap(b.x,b.y,b.w,true);
+      }
+      stamp(shared.cavern.stone,[8,65,756,214],b.x,b.y+118,b.w,131);
+      if(b.i===7) return;
+      const x=b.x+42;
+      oval(x,b.y,39,7,"#ffb248");
+      const close=abs(s.x-x)<169;
+      moth(x,b.y-16-(close?38*(1+cos(s.t/21)):80),72,s.t);
+      if(!b.wake) glow(x,b.y,109,"255,177,39",.64+.23*sin(s.t/24));
+    },
+    world(s){
+      for(const b of s.decks) if(b.off) {
+        glow(b.x,617,97,"255,146,45",.48);moth(b.x,617,62,s.t+b.i*17);
+      }
+      for(let i=0;i<29;i++){
+        const x=Math.floor(s.camera/45)*45+i*45-45;
+        const y=667+6*sin(x*.024+s.t/17);
+        oval(x,y,65,41,"#ffe071");
+      }
+      ctx.fillStyle=shade(620,55,"#ffac3900","#ff6611","#e8370c");ctx.fillRect(s.camera,620,1080,55);
+    }
+  });
+
+  // In the deep, fold up to coast through a shoal. In the shallows,
+  // swim through the little turtle's bubble rings before they drift away.
+  function swim(s) {
+    const dir=direction();
+    if(dir) s.dir=dir;
+    s.low=keys.down?s.low+1:0;
+    const tuck=s.r.deep && s.low;
+    s.vx=toward(s.vx,dir*(tuck?2.7:4.8),.43);
+    s.vy=toward(s.vy,keys.up?-4.2:tuck?0:keys.down?4.2:.55,.41);
+    s.x=clamp(s.x+s.vx,31,s.end+22);
+    s.y=clamp(s.y+s.vy,96,585);
+    if(!s.r.deep) s.low=0;
+    if(s.t%8===0) burst(s,s.x-s.dir*28,s.y-21,"#d2ffff",1);
+  }
+  function jelly(s,x,y,w,quiet) {
+    glow(x,y,w*.92,quiet?"55,252,209":"254,63,130",.67);
+    local(x,y,()=>{
+      if(quiet) ctx.globalAlpha*=.39;
+      stamp(s.art.jellies,[sin(s.t/14+x)>0?0:512,1024,512,512],0,w*.59,w);
+    },.12*sin(s.t*.06+x));
+  }
+  function benthos(s){
+    const deep=s.r.deep;
+    if(deep) crop(artImage,s.camera,[0,514,1536,504]);
+    else crop(shared.sea.art.lagoon,s.camera);
+    wash(shade(0,675,"#00538406","#0318440e","#020c365d"));
+    for(let i=0;i<16;i++){
+      const x=i*174-71-s.camera*.69,w=176+45*sin(i);
+      if(x< -152 || x>1230) continue;
+      stamp(s.art.coral,deep?[512*(i%3),2,508,505]:[627*(i%2),627*(i%3?1:0),625,625],x,750,w);
+    }
+    for(let i=0;i<39;i++){
+      const x=1080*frac(chance(i*8)-s.camera*.00073)+8*sin(s.t/32+i),y=675*frac(i*.654-s.t/240);
+      ctx.strokeStyle="#bafaff75";ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(x,y,3+i%7,0,2*PI);ctx.stroke();
+    }
+  }
+  const shoals=[[641,335],[1230,189],[1687,460],[2150,246],[2660,415]];
+  add("underwaterCave",{
+    ...lesson,deep:true,gate:[4380,510],ready:()=>!Deep.scripted(),swim,
+    files:{...family,jellies:"deep/lanterns",coral:"deep/reef"},
+    end:3100,exitY:389,background:benthos,
+    step(s) {
+      for(const [x,y] of shoals) {
+        if(abs(s.x-x)<65 && (!s.low || abs(s.y-y)>106)) {bump(s);return;}
+        if(s.x>x+75 && !s.marks.has(x)) {
+          s.marks.add(x);s.safe=[s.x,s.y];notice(s);
+          playEffect("art/deep/answer.mp3");
+        }
+      }
+    },
+    world(s){
+      for(const [x,y] of shoals) {
+        if(abs(x-s.camera-540)>703) continue;
+        const calm=s.low||s.marks.has(x);
+        for(const d of [-1,1]) {
+          const top=y-25+d*149;
+          for(let i=0;i<3;i++) jelly(s,x+13*cos(i+s.t*.04),top+d*i*134+8*sin(s.t/16+i),168,false);
+        }
+        jelly(s,x,y-18,124,calm);
+        if(calm) for(let i=0;i<12;i++) star(x+65*cos(i*.524),y-22+79*sin(i*.524),5,"#8ffff7");
+      }
+    }
+  });
+  function turtle(x,y,w,t){
+    stamp(shared.sea.art.turtles,sin(t/11)>0?[676,700,560,445]:[33,696,573,390],x,y,w);
+  }
+  const hoops=[[538,356,84],[989,195,91],[1435,427,81],[1830,244,108],[2278,392,116],[2750,288,125]];
+  const ringY=([x,y,r],t)=>y+r*sin(t/63+x);
+  add("sea",{
+    ...lesson,gate:[2310,425],ready:()=>!shared.sea.scene,swim,
+    files:{...family,coral:"sea/reef"},end:3130,exitY:383,background:benthos,
+    step(s){
+      for(const h of hoops){
+        const [x]=h,y=ringY(h,s.t);
+        if(s.marks.has(x) || s.x<x) continue;
+        if(abs(s.y-y)>80) {bump(s);return;}
+        burst(s,x,y-10,"#84faff");s.marks.add(x);s.safe=[x+111,y];
+        playEffect("art/deep/note"+((s.marks.size-1)%3)+".mp3");
+        if(s.marks.size===2) notice(s);
+      }
+    },
+    world(s){
+      for(const h of hoops){
+        const [x]=h;
+        if(abs(x-s.camera-540)>719 || s.marks.has(x)) continue;
+        const y=ringY(h,s.t)-25;
+        for(let i=0;i<26;i++){
+          const a=i*2*PI/26+s.t/42;
+          const u=x+55*cos(a),v=y+97*sin(a);
+          oval(u,v,7,8,"#c5fffeb3");star(u,v,5,"#fff");
+        }
+        glow(x,y,119,"101,251,234",.39);
+      }
+      const h=hoops[s.marks.size];
+      turtle(Math.min(s.end-48,s.x+131),h?ringY(h,s.t)+28:348,89,s.t);
+    }
+  });
+
+  // The stranger who stands tall in front of the last sentinel has learned
+  // when to let herself be seen. Each bowed tiger mirrors a different act.
+  const vows=["rest","bow","bow","rest","rise","bow","rise","rest"];
+  add("jungle",{
+    gate:[3780,1190],ready:()=>shared.jungle.phase==="walk",
+    decks:vows.map((v,i)=>[170+317*i,[480,405,325,361,285,357,436,371][i],i===0||i===7?363:206,v]),
+    step(s) {
+      const b=s.floor;
+      if(!b || b.type==="rest" || s.marks.has(b.i)) return;
+      const echo=b.type==="bow"?s.low:!s.low && abs(s.vx)<.1;
+      b.still=echo?(b.still||0)+1:0;
+      if(b.still===19) {
+        s.marks.add(b.i);burst(s,b.x,b.y-18,"#99fcff");playEffect("art/cloud/bell"+(b.i-1)+".mp3");
+      }
+    },
+    land(s,b) { b.still=0; },
+    move(s,b) {
+      const prev=s.decks[b.i-1];
+      b.off=prev && prev.type!=="rest" && !s.marks.has(prev.i);
+    },
+    background(s) {
+      crop(artImage,s.camera);wash(shade(0,675,"#12033333","#300d6e44","#061039c9"));
+    },
+    paint(s,b) {
+      const art=shared.jungle.art;
+      stamp(art.plants,b.i%2?[1,140,614,400]:[637,125,617,429],b.x,b.y+b.w*.61,b.w);
+      if(b.type==="rest") return;
+      const bowed=b.type==="bow";
+      const greet=s.marks.has(b.i);
+      const y=b.y-54+sin(s.t/19+b.i)*9-31*ease(b.still||0,0,19);
+      glow(b.x,y-55,153,greet?"255,172,38":"35,211,232",.8);
+      stamp(art.tiger,bowed!==greet?[650,36,550,500]:[30,56,556,500],b.x,y,163);
+      if(greet) star(b.x,y-141,12+3*sin(s.t*.11));
+    },
+    world(s) {
+      for(const b of s.decks) if(b.off) {
+        for(let j=0;j<8;j++) star(b.x+21*j-72,b.y+4*sin(s.t*.06+j),4,"#a7fff8",.66);
+      }
+    }
+  });
+})();

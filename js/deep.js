@@ -777,6 +777,7 @@ const Deep = (() => {
     water(s);
     ctx.translate(-s.camera,0);
     coast(s,-1); coast(s,1);
+    Trails.gate();
     for (let i=0;i<shells.length;i++) flowers(s,i);
     whale(s);
     for (const j of jellies) jellyfish(s,j);

@@ -6,14 +6,16 @@ const LavaRun = (() => {
   const feet=()=>player.y+player.h;
   const mix=(a,b,t)=>a+(b-a)*t;
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
-  const width=6420, spring=5800, water=493;
+  const width=8000, spring=7380, water=493;
   const impact=152, handoff=211;
-  const pools=[[1140,1238],[2740,2850],[4240,4344],[4975,5060],[5390,5554]];
-  const teeth=[1680,3160,3310,4660];
-  const rocks=[2150,3690];
-  const steps=[[5554,spring,482]];
+  const pools=[[1140,1238],[2740,2850],[4240,4344],[5820,5924],[6555,6640],[6970,7134]];
+  const teeth=[1680,3160,3310,4590,4710,6240];
+  const rocks=[2150,3690,4970];
+  const steps=[[7134,spring,482]];
   const lip=pools.at(-1)[0];
-  const floor=x=>Math.round(260+Math.max(0,x-550)*.052);
+  // A shelf in the middle of the descent. Keep the hatch pool at the
+  // original height, and change grade at the seams in the basalt.
+  const floor=x=>Math.round(260+Math.max(0,x-550-clamp((x-4344)*1580/1476,0,1580))*.052);
   const heat=x=>floor(x)+30;
   const near=(x,v,pad=120)=>x>=v.x-pad && x<=v.x+v.w+pad;
 
@@ -92,7 +94,7 @@ const LavaRun = (() => {
     }
   }
 
-  const finale={x:5700,y:482,pour:103,burst:202,launch:215,splash:311,win:384};
+  const finale={x:7280,y:482,pour:103,burst:202,launch:215,splash:311,win:384};
   function hatching(a) {
     const s=state(), t=tickCount-a.at;
     if(s.egg.fallAt===null) rollEgg(s.egg);
@@ -106,11 +108,11 @@ const LavaRun = (() => {
     } else if(wet<0) {
       player.facing=1;
       const u=fly/(finale.splash-finale.launch);
-      pose(mix(finale.x,6035,u),finale.y+11*u-246*4*u*(1-u),"down",Math.floor(t/6)%4,4.29*u);
+      pose(mix(finale.x,7615,u),finale.y+11*u-246*4*u*(1-u),"down",Math.floor(t/6)%4,4.29*u);
     } else {
       if(wet===12) momoSheet=s.scuba;
       const u=clamp((wet-12)/44,0,1);
-      pose(6035+wet*2.3,water+98*ease(wet/12)-149*4*u*(1-u)+4*Math.max(0,wet-56),
+      pose(7615+wet*2.3,water+98*ease(wet/12)-149*4*u*(1-u)+4*Math.max(0,wet-56),
         u<.5?"up":"down",Math.floor(t/6)%4,.27+.22*sin(u*PI));
     }
     Crown.touch(finale.x,finale.y-15);
@@ -161,7 +163,7 @@ const LavaRun = (() => {
 
   // The glow turns red as the egg approaches. Each guard commits to
   // one height and flies straight through, even if Momo changes course.
-  const guards=[[1460,40],[2505,15],[4050,40],[5220,40]];
+  const guards=[[1460,40],[2505,15],[4050,40],[5240,15],[5630,40],[6800,40]];
   function dive(i) {
     const [mark,h]=guards[i], start=state().dives[i];
     const age=start===undefined?-1:tickCount-start;
@@ -233,7 +235,7 @@ const LavaRun = (() => {
     if(s.exit) {
       const a=s.exit,t=tickCount-a.at;
       const pan=ease((t-216)/85);
-      const center=5600+pan*169+28*ease((t-302)/75);
+      const center=7180+pan*169+28*ease((t-302)/75);
       v.x=mix(a.x-v.w*.39,center-v.w/2,ease(t/67));
       v.y=clamp(mix(411,370,ease((t-175)/65))-v.h/2,0,675-v.h)*ease(t/67);
       const shake=1-ease((t-finale.burst)/26);
@@ -619,7 +621,7 @@ const LavaRun = (() => {
     const age=s.exit?t-s.exit.at:0, blast=age-finale.burst;
     const f=b.fallAt===null?0:t-b.fallAt;
     const sink=ease(f/30);
-    const x=mix(b.x,5472,sink);
+    const x=mix(b.x,7052,sink);
     const y=mix(b.y,488,sink)+sin(PI*sink)*17+3*sin(f*.17)*sink;
     if(blast>=0) {hatch(x,y,blast);return;}
     if(s.exit) cascade(x,age);
@@ -635,8 +637,8 @@ const LavaRun = (() => {
     if(s.exit) moltenShell(x,y,age);
     ctx.restore();
     if(f) {
-      spray(5472,heat(lip),f-16);
-      for(let j=0;j<8;j++) oval(5400+j*20,heat(lip)+4*cos(j+t*.24),16,4,"#ffda46");
+      spray(7052,heat(lip),f-16);
+      for(let j=0;j<8;j++) oval(6980+j*20,heat(lip)+4*cos(j+t*.24),16,4,"#ffda46");
     } else if(s.rollAt!==null && t>=s.rollAt) {
       for(let i=0;i<26;i++) {
         const u=frac(t/26+chance(i));
@@ -670,7 +672,7 @@ const LavaRun = (() => {
       l=right;
     }
     for(const [x,end,h] of steps) if(near(x,v,320)) bank(x,end,h,0);
-    for(const x of [117,820,1377,2410,3552,3955,4512,5250,5787]) {
+    for(const x of [117,820,1377,2410,3552,3955,4460,5070,5400,6092,6830,7367]) {
       if(!near(x,v)) continue;
       const y=steps.find(([l,r])=>x>=l && x<r)?.[2]??floor(x);
       ctx.drawImage(s.wild,838,235,595,371,x-32,y-35,67,40);
@@ -735,13 +737,13 @@ const LavaRun = (() => {
       }
       if(a) {
         const time=t-a.at-finale.splash;
-        spray(6035-spring,0,time,true);
-        spray(6150-spring,0,time-49,true);
+        spray(7615-spring,0,time,true);
+        spray(7730-spring,0,time-49,true);
         for(const [delay,dx] of [[0,0],[49,115]]) {
           const f=clamp((time-delay)/51,0,1);
           if(f>0 && f<1) {
             ctx.globalAlpha=1-f;
-            ctx.beginPath();ctx.ellipse(6035+dx-spring,6,123*f,13*f,0,0,2*PI);
+            ctx.beginPath();ctx.ellipse(7615+dx-spring,6,123*f,13*f,0,0,2*PI);
             ctx.strokeStyle="white";ctx.lineWidth=4;ctx.stroke();ctx.globalAlpha=1;
           }
         }

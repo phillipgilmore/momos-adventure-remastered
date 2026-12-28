@@ -192,7 +192,7 @@ const Trails=(()=>{
         break;
       }
     }
-    if(s.y>671) bump(s);
+    if(s.y>(s.r.limit||671)) bump(s);
   }
   function advance(s) {
     s.t++;
