@@ -1717,6 +1717,10 @@ const IceWorld = (() => {
     } else if (tickCount<100 && !s.flag) drawLabel(level.name);
   }
 
-  return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch,secretExit,zoom,passenger,
+  function chick(x,y,t,joy) {
+    g=ctx;
+    penguin(x,y,-1,false,.33*sin(t*.11),joy,.53+.43*sin(t*.19));
+  }
+  return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch,secretExit,zoom,passenger,chick,
     story,reacting,reaction,onCrossing};
 })();

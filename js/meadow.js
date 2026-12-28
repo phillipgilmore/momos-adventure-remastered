@@ -1613,6 +1613,7 @@ const Meadow=(()=>{
     works(s);
     ground(s);
     station(s);
+    Trails.gate();
     threat(s);
     nest(s,false);
     ctx.imageSmoothingQuality="high";

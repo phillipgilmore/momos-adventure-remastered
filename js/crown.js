@@ -17,7 +17,8 @@ const Crown=(()=>{
     const leaves=new Set(previous ? previous.leaves : trail.slice(0,index<0?trail.indexOf("ice"):index));
     if(id==="meadow") leaves.clear();
     const lower=index>=0 && (!previous || previous.lower);
-    return {lower,leaves,pickedAt:null};
+    const trails=new Set(previous?.trails);
+    return {lower,leaves,trails,pickedAt:null};
   }
   function eligible() {
     return state().lower && !state().leaves.has(levelId);

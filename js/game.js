@@ -3965,6 +3965,7 @@ function saveSpot() {
 
 function tick() {
   if (!player || endState) return;
+  if (Trails.tick()) return;
   tickCount += 1;
   Crown.tick();
   if (level.lunar) return Lunar.tick();
@@ -4298,6 +4299,7 @@ function drawGalleryAlarm(view) {
 
 function draw() {
   if (!artImage || !player) return;
+  if (Trails.draw()) return;
   if (level.lunar) return LunarArt.draw();
   if (level.firstSteps) return Meadow.draw();
   if (level.solar) return Sun.draw();
@@ -4371,6 +4373,7 @@ function draw() {
   if (level.fields) drawFields(view);
   if (level.lever) drawLever(view);
   if (level.lasers && shared.geode?.scene!=="gate") drawLasers(view);
+  Trails.gate(view);
   enemies.forEach(function (enemy) {
     if (enemy.gone || enemy.disguised) return;
     if (enemy.kind.drawBehind) enemy.kind.drawBehind(enemy, view);
@@ -4503,7 +4506,8 @@ async function startLevel(id, retry, trail) {
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
         level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : level.flight ? Cloud.load() :
-        level.descent ? Falling.load() : level.festival ? Home.load(journey) : null]);
+        level.descent ? Falling.load() : level.festival ? Home.load(journey) : null,
+      Trails.load(id)]);
   } catch (error) {
     if (myLoad !== loadId) return;
     showTitle();
@@ -4527,7 +4531,7 @@ async function startLevel(id, retry, trail) {
   momoSheet = loaded[2];
   longNeckSheet = loaded[3];
   rocketSheet = loaded[4];
-  shared = { crown, off: {}, seen: 0 };   // beams the lever has shut off, and how long a searchlight has had her
+  shared = { crown, trail:loaded[7], off: {}, seen: 0 };
   upsideDown = false;
   prepareRubies();
   prepareMineCarts();
@@ -4580,6 +4584,7 @@ const keyMap = {
 };
 
 window.addEventListener("keydown", function (event) {
+  if (event.code === "Escape" && level && Trails.leave()) {event.preventDefault();return;}
   if (event.code === "KeyM" && !event.repeat && musicButton.offsetParent) setMusicOff(!music.muted);  // not on the soundtrack page, where the button is put away
   // Review keys: ] skips to the next level and [ goes back one.
   if (level && (event.code === "BracketRight" || event.code === "BracketLeft")) {

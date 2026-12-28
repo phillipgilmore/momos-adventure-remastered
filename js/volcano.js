@@ -1257,6 +1257,10 @@ const Volcano = (() => {
     g=ctx;
     nest(x,y,front);
   }
+  function calf(x,y,t,joy) {
+    g=ctx;
+    threeHorn(x,.79,1,0,0,2*sin(t*.12),t,{y,dir:-1,joy});
+  }
   return {load,begin,floor,carrying,story,step,ride,scatter,reacting,zoom,camera,
-    landscape,wildlife,foreground,reaction,revelation,visitor,cradle,plume};
+    landscape,wildlife,foreground,reaction,revelation,visitor,cradle,plume,calf};
 })();
