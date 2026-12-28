@@ -5,11 +5,11 @@
   function ripples(s,hot) {
     for(let j=0;j<3;j++){
       ctx.beginPath();ctx.moveTo(-5,680);
-      for(let x=-5;x<1090;x+=7){
+      for(let x=-5;x<VIEW_W+10;x+=7){
         const u=x+s.camera*.65;
         ctx.lineTo(x,622+19*j+6*sin(u*.022+j+s.t/24)+3*sin(u*.056-s.t/17));
       }
-      ctx.lineTo(1090,680);
+      ctx.lineTo(VIEW_W+10,680);
       ctx.fillStyle=hot?["#ffce40","#fc7616","#cd392b"][j]:["#5ccbe6","#2982bd","#2950a2"][j];
       ctx.fill();ctx.strokeStyle=hot?"#fff788":"#b1faff";ctx.lineWidth=3;ctx.stroke();
     }
@@ -57,7 +57,7 @@
       if(s.marks.has(b.i) || !b.i) for(let j=0;j<4;j++) flower(x+19+26*j,b.y+3,s.t);
     },
     world(s) {
-      const p=shared.meadow.art.pip[2+(s.t>>3)%2], x=Math.min(s.end-50,s.x+166+25*cos(s.t/26));
+      const p=shared.meadow.art.tyla[2+(s.t>>3)%2], x=Math.min(s.end-50,s.x+166+25*cos(s.t/26));
       ctx.drawImage(p,x-45,142+27*sin(s.t/23),96,96*p.height/p.width);
     }
   });

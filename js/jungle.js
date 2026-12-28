@@ -477,16 +477,16 @@ const Jungle = (() => {
   function sky(v) {
     const s=state();
     const height=ease((620-v.y)/584);
-    ctx.drawImage(artImage,1092*clamp((v.x-480)/3460,0,1),0,1080,724,0,0,1080,675);
+    ctx.drawImage(artImage,(2172-v.w)*clamp((v.x-480)/3460,0,1),0,v.w,724,0,0,v.w,675);
     if (height>0) {
       ctx.globalAlpha=height;
-      ctx.drawImage(s.art.dawn,1092*clamp((v.x-4390)/3830,0,1),0,1080,724,0,0,1080,675);
+      ctx.drawImage(s.art.dawn,(2172-v.w)*clamp((v.x-4390)/3830,0,1),0,v.w,724,0,0,v.w,675);
       ctx.globalAlpha=1;
     }
     // Trails of fireflies and slowly falling Leaf Day petals.
     for (let i=0;i<63;i++) {
       const d=i%2 ? .47 : .79;
-      const x=wrap(i*497-v.x*d+sin(i+tickCount*.021)*19,1160)-40;
+      const x=wrap(i*497-v.x*d+sin(i+tickCount*.021)*19,v.w+80)-40;
       const y=wrap(i*301-v.y*d+tickCount*(i%4===1 ? .36 : -.16),760)-40;
       const a=.52+.43*sin(i*7+tickCount*.043);
       if (i%4===1) {
@@ -596,10 +596,23 @@ const Jungle = (() => {
     g.addColorStop(0,"#0e433d"); g.addColorStop(.6,"#092742"); g.addColorStop(1,"#101b35");
     ctx.fillStyle=g;
     ctx.fillRect(start,top,right-start,collision.height-top);
+    // The wider camera sees the submerged edge of the bank. Continue
+    // the kelp down its face, leaving the waterline and currents clear.
+    if(!canopy && v.x<left+380 && v.y+v.h>top+190) {
+      const wall=ctx.createLinearGradient(left,0,left+350,0);
+      wall.addColorStop(0,"#126375");wall.addColorStop(1,"#101b3500");
+      ctx.fillStyle=wall;
+      ctx.fillRect(left,top+190,350,collision.height-top-190);
+      for(let i=0;i<5;i++) {
+        const y=collision.height-i*155;
+        if(y<v.y || y-380>v.y+v.h) continue;
+        sprite(state().art.weed,[20,9,480,593],left+55+(i%2)*72,y-112,284,350,i%2===1,.1*sin(tickCount*.022+i));
+      }
+    }
     const n=Math.ceil((right-left)/353), w=(right-left)/n;
     for (let i=0;i<n;i++) {
       const x=left+(i+.5)*w;
-      if (Math.abs(x-v.x-540)>820) continue;
+      if (x<v.x-280 || x>v.x+v.w+280) continue;
       const h=110+94*(.5+.5*cos(22*i));
       plant("orchid",x+36*sin(i*63),top+20,h,i%2===0);
       const frame=plants[canopy || i%3===1 ? "crown" : "limb"];
@@ -608,7 +621,7 @@ const Jungle = (() => {
     }
     for(let i=0;i<34;i++) {
       const x=left+(right-left)*i/34;
-      if (x<v.x-90 || x>v.x+1180) continue;
+      if (x<v.x-90 || x>v.x+v.w+100) continue;
       plant("orchid",x,top+215+i%4*23,84+56*cos(i*23),i%3===0);
     }
   }
@@ -729,7 +742,7 @@ const Jungle = (() => {
       if (s.phase==="walk" && s.leaves===3 || greet) blossom(r.greeting,y,s.bow/46,s.greeted || greet);
     }
     const right=r.watch[1];
-    if (v.x<right-1320 || v.x>right+840) return;
+    if (v.x+v.w<right-240 || v.x>right+840) return;
     const escort=s.phase==="escort";
     const leap=escort ? ease(t/81) : s.guardPassed ? 1 : 0;
     const bow=s.slipped && s.pulse>47;
@@ -913,7 +926,7 @@ const Jungle = (() => {
 
   function draw() {
     const s=state(), r=route();
-    const v={x:Math.round(s.x),y:Math.round(s.y),w:VIEW_W,h:VIEW_H};
+    const v={x:Math.round(Math.min(s.x,collision.width-VIEW_W)),y:Math.round(s.y),w:VIEW_W,h:VIEW_H};
     ctx.save();
     ctx.lineCap="round"; ctx.lineJoin="round";
     sky(v);

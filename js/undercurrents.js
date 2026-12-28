@@ -119,12 +119,12 @@
       for(const b of s.decks) if(b.off) {
         glow(b.x,617,97,"255,146,45",.48);moth(b.x,617,62,s.t+b.i*17);
       }
-      for(let i=0;i<29;i++){
+      for(let i=0;i<VIEW_W/45+5;i++){
         const x=Math.floor(s.camera/45)*45+i*45-45;
         const y=667+6*sin(x*.024+s.t/17);
         oval(x,y,65,41,"#ffe071");
       }
-      ctx.fillStyle=shade(620,55,"#ffac3900","#ff6611","#e8370c");ctx.fillRect(s.camera,620,1080,55);
+      ctx.fillStyle=shade(620,55,"#ffac3900","#ff6611","#e8370c");ctx.fillRect(s.camera,620,VIEW_W,55);
     }
   });
 
@@ -156,11 +156,11 @@
     wash(shade(0,675,"#00538406","#0318440e","#020c365d"));
     for(let i=0;i<16;i++){
       const x=i*174-71-s.camera*.69,w=176+45*sin(i);
-      if(x< -152 || x>1230) continue;
+      if(x< -152 || x>VIEW_W+150) continue;
       stamp(s.art.coral,deep?[512*(i%3),2,508,505]:[627*(i%2),627*(i%3?1:0),625,625],x,750,w);
     }
     for(let i=0;i<39;i++){
-      const x=1080*frac(chance(i*8)-s.camera*.00073)+8*sin(s.t/32+i),y=675*frac(i*.654-s.t/240);
+      const x=VIEW_W*frac(chance(i*8)-s.camera*.00073)+8*sin(s.t/32+i),y=675*frac(i*.654-s.t/240);
       ctx.strokeStyle="#bafaff75";ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(x,y,3+i%7,0,2*PI);ctx.stroke();
     }
   }
@@ -180,7 +180,7 @@
     },
     world(s){
       for(const [x,y] of shoals) {
-        if(abs(x-s.camera-540)>703) continue;
+        if(abs(x-s.camera-VIEW_W/2)>VIEW_W/2+163) continue;
         const calm=s.low||s.marks.has(x);
         for(const d of [-1,1]) {
           const top=y-25+d*149;
@@ -212,7 +212,7 @@
     world(s){
       for(const h of hoops){
         const [x]=h;
-        if(abs(x-s.camera-540)>719 || s.marks.has(x)) continue;
+        if(abs(x-s.camera-VIEW_W/2)>VIEW_W/2+179 || s.marks.has(x)) continue;
         const y=ringY(h,s.t)-25;
         for(let i=0;i<26;i++){
           const a=i*2*PI/26+s.t/42;

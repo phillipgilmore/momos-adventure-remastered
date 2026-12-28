@@ -84,10 +84,10 @@ const Starbound=(()=>{
       PictureCue.actor("stand",Math.floor(t/16)%3,0,0,114,s.dir);
       ctx.restore();
       ctx.globalAlpha=a;
-      foal(681+37*sin(t/66),209+12*cos(t/26),499,t,3,ease(t,69,189));
-    } else foal(540,200,407,t,n,ease(t,25,95));
+      foal(VIEW_W/2+141+37*sin(t/66),209+12*cos(t/26),499,t,3,ease(t,69,189));
+    } else foal(VIEW_W/2,200,407,t,n,ease(t,25,95));
     for(let i=0;i<3;i++){
-      const u=lerp(424+i*116,s.x-s.camera,ease(t,s.duration-66,s.duration-22));
+      const u=lerp(VIEW_W/2+(i-1)*116,s.x-s.camera,ease(t,s.duration-66,s.duration-22));
       const y=lerp(365,s.y-80,ease(t,s.duration-66,s.duration-22));
       shard(u,y,1.46*(1-ease(t,s.duration-50,s.duration-21)),t+i*22,i<n);
     }
@@ -100,9 +100,10 @@ const Starbound=(()=>{
     if(!fade)return;
     ctx.save();ctx.globalAlpha=fade;
     // Only the sky changes. Keep the float and the whole village in view.
-    ctx.drawImage(s.art.moonrise,0,0,2172,500,-166,-20,1490,343);
-    ctx.fillStyle=shade(244,80,"#42137600","#532864");ctx.fillRect(0,244,1080,80);
-    ctx.fillStyle=shade(323,118,"#532864","#53286400");ctx.fillRect(0,323,1080,118);
+    ctx.drawImage(s.art.moonrise,0,0,2172,500,-.405*(1490-VIEW_W),-20,1490,343);
+    ctx.fillStyle=shade(244,80,"#42137600","#532864");ctx.fillRect(0,244,VIEW_W,80);
+    ctx.fillStyle=shade(323,118,"#532864","#53286400");ctx.fillRect(0,323,VIEW_W,118);
+    ctx.translate((VIEW_W-BASE_W)/2,0);
     const f=ease(t,42,154),heart=ease(t,221,274);
     for(let i=0;i<3;i++){
       const a=t/46+i*tau/3,r=23+88*f;
@@ -291,8 +292,8 @@ const Starbound=(()=>{
     limit:565,
     background(s) {
       crop(shared.beach.art.lagoon,s.camera);wash("#ffbf5b22");
-      ctx.fillStyle=shade(541,134,"#49edeb","#129dd5","#164eb1");ctx.fillRect(0,552,1080,123);
-      for(let i=0;i<35;i++) {
+      ctx.fillStyle=shade(541,134,"#49edeb","#129dd5","#164eb1");ctx.fillRect(0,552,VIEW_W,123);
+      for(let i=0;i<VIEW_W/35+4;i++) {
         const x=i*35-18;
         oval(x,558+4*sin(i+s.t/19),31,11,"#e2ffff");
         star(x,601+31*sin(i*47+s.t/26),5,"#bcffff");

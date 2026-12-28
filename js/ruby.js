@@ -1292,14 +1292,14 @@ const Ruby = (() => {
     const f=(start,duration)=>ease((t-start)/duration);
     if(s.scene==="gate") {
       ctx.fillStyle=s.result==="blue"?"#fff6b8":"#bcfff5";
-      ctx.save();ctx.globalAlpha=f(100,40);ctx.fillRect(0,0,1080,675);ctx.restore();
+      ctx.save();ctx.globalAlpha=f(100,40);ctx.fillRect(0,0,VIEW_W,675);ctx.restore();
       return;
     }
     if(s.scene!=="promise") return;
     const alpha=f(0,26)*(1-f(185,39));
     const y=323+sin(t/24)*6;
     ctx.save();
-    ctx.fillStyle="rgba(13,6,42,"+alpha*.88+")";ctx.fillRect(0,0,1080,675);
+    ctx.fillStyle="rgba(13,6,42,"+alpha*.88+")";ctx.fillRect(0,0,VIEW_W,675);
     light(540,y,465,gold,.39*alpha);
     runes(540,y,2.39,gold,.6*alpha);
     for(let i=0;i<76;i++) {

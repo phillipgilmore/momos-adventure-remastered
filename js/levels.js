@@ -94,7 +94,7 @@ const LEVELS = {
     firstSteps: true, dust: "#ffedb0",
     player: { x: 227, y: 480, w: 56, h: 56, speed: 4.3, jump: -13.2 },
     rookieFrame: { w: 157, h: 127 },
-    win: { ...MODALS.win, title: "You brought Pip home!", action: "Fly on to Volcano" },
+    win: { ...MODALS.win, title: "You brought Tyla home!", action: "Fly on to Volcano" },
     next: "volcano"
   },
   volcano: {

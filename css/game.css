@@ -1,6 +1,7 @@
 html, body {
   margin: 0;
-  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
   background: #140e0a;
   color: #fff6e4;
   font-family: Georgia, "Palatino Linotype", serif;
@@ -8,16 +9,31 @@ html, body {
 
 #stage {
   position: relative;
-  width: min(1080px, 100vw, 160vh);   /* never taller than the window, so the ground is always in view */
-  margin: 0 auto;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  isolation: isolate;
 }
 
-canvas {
+#game {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+#surround {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  filter: blur(5vmax) brightness(.72);
+  pointer-events: none;
+}
+
+#visualizer {
   display: block;
-  width: 100%;
-  height: auto;
-  background: #2468f2;
 }
 
 .overlay {
@@ -44,20 +60,41 @@ canvas {
 /* Title screen: the family drawing, with the play face in the corner. */
 
 #title {
-  background: url("../../momos_adventure/momo_title_screen.jpg") center / 100% 100% no-repeat;
+  --drawing: url("../../momos_adventure/momo_title_screen.jpg");
+  isolation: isolate;
+  background: #647cbc;
+}
+
+#title::before, #title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--drawing) center / contain no-repeat;
+}
+
+#title::before {
+  inset: -10%;
+  filter: blur(4vmax) brightness(.72);
+  background-size: cover;
 }
 
 #title h1 {
   margin: 12px 0 0 16px;
+  width: 74%;
   font-size: clamp(18px, 3.2vw, 34px);
   line-height: 1.2;
+  paint-order: stroke fill;
+  -webkit-text-stroke: .10em #302145;
+  text-shadow: 0 .06em .1em #302145;
 }
 
 .face-tile {
   position: absolute;
   top: 0;
   right: 0;
-  width: 18.5%;
+  width: min(18.5%, 31vh, 250px);
+  width: min(18.5%, 31dvh, 250px);
   aspect-ratio: 1;
   padding: 0;
   border: 0;
@@ -174,7 +211,7 @@ canvas {
 /* Keep the family and the float visible above the last two choices. */
 #ending {
   position: absolute;
-  bottom: 3.2%;
+  bottom: calc(var(--margin-y, 0px) + 3.2%);
   width: 100%;
   text-align: center;
 }
@@ -197,10 +234,9 @@ canvas {
 
 /* The music button: in the bottom left corner of every screen but the soundtrack page, which is for listening. */
 
-#music-off {
+.corner-button {
   position: absolute;
-  left: 12px;
-  bottom: 10px;
+  bottom: max(10px, env(safe-area-inset-bottom));
   z-index: 5;
   width: 36px;
   height: 36px;
@@ -212,7 +248,13 @@ canvas {
   cursor: pointer;
 }
 
-#music-off svg {
+#music-off { left: max(12px, env(safe-area-inset-left)); }
+#fullscreen { right: max(12px, env(safe-area-inset-right)); }
+#title:not(.hidden) ~ #fullscreen { left: calc(max(12px, env(safe-area-inset-left)) + 44px); right: auto; }
+#fullscreen .contract, :fullscreen #fullscreen .expand { display: none; }
+:fullscreen #fullscreen .contract { display: inline; }
+
+.corner-button svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -241,8 +283,21 @@ canvas {
   display: inline;
 }
 
-#soundtrack:not(.hidden) ~ #music-off {
+#soundtrack:not(.hidden) ~ .corner-button, #levels:not(.hidden) ~ #fullscreen {
   display: none;
+}
+
+@media (max-width: 700px) {
+  .level-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tracks button { font-size: 16px; overflow-wrap: anywhere; }
+}
+
+@media (orientation: portrait) {
+  #title .face-tile { top: auto; bottom: 9%; width: 20%; }
+  #play { right: 40%; }
+  #music-page { right: 15%; }
+  #level-page { right: 65%; }
+  #title h1 { margin: 6vh auto; width: 92%; text-align: center; }
 }
 
 .sr-only {

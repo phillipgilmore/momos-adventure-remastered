@@ -70,7 +70,7 @@ const IceWorld = (() => {
     const t=++s.age, memory=s.scene==="memory";
     s.pausedTicks++;
     jumpHeld=keys.up;
-    if (t===28) playEffect("art/meadow/pip.mp3");
+    if (t===28) playEffect("art/meadow/tyla.mp3");
     if (memory && t===76) playEffect("art/cave/chime.mp3");
     if (!memory && s.route==="tunnel" && t===130) playEffect("art/cave/bounce.mp3");
     if (memory && t===245) playEffect("art/meadow/answer.mp3");
@@ -692,7 +692,7 @@ const IceWorld = (() => {
     if (dusk<1) {
       const advance=cam-level.glacier.west;
       const climb=ease(advance/8150);
-      const left=-advance*.079, y=-144+climb*118;
+      const left=-Math.min(advance*.079,2490-view.w), y=-144+climb*118;
       g.drawImage(artImage,left,y,2490,830);
       // The distant crater is the last sight of the long-neck's valley.
       const crater=left+400;
@@ -707,7 +707,7 @@ const IceWorld = (() => {
     }
     if (dusk>0) {
       g.save();g.globalAlpha=dusk;
-      const shift=(cam-7220)*1134/7600;
+      const shift=Math.min((cam-7220)*1134/7600,2214-view.w);
       g.drawImage(falls,-shift,0,2214,738);
       g.restore();
       aurora(850-shift,dusk);
@@ -1709,7 +1709,7 @@ const IceWorld = (() => {
     if (s.scene || puzzled()) revelation(view);
     else if (reached) {
       g=ctx;
-      local(540,43,()=>{
+      local(VIEW_W/2,43,()=>{
         oval(0,0,26,26,"#122048ed","#98ffed",2);
         line("M-9 15 V-15","#fff5ba",3);
         path("M-8 -14 H14 L7 -6 L14 2 H-8Z",brass);

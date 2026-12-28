@@ -374,7 +374,7 @@ const Sea = (() => {
   // Three layers of reef. The warm sandy rim alone marks the swimming boundary.
   function lagoon(v) {
     const s=shared.sea, progress=v.x/(collision.width-v.w);
-    ctx.drawImage(s.art.lagoon,1092*progress,0,1080,724,0,0,v.w,v.h);
+    ctx.drawImage(s.art.lagoon,(2172-v.w)*progress,0,v.w,724,0,0,v.w,v.h);
     const deep=ease((xMid()-4080)/950)*ease((6670-xMid())/1020);
     const dusk=ease((xMid()-7690)/1720);
     ctx.fillStyle="rgba(13,14,76,"+(.67*deep+.47*dusk)+")";

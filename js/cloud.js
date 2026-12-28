@@ -247,7 +247,7 @@ const Cloud = (() => {
     const u=mix(a.u,farewell+224,center)+588*coast;
     const v=mix(a.v,331,center)+12*sin(t/15)-33*sin(coast*PI);
     pose(u,v+560*drop*drop,t<46?"run":"up",.08*drop,t<46?undefined:2);
-    s.camera=mix(a.camera,u-540,center);
+    s.camera=mix(a.camera,u-VIEW_W/2,center);
     s.zoom=1+.18*center+.87*ease(t,218,318)-1.05*ease(t,397,453);
     b.u=mix(a.lead.u,u+98,center)-640*ease(t,166,232);
     b.v=mix(a.lead.v,v-49,center)+13*sin(t/9)-332*ease(t,172,239);
@@ -320,7 +320,7 @@ const Cloud = (() => {
     ctx.beginPath();ctx.arc(u,v,r,0,2*PI);ctx.stroke();
   }
   function wash(color,a) {
-    ctx.globalAlpha=clamp(a,0,1);ctx.fillStyle=color;ctx.fillRect(0,0,1080,675);
+    ctx.globalAlpha=clamp(a,0,1);ctx.fillStyle=color;ctx.fillRect(0,0,VIEW_W,675);
   }
   function night(s) {
     return ease(s.camera,5930,6960)*(1-ease(s.camera,9160,10020));
@@ -332,7 +332,7 @@ const Cloud = (() => {
     function layer(img,row,offset,a) {
       if(!a) return;
       ctx.globalAlpha=a;
-      ctx.drawImage(img,0,512*row+4,1536,504,-1018*offset,-6,2098,687);
+      ctx.drawImage(img,0,512*row+4,1536,504,-(2098-VIEW_W)*offset,-6,2098,687);
     }
     if(bright<1) layer(artImage,0,clamp(u/3230,0,1),1);
     if(stormy<1) layer(artImage,1,clamp((u-1470)/5640,0,1),bright);
@@ -345,7 +345,7 @@ const Cloud = (() => {
       const col=["#fff3bb","#fff6da","#fdd9ff","#80ecff"];
       for(let j=0;j<4;j++) {
         const points=[];
-        for(let i=-18;i<1100;i+=15) {
+        for(let i=-18;i<VIEW_W+20;i+=15) {
           const a=i+u*.41+t*.34;
           points.push([i,100+61*sin(a/228)+28*sin(t/63+a/145)+j*(9+5*cos(i/77+t/57))]);
         }
@@ -453,7 +453,7 @@ const Cloud = (() => {
   function playmates(s) {
     for(let i=0;i<friends.length;i++) {
       const {u,v,w,id}=friend(i);
-      if(abs(u-s.camera-540)>820)continue;
+      if(abs(u-s.camera-VIEW_W/2)>VIEW_W/2+280)continue;
       const age=tickCount-s.found[i], gone=s.found[i]?ease(age,0,50):0;
       const shine=1-ease(abs(x()-u),86,560);
       const rise=v-74*gone, size=w*(1-.57*gone);
@@ -473,7 +473,7 @@ const Cloud = (() => {
     }
     for(let i=0;i<chimes.length;i++) {
       const [u,v]=chimes[i];
-      if(abs(u-s.camera-540)>624) continue;
+      if(abs(u-s.camera-VIEW_W/2)>VIEW_W/2+84) continue;
       if(!s.sung[i]) {
         const a=tickCount/24+i;
         if(i>=7) {
@@ -594,7 +594,7 @@ const Cloud = (() => {
   }
   function electric(s,h,i,a) {
     const {u,v,w,h:height,side}=h;
-    if(abs(u-s.camera-540)>540+w*.65) return;
+    if(abs(u-s.camera-VIEW_W/2)>VIEW_W/2+w*.65) return;
     const t=tickCount+i*42;
     const flash=1-ease(abs(t%99-16),2,14);
     if(!a)return;

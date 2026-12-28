@@ -342,7 +342,7 @@ const Falling = (() => {
   }
   function wash(col,a) {
     ctx.save();ctx.globalAlpha=a;ctx.fillStyle=col;
-    ctx.fillRect(0,0,1080,675);ctx.restore();
+    ctx.fillRect(0,0,VIEW_W,675);ctx.restore();
   }
   function petal(u,v,r,angle,col,a) {
     ctx.globalAlpha=a;ctx.fillStyle=col;
@@ -487,7 +487,7 @@ const Falling = (() => {
   // Braided nets with a flashing brass end-stop. Every mesh is clipped to
   // its end, so side-to-side winch motion never changes the visible gap.
   function trawl(u,v,d) {
-    const width=(d===1?1080-u:u)+46;
+    const width=(d===1?BASE_W-u:u)+46+(VIEW_W-BASE_W)/2;
     ctx.save();ctx.translate(u,v);ctx.scale(d,1);
     ctx.beginPath();ctx.rect(0,-38,width,76);ctx.clip();
     ctx.fillStyle="#4519349c";ctx.globalAlpha=1;ctx.fillRect(0,-37,width,74);
@@ -513,7 +513,7 @@ const Falling = (() => {
   }
   function briar(s,u,v,d) {
     // End with a whole tuft at the opening. Extend the root offscreen.
-    const width=d===1?1080-u:u;
+    const width=(d===1?BASE_W-u:u)+(VIEW_W-BASE_W)/2;
     for(let j=Math.floor(width/300);j>=0;j--) {
       const k=j*300;
       stamp(s.thorns,u+d*(161+k),v,332,120+7*sin(tickCount/22+j),1,0,d);
@@ -739,8 +739,15 @@ const Falling = (() => {
   function draw() {
     const s=shared.drop;
     ctx.save();ctx.lineJoin=ctx.lineCap="round";
-    ctx.translate(540,337);ctx.scale(s.zoom,s.zoom);ctx.translate(-540,-337);
-    backdrop(s);wingTraffic(s);
+    ctx.translate(VIEW_W/2,337);ctx.scale(s.zoom,s.zoom);ctx.translate(-VIEW_W/2,-337);
+    // Keep the flight corridor centred. The extra width is forest on
+    // both sides, outside the nets, so larger screens offer no bypass.
+    ctx.save();
+    ctx.translate(0,337);ctx.scale(VIEW_W/BASE_W,VIEW_W/BASE_W);ctx.translate(0,-337);
+    backdrop(s);
+    ctx.restore();
+    ctx.translate((VIEW_W-BASE_W)/2,0);
+    wingTraffic(s);
     ctx.translate(0,-s.camera);
     obstacles(s);
     for(const p of s.patrols)hunter(s,p);

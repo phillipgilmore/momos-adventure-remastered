@@ -527,8 +527,8 @@ const Beach = (() => {
   }
 
   function ocean(view) {
-    const off = (2172-1080)*view.x/(collision.width-view.w);
-    ctx.drawImage(shared.beach.art.lagoon,off,0,1080,724,0,0,1080,675);
+    const off = (2172-view.w)*view.x/(collision.width-view.w);
+    ctx.drawImage(shared.beach.art.lagoon,off,0,view.w,724,0,0,view.w,675);
     // Foam bands breathe against the beach. Air farther from the camera moves slowly.
     for (let i=0; i<84; i++) {
       const x=(i*113.7-off*.95+tickCount*.08+2300)%1140-30;

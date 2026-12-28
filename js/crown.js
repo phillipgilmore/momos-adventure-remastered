@@ -1,4 +1,4 @@
-// The same little garland grows from Pip's first gift to the reunion.
+// The same little garland grows from Tyla's first gift to the reunion.
 // Keep the route with this playthrough. Sea and Jungle can be reached
 // from either side of the fork, even if a checkpoint restarts the level.
 const Crown=(()=>{

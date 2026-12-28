@@ -71,7 +71,7 @@ const Cavern = (() => {
   function begin([stone,wild,cold,egg,boulder,mum,lost,faces,valley],retry) {
     if(retry && !savedSpot) {player.x=390;player.y=452;}
     const shade=document.createElement("canvas");
-    shade.width=540;shade.height=338;
+    shade.width=Math.ceil(VIEW_W/2);shade.height=338;
     // Keep the two local performances separate from the regular Rookie AI.
     const [scout,catcher]=enemies;
     const stranded={...ENEMIES.rookie,tick:crewTick,paint:crewPaint,draw:null};
@@ -516,7 +516,7 @@ const Cavern = (() => {
     const strip=(y,f,offset)=>{
       if(!f) return;
       g.globalAlpha=f;
-      g.drawImage(artImage,0,y,1536,333,-offset,0,3114,675);
+      g.drawImage(artImage,0,y,1536,333,-Math.min(offset,3114-v.w),0,3114,675);
     };
     strip(2,1,clamp(v.x*.45,0,1970));
     strip(343,a,clamp((v.x-3100)*.45,0,1990));
@@ -1427,11 +1427,13 @@ const Cavern = (() => {
     // Permanent lava light, the moving helmet, moths and weak rock rims
     // all contribute before applying the falloff once at half resolution.
     const p=s.mask;
+    const w=Math.ceil(VIEW_W/2);
+    if(s.shade.width!==w) s.shade.width=w;
     const deep=ease((cx()-3940)/690)*ease((7650-cx())/640);
     p.globalCompositeOperation="source-over";
-    p.clearRect(0,0,540,338);
+    p.clearRect(0,0,w,338);
     p.fillStyle="rgba(10,3,19,"+(.49+.37*deep+.25*ease((3000-cx())/2100))+")";
-    p.fillRect(0,0,540,338);
+    p.fillRect(0,0,w,338);
     p.globalCompositeOperation="destination-out";
     for(const [x,y,r,amount] of lights) {
       const l=(x-v.x)/2,h=(y-v.y)/2;
@@ -1441,7 +1443,7 @@ const Cavern = (() => {
       light.addColorStop(1,"transparent");
       p.fillStyle=light;p.fillRect(l-r/2,h-r/2,r,r);
     }
-    g.drawImage(s.shade,0,0,1080,676);
+    g.drawImage(s.shade,0,0,w*2,676);
     if(s.exit) {
       g.fillStyle="rgba(10,3,17,"+ease((t-s.exit.at-166)/39)+")";
       g.fillRect(0,0,v.w,v.h);

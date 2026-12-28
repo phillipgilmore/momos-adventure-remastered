@@ -114,12 +114,12 @@ const LunarArt = (() => {
     ctx.restore();
   }
   function stars(s) {
-    const left = -25 - s.camera * .058;
+    const left = -Math.min(25+s.camera*.058,2088-VIEW_W);
     ctx.drawImage(artImage, left,0,2088,696);
     for (let i=0; i<97; i++) {
       const x = left + (i*847)%2076, y = (i*179)%443;
       const k = Math.max(0,wave(23+i%29,i*43));
-      if (k && x > -12 && x < 1092) star(x,y,2+5*k,"#fffbeb",k);
+      if (k && x > -12 && x < VIEW_W+12) star(x,y,2+5*k,"#fffbeb",k);
     }
     const a = (tickCount + 126) % 438;
     if (a < 65) {
@@ -130,11 +130,11 @@ const LunarArt = (() => {
     // The uninhabited horizon gives way to an impossible number of lights.
     const road=s.camera-6600;
     const base=1090-(Math.min(5030,road)-3510)*1.166-Math.max(0,road-5030)*.105;
-    if (s.discovered && (s.scene!=="discovery" || s.age>104) && base<1080) {
+    if (s.discovered && (s.scene!=="discovery" || s.age>104) && base<VIEW_W) {
       ctx.save();
       if(s.scene==="discovery") ctx.globalAlpha=ease((s.age-104)/26);
       const scale = 1.02;
-      const origin = Math.max(-1120,base);
+      const origin = Math.max(VIEW_W-2200,base);
       const top = 45;
       ctx.drawImage(s.art.outpost,origin,top,2172*scale,724*scale);
       for (const [dx,dy] of [[189,388],[766,245],[1097,49],[1385,229],[1765,271],[2050,370]]) {
@@ -147,7 +147,7 @@ const LunarArt = (() => {
     }
     const shade = ctx.createLinearGradient(0,370,0,680);
     shade.addColorStop(0,"#17133500"); shade.addColorStop(1,"#180e43bb");
-    rect(0,370,1080,310,shade);
+    rect(0,370,VIEW_W,310,shade);
   }
 
   function rocket(s) {
@@ -646,7 +646,7 @@ const LunarArt = (() => {
     // panning independently of Momo. The two hangars end at the gravity lab.
     const shift = s.camera * .77;
     const span = 1536;
-    for (let j=Math.floor(shift/span); j*span<shift+1080; j++) {
+    for (let j=Math.floor(shift/span); j*span<shift+VIEW_W; j++) {
       const x = j*span - shift;
       const lab = j>=2;
       const specimen = j===4;
@@ -699,7 +699,7 @@ const LunarArt = (() => {
     }
     const shade = ctx.createLinearGradient(0,300,0,580);
     shade.addColorStop(0,"#11042400"); shade.addColorStop(1,"#100923ba");
-    rect(0,300,1080,280,shade);
+    rect(0,300,VIEW_W,280,shade);
   }
 
   function deck(left,y,right,up) {
@@ -1038,7 +1038,7 @@ const LunarArt = (() => {
       if (p?.heights && !s.sled && !s.explorers[p.index].found && px>p.crest-145 && px<s.explorers[p.index].site+72)
         PictureCue.show("slide");
     }
-    if (s.fade) rect(0,0,1080,675,"rgba(9,4,25,"+s.fade+")");
+    if (s.fade) rect(0,0,VIEW_W,675,"rgba(9,4,25,"+s.fade+")");
   }
   return {load,draw};
 })();

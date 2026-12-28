@@ -228,7 +228,6 @@ const Home = (() => {
   const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   function story(s) {
     const t=++s.film;
-    s.camera=mix(s.launch.camera,square-540,ease(t,19,110));
     if (t===14) chime("swoosh");
     if (t===396) chime("twinkle");
     if (t===569) chime("call");
@@ -323,15 +322,15 @@ const Home = (() => {
     // The near eaves move faster than the valley. As the sun sets, light
     // the windows and let the fireworks take over the sky.
     const t=s.film, dusk=ease(t,cheer-30,cheer+122);
-    ctx.drawImage(artImage,-s.camera*664/(square-540),-19,1744,756);
+    ctx.drawImage(artImage,-s.camera*(1744-VIEW_W)/(square-VIEW_W/2),-19,1744,756);
     const haze=ctx.createLinearGradient(0,0,0,590);
     haze.addColorStop(0,"rgba(37,13,104,"+dusk*.84+")");
     haze.addColorStop(.57,"rgba(136,47,149,"+dusk*.6+")");
     haze.addColorStop(1,"rgba(63,21,81,"+(.15+dusk*.31)+")");
-    ctx.fillStyle=haze;ctx.fillRect(0,0,1080,675);
+    ctx.fillStyle=haze;ctx.fillRect(0,0,VIEW_W,675);
     ctx.save();
     for(let i=0;i<28;i++) {
-      const x=wrap(i*191.1-s.camera*.25,1230)-75;
+      const x=wrap(i*191.1-s.camera*.25,VIEW_W+150)-75;
       const y=486-i*71%163+sin(tickCount/44+i)*9;
       halo(x,y,16+i%5,"255,177,36",.44);
       glint(x,y,3.5+sin(i+tickCount/12)*2,"#fffbd6",.91);
@@ -343,41 +342,42 @@ const Home = (() => {
     const paving=ctx.createLinearGradient(0,549,0,675);
     paving.addColorStop(0,"#9b4747");paving.addColorStop(.17,"#ffba64");
     paving.addColorStop(1,"#ab5046");
-    ctx.fillStyle=paving;ctx.fillRect(0,549,1080,126);
+    ctx.fillStyle=paving;ctx.fillRect(0,549,VIEW_W,126);
     for(let j=0;j<5;j++){
       const y=553+j*19+j*j*2;
-      ctx.fillStyle="#692c353c";ctx.fillRect(0,y,1080,3);
-      ctx.fillStyle="#ffe68880";ctx.fillRect(0,y+3,1080,2);
-      for(let i=0;i<10;i++){
+      ctx.fillStyle="#692c353c";ctx.fillRect(0,y,VIEW_W,3);
+      ctx.fillStyle="#ffe68880";ctx.fillRect(0,y+3,VIEW_W,2);
+      for(let i=0;i<VIEW_W/146+1;i++){
         const x=i*146-wrap(s.camera+j*77,146);
         line(x,y,x+3,y+11,x+6,y+19+j*4,"#80233555",3);
         oval(x+59,y+11,28,3,"#ffe79b42");
       }
     }
     for(let i=0;i<26;i++) {
-      const x=wrap(i*277-s.camera,1160)-40;
+      const x=wrap(i*277-s.camera,VIEW_W+80)-40;
       leaf(x,570+i*47%108,5+i%6,i*12,colors[i%6]);
     }
     // Mango groves give way to flowering trees before the square opens up.
     for(const [left,width] of [[-239,858],[1190,700],[2570,923],[3600,785],[4710,981]]) {
       const x=left-.776*s.camera;
-      if(x>1080 || x+width<0) continue;
+      if(x>VIEW_W || x+width<0) continue;
       ctx.save();
       ctx.globalAlpha=.87;
       ctx.drawImage(s.trees,x,565-width*.45,width,width*.45);
       ctx.restore();
     }
     // Little, distant groups arriving from the lanes behind the houses.
-    for (let i=0;i<15;i++) {
+    const groups=Math.ceil((VIEW_W+220)/87);
+    for (let i=0;i<groups;i++) {
       const time=s.film<0?tickCount:tickCount-s.film+Math.min(s.film,84);
-      const x=wrap(i*87+time*3.5-s.camera*.84,1305)-110;
+      const x=wrap(i*87+time*3.5-s.camera*.84,groups*87)-110;
       runner(s,i,x,566+i%3*4,50+i%4*5,ease(s.film,30,94));
     }
   }
   function buildings(s) {
     for(const [x,y,w,n] of roofs) {
       const l=x-s.camera;
-      if(l+w<-14 || l>1094) continue;
+      if(l+w<-14 || l>VIEW_W+14) continue;
       ctx.drawImage(s.houses[n],l-8,y-1,w+16,599-y);
       ctx.save();
       const shine=wrap(tickCount*2+x,w+260)-130;
@@ -412,7 +412,7 @@ const Home = (() => {
   function runner(s,i,x,y,w,settle) {
     const t=tickCount+i*23, kind=(i*7+Math.floor(i/7))%4;
     const stride=wrap(t,22)/22;
-    const arrived=settle>.7, local=s.film-cheer-abs(x-540)*.084;
+    const arrived=settle>.7, local=s.film-cheer-abs(x-VIEW_W/2)*.084;
     const joy=local>0;
     const frame=[0,1,2,1][Math.floor(stride*4)];
     const pic=arrived?s.audience[kind+(joy?4:0)]:s.runners[kind*3+frame];
@@ -421,17 +421,17 @@ const Home = (() => {
     const width=w*(arrived ? .84 : [1,.91,.83][frame]);
     const h=width*pic.height/pic.width;
     oval(x,y,w*.36,4.4,"#63143258");
-    stamp(pic,x,y-h/2-bounce,width,h,.032*sin(t/6),arrived && x>540);
+    stamp(pic,x,y-h/2-bounce,width,h,.032*sin(t/6),arrived && x>VIEW_W/2);
   }
   function crowd(s) {
     const settle=ease(s.film,25,121);
     for(let row=0;row<2;row++) {
-      const n=row?10:13, gap=1330/n;
+      const n=Math.ceil((VIEW_W+250)/(row?133:103)), gap=(VIEW_W+250)/n;
       for(let i=0;i<n;i++) {
         const speed=row?6.29:4.32;
         const time=s.film<0?tickCount:tickCount-s.film+Math.min(s.film,95);
-        const x=wrap(time*speed-s.camera+i*gap+row*62+12*sin(i*87),1330)-125;
-        const y=605+row*54+sin(i*9)*9+settle*(12+39*(1-abs(x-540)/540));
+        const x=wrap(time*speed-s.camera+i*gap+row*62+12*sin(i*87),VIEW_W+250)-125;
+        const y=605+row*54+sin(i*9)*9+settle*(12+39*(1-abs(x-VIEW_W/2)/(VIEW_W/2)));
         const w=75+row*36+17*cos(i*74+row);
         if(!settle && i%2===0) {
           oval(x-w*.42,y-6,11,6,"#ffefc673");
@@ -457,7 +457,7 @@ const Home = (() => {
   function balloon(s,b) {
     const away=b.type===5?ease(s.film,20,123):0;
     const x=b.x-s.camera-away*186;
-    if(x<-300 || x>1250) return;
+    if(x<-300 || x>VIEW_W+170) return;
     const dt=tickCount-b.hit;
     const pulse=dt<33 ? sin(dt*.33)*Math.exp(-dt*.086) : 0;
     const y=springY(b)+pulse*33-away*634;
@@ -537,7 +537,7 @@ const Home = (() => {
       if (t<0) continue;
       const side=i%2?1:-1;
       const row=Math.floor(i/2);
-      const x=540+side*[440,317,465,335][row]+sin(t/26)*12;
+      const x=VIEW_W/2+side*[440,317,465,335][row]+sin(t/26)*12;
       const y=mix(740,140+row*61,ease(t,0,128))+13*sin(t/25+i);
       const w=76+i%3*12;
       line(x,y,x+35,y+91,x-9,y+134,"#ffdf94",1.8);
@@ -569,7 +569,7 @@ const Home = (() => {
     }
     const j=t-impact;
     if(j>=0 && j<32) {
-      for(const d of [-1,1]) PictureCue.rays(540+d*(149+j),393,d===1?-.31:PI+.31,1.5*(1-j/32));
+      for(const d of [-1,1]) PictureCue.rays(VIEW_W/2+d*(149+j),393,d===1?-.31:PI+.31,1.5*(1-j/32));
     }
     for(const [from,x,y,r] of [[736,418,314,17],[832,470,135,23],[hug,355,183,30]]) {
       const age=t-from;
@@ -581,7 +581,7 @@ const Home = (() => {
     const titleAt=s.art.moonrise?end+319:cheer+78;
     if(t>titleAt) {
       ctx.save();ctx.globalAlpha=ease(t,titleAt,titleAt+49);
-      title("The End",540,105,76);
+      title("The End",VIEW_W/2,105,76);
       ctx.restore();
     }
   }
@@ -593,7 +593,7 @@ const Home = (() => {
     const focus=shared.crown.lower && !reducedMotion.matches
       ? ease(t,948,1066)*(1-ease(t,1094,1160)) : 0;
     const x=square-s.camera+62*focus;
-    if(x>1430) return;
+    if(x>VIEW_W+350) return;
     const close=ease(t,29,110);
     const wish=ease(t,284,428)*(1-ease(t,556,600));
     const together=ease(t,813,951)*(1-ease(t,1013,1155));
@@ -722,6 +722,8 @@ const Home = (() => {
   }
   function draw() {
     const s=shared.home, t=s.film;
+    // Reframe the reunion even when a resize happens on the final still.
+    if(t>=0) s.camera=mix(s.launch.camera,square-VIEW_W/2,ease(t,19,110));
     ctx.save();
     ctx.lineCap=ctx.lineJoin="round";
     sky(s);
@@ -747,12 +749,12 @@ const Home = (() => {
       if(tickCount<172) {
         ctx.save();
         ctx.globalAlpha=ease(tickCount,14,56)*(1-ease(tickCount,103,167));
-        title("Leaf Day",540,135,61);
+        title("Leaf Day",VIEW_W/2,135,61);
         ctx.restore();
       }
       if(tickCount<58) {
         ctx.fillStyle="rgba(255,249,199,"+(1-ease(tickCount,0,58))+")";
-        ctx.fillRect(0,0,1080,675);
+        ctx.fillRect(0,0,VIEW_W,675);
       }
     } else {
       flight(s);

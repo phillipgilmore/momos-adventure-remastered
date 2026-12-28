@@ -36,11 +36,11 @@ const Trails=(()=>{
     ctx.drawImage(pic,...box,x-w/2,y-h,w,h);
   }
   function crop(pic,pan,box=[0,0,pic.width,pic.height]) {
-    const w=Math.max(1080,675*box[2]/box[3]);
-    ctx.drawImage(pic,...box,-Math.min(w-1080,pan*.36),0,w,675);
+    const w=Math.max(VIEW_W,675*box[2]/box[3]);
+    ctx.drawImage(pic,...box,-Math.min(w-VIEW_W,pan*.36),0,w,675);
   }
   function wash(color) {
-    ctx.fillStyle=color;ctx.fillRect(0,0,1080,675);
+    ctx.fillStyle=color;ctx.fillRect(0,0,VIEW_W,675);
   }
   // Lanterns close their wings at a low doorway. There are no control labels.
   function lantern(x,y,r,t,blue=false,fold=0) {
@@ -219,7 +219,7 @@ const Trails=(()=>{
     if(!s.bump) s.r.step?.(s);
     const atExit=s.r.swim?abs(s.y-(s.r.exitY-25))<=64:s.floor===s.decks.at(-1);
     if(!s.bump && !s.scene && s.x>=s.end && atExit) win(s);
-    const goal=clamp(s.x-362,0,s.end-760);
+    const goal=clamp(s.x-362,0,s.end-VIEW_W+320);
     s.camera+=clamp((goal-s.camera)*.16,-48,48);
   }
   function tick() {
@@ -254,7 +254,7 @@ const Trails=(()=>{
     ctx.save();ctx.lineCap=ctx.lineJoin="round";ctx.imageSmoothingQuality="high";
     r.background(s);
     ctx.save();ctx.translate(-s.camera,0);
-    for(const b of s.decks) if(!b.off && abs(b.x-s.camera-540)<780) r.paint(s,b);
+    for(const b of s.decks) if(!b.off && abs(b.x-s.camera-VIEW_W/2)<VIEW_W/2+240) r.paint(s,b);
     r.world?.(s);
     arch(59,r.swim?399:s.decks[0].top,t,r.moon,0,true);
     const y=r.swim?s.r.exitY:s.decks.at(-1).y;
@@ -267,7 +267,7 @@ const Trails=(()=>{
     for(let i=0;i<37;i++) {
       const u=frac(chance(i*8)-s.camera*.00061+.017*sin(i+t/38));
       const v=frac(chance(i*23+1)-t/(240+i*4));
-      star(u*1080,v*675,1+i%5,r.moon?"#a7ffff":"#fff4ba",.32+.23*sin(t/15+i));
+      star(u*VIEW_W,v*675,1+i%5,r.moon?"#a7ffff":"#fff4ba",.32+.23*sin(t/15+i));
     }
     if(s.scene) r.vision(s);
     r.finale?.(s);

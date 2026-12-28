@@ -2,7 +2,10 @@
 // picker live in extras.js. Home handles Leaf Day and its ending.
 
 const ASSET_ROOT = new URL("../momos_adventure/", location.href);
-const VIEW_W = 1080;
+// AI distances and story timing are measured in the original frame. Only
+// the camera and the art change width when the browser changes shape.
+const BASE_W = 1080;
+let VIEW_W = BASE_W;
 const VIEW_H = 675;
 const STEP = 1000 / 60;
 const EMPTY = 0, SOLID = 1, PIT = 2, EXIT = 3, BLUE_EXIT = 4, ICE = 5;
@@ -495,7 +498,7 @@ function touching(enemy, other, full) {
 // ---------------------------------------------------------------- enemies
 
 function near(e, screens) {
-  return Math.abs(player.x - e.x) <= VIEW_W * screens;
+  return Math.abs(player.x - e.x) <= BASE_W * screens;
 }
 
 // How the enemies that chase Momo decide where to go:
@@ -950,7 +953,7 @@ function grabwellRally(e, reachY = 130) {
   for (const warden of shared.wardens || []) {
     if (warden === e || !warden.call || warden.gone) continue;
     const distance = Math.abs(e.homeX - warden.homeX);
-    if (distance > VIEW_W || distance >= best || Math.abs(e.y - warden.y) > reachY) continue;
+    if (distance > BASE_W || distance >= best || Math.abs(e.y - warden.y) > reachY) continue;
     nearest = warden;
     best = distance;
   }
@@ -1546,7 +1549,7 @@ const ENEMIES = {
     sprite: "shark", w: 300, h: 150,
     tick: function (e) {
       const distance = Math.abs(player.x - e.x);
-      if (distance > VIEW_W) return;
+      if (distance > BASE_W) return;
       chaseMomo(e, distance < e.w * 2 ? 1 : 0.1);
       catchMomo(e);
       drift(e);
@@ -3235,7 +3238,7 @@ function icicleNow(spec) {
 function tickIcicles() {
   const set = level.icicles;
   set.rows.forEach(function (spec) {
-    if (Math.abs(spec[0] - player.x) > VIEW_W) return;
+    if (Math.abs(spec[0] - player.x) > BASE_W) return;
     const it = icicleNow(spec);
     if (it.landed) {
       for (let i = 0; i < 4; i += 1) {
@@ -3647,7 +3650,7 @@ function lightAim(light) {
 function tickLights() {
   let lit = false;
   level.lights.forEach(function (light) {
-    if (Math.abs(light.x - player.x) > VIEW_W * 1.5) return;
+    if (Math.abs(light.x - player.x) > BASE_W * 1.5) return;
     const aim = lightAim(light);
     if (!player.hidden && inBeam(light.x, light.y, aim[0], aim[1], light.wide, player)) lit = true;
   });
@@ -4299,6 +4302,11 @@ function drawGalleryAlarm(view) {
 
 function draw() {
   if (!artImage || !player) return;
+  paintWorld();
+  Display.surround();
+}
+
+function paintWorld() {
   if (Trails.draw()) return;
   if (level.lunar) return LunarArt.draw();
   if (level.firstSteps) return Meadow.draw();
@@ -4491,9 +4499,11 @@ async function startLevel(id, retry, trail) {
   endState = null;
   running = false;
   hideScreens();
+  Display.fit();
   ctx.fillStyle = "#140e0a";
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   drawLabel(level.name);
+  Display.surround();
   let loaded;
   try {
     const customMap = level.solar || level.lunar || level.firstSteps || level.cavern || level.lavaRun || level.abyss || level.flight || level.descent || level.festival;

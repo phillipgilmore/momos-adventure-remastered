@@ -460,7 +460,7 @@ function meadowCloseup(){
     ask([40,-50,-10,-9],[15,25,9],"gasp"),
     ask([53,-43,-11,26],[53,4,4],"worry"),
     ...run.map(([y,neck,legs,tail])=>pose("plain",y,neck,legs,tail,"worry")),
-    // Watch Pip, lower the ears and fold a hoof towards her heart.
+    // Watch Tyla, lower the ears and fold a hoof towards her heart.
     ask([47,-44,-12,27],[5,24,14],"worry"),
     ask([46,-37,6,44],[-7,19,12],"tender"),
     ask([48,-41,2,36],[21,29,14],"tender"),

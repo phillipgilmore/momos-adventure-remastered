@@ -1,5 +1,5 @@
 // The herd closes ranks around its young. Momo can earn a place among
-// them. Later she can choose the ground route or a lift from Pip's mom.
+// them. Later she can choose the ground route or a lift from Tyla's mom.
 const Volcano = (() => {
   const {sin, cos, PI}=Math;
   const mix=(a,b,t)=>a+(b-a)*t;
@@ -93,7 +93,7 @@ const Volcano = (() => {
     jumpHeld=keys.up;
     if (s.scene==="wish" || s.scene==="memory") {
       const memory=s.scene==="memory";
-      if (t===(memory?40:30)) playEffect(memory?"art/cave/chime.mp3":"art/meadow/pip.mp3");
+      if (t===(memory?40:30)) playEffect(memory?"art/cave/chime.mp3":"art/meadow/tyla.mp3");
       if (memory && t===210) chime();
       if (t>=(memory?280:244)) {
         s.scene=null;
@@ -635,8 +635,9 @@ const Volcano = (() => {
   }
 
   function summit(view) {
-    g.drawImage(artImage,0,0,artImage.width,artImage.height,-view.x*(artImage.width-1080)/(collision.width-1080),0,artImage.width,675);
-    const x=1028-view.x*(artImage.width-1080)/(collision.width-1080), y=272;
+    const offset=view.x*(artImage.width-view.w)/(collision.width-view.w);
+    g.drawImage(artImage,-offset,0,artImage.width,675);
+    const x=1028-offset,y=272;
     plume(x,y);
   }
   // Both sides of the flight use the same moving plume. The distant
@@ -786,7 +787,7 @@ const Volcano = (() => {
     const visible=p=>p.right>view.x && p.left<view.x+view.w;
     for (const p of s.pools) if (visible(p)) pool(p);
     g.drawImage(s.basin,view.x,0,view.w,675,view.x,0,view.w,675);
-    for (const v of s.vents) if (Math.abs(v.x-view.x-540)<600) fire(v);
+    for (const v of s.vents) if (v.x>view.x-60 && v.x<view.x+view.w+60) fire(v);
     for (const [l,r,y] of route().clouds) {
       for (let i=0;i<4;i++) {
         const t=frac(tickCount/95+.25*i);

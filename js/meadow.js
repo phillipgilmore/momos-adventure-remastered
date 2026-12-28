@@ -52,7 +52,7 @@ const Meadow=(()=>{
   }
   async function load() {
     const files={beyond:"volcano/valley",family:"leaf/reunion",thoughts:"meadow/first-impressions"};
-    for (const id of ["yard","pip","collector","kin","escape"]) files[id]="meadow/"+id;
+    for (const id of ["yard","tyla","collector","kin","escape"]) files[id]="meadow/"+id;
     const [pictures,rookie,sharedArt]=await Promise.all([
       Promise.all(Object.values(files).map(p=>loadImage("art/"+p+".webp"))),
       Promise.all(Array.from({length:8},(_,i)=>loadImage("art/sprites/rookie_r."+(i+1)+".png"))),
@@ -107,12 +107,12 @@ const Meadow=(()=>{
         [116,705,402,489,160],[739,661,396,556,165]]),
       ship:cut(a.collector,[[16,12,1504,973,704]])[0],
       field:cut(a.yard,[[39,7,554,608,336],[672,3,547,591,198],[37,656,558,562,220],[620,610,637,603,424]]),
-      pip:cut(a.pip,[[87,147,324,308,167],[549,117,396,344,201],
+      tyla:cut(a.tyla,[[87,147,324,308,167],[549,117,396,344,201],
         [30,578,451,355,240],[535,646,444,325,238],[31,1219,439,200,203],[536,1176,456,238,204]])
     };
     shared.meadow={art,scene:"lost",age:0,camera:0,ground:true,grace:0,buffer:0,
       met:false,freed:false,hasLeaf:false,reunited:false,clear:0,threat:null,tucked:0,misses:0,
-      logWait:null,clearedLog:false,charmAt:null,wet:0,flowers:new Set(),pipX:0,pipY:0,pose:0,face:-1};
+      logWait:null,clearedLog:false,charmAt:null,wet:0,flowers:new Set(),tylaX:0,tylaY:0,pose:0,face:-1};
     jumpHeld=false;
   }
   function place(x,y) {
@@ -215,7 +215,7 @@ const Meadow=(()=>{
       s.threat.y=bank[2];
       s.threat.x=Math.min(s.threat.x,crates.find(b=>b[0]>l.start)[0]-46);
     }
-    if(i) sound(i===1?"hush":"pip");
+    if(i) sound(i===1?"hush":"tyla");
   }
   function snag(s) {
     scene("snag");
@@ -297,7 +297,7 @@ const Meadow=(()=>{
       s.met=true;
       player.facing=1;
       scene("capture");
-      sound("pip");
+      sound("tyla");
       return;
     }
     if(!s.threat && s.clear>0 && s.clear<3 && cx()>=lessons[s.clear].start && s.ground)
@@ -308,7 +308,7 @@ const Meadow=(()=>{
       Stride.advance(e,e.x-before);
     }
     if(cx()>=11005 && !s.reunited && s.ground) {
-      s.reunited=true;scene("family");sound("pip");
+      s.reunited=true;scene("family");sound("tyla");
     }
     if(s.reunited && s.scene==="run") {
       s.tucked=abs(cx()-roost)<87 && player.hidden ? s.tucked+1 : 0;
@@ -352,7 +352,7 @@ const Meadow=(()=>{
         if(at(761)) wind("rustle");
         if(at(842)) playEffect("art/cloud/bell3.mp3");
         if(at(890)) wind("rustle");
-        if(at(1067)) sound("pip");
+        if(at(1067)) sound("tyla");
         if(at(1128)) playEffect("art/cloud/twinkle.mp3");
         if(at(1206)) wind("gale");
         if(t>=1320) scene("run");
@@ -360,7 +360,7 @@ const Meadow=(()=>{
       case "wish":
         if(at(40)) playEffect("art/cloud/twinkle.mp3");
         if(at(136)) playEffect("art/cloud/bell5.mp3");
-        if(at(222)) sound("pip");
+        if(at(222)) sound("tyla");
         if(at(263)) wind("rustle");
         if(t>=350) {s.logWait=0;scene("run");}
         break;
@@ -370,7 +370,7 @@ const Meadow=(()=>{
         if(t>=208) scene("run");
         break;
       case "imagine":
-        if(at(98)) sound("pip");
+        if(at(98)) sound("tyla");
         if(t>=175) scene("run");
         break;
       case "remember":
@@ -385,7 +385,7 @@ const Meadow=(()=>{
       case "capture":
         if(at(80)) sound("fog");
         if(at(191)) {sound("trap");burst(hatchling,524);}
-        if(at(283)) sound("pip");
+        if(at(283)) sound("tyla");
         if(at(379)) scene("run");
         break;
       case "snag": {
@@ -421,20 +421,20 @@ const Meadow=(()=>{
       case "unlock":
         place(s.start,mix(468,536,ease(t,0,18)));
         if(at(19)) {s.freed=true;sound("answer");burst(cage,451);}
-        if(at(70)) sound("pip");
+        if(at(70)) sound("tyla");
         if(at(159)) {s.hasLeaf=true;Crown.award();playEffect("art/cloud/bell5.mp3");}
-        if(at(176)) {s.pipX=cx()+126;s.pipY=536;scene("directions");}
+        if(at(176)) {s.tylaX=cx()+126;s.tylaY=536;scene("directions");}
         break;
       case "directions":
         if(at(28)) playEffect("art/cloud/twinkle.mp3");
         if(at(112)) playEffect("art/cave/rumble.mp3");
-        if(at(198)) sound("pip");
+        if(at(198)) sound("tyla");
         if(at(250)) wind("caw");
         if(at(324)) scene("run");
         break;
       case "family":
         if(at(68)) wind("caw");
-        if(at(113)) sound("pip");
+        if(at(113)) sound("tyla");
         if(at(248)) {sound("answer");burst(roost+7,384);}
         if(at(348)) scene("run");
         break;
@@ -442,7 +442,7 @@ const Meadow=(()=>{
         const p=flight(s);
         player.hidden=true;
         place(p.x,p.y);
-        if(at(71)) sound("pip");
+        if(at(71)) sound("tyla");
         if(at(89)) {burst(cx(),feet());wind("gale");}
         if(at(186)) wind("wake");
         if(t>=265) finish("win");
@@ -455,14 +455,14 @@ const Meadow=(()=>{
     if(!s.freed || s.scene==="unlock" || s.reunited) return;
     if(s.scene==="directions") {
       const t=s.age,up=ease(t,262,324);
-      s.pipX=cx()+126+95*up;
-      s.pipY=536-98*up-13*sin(PI*ease(t,190,214));
+      s.tylaX=cx()+126+95*up;
+      s.tylaY=536-98*up-13*sin(PI*ease(t,190,214));
       s.pose=t<262?1:2;
       s.face=t<273?-1:1;
       return;
     }
     const h=s.threat;
-    // Pip leads by air, waiting over the next ledge. Only come down
+    // Tyla leads by air, waiting over the next ledge. Only come down
     // beside Momo if there's actually a place to fold those wings.
     const hide=h && !h.passed && h.x-cx()<339 && s.clear===1;
     const perch=s.ground && (player.hidden || hide) &&
@@ -472,8 +472,8 @@ const Meadow=(()=>{
     const surface=terrain.filter(b=>present(b) && x>=b[0]-46 && x<=b[1]+46)
       .reduce((top,b)=>Math.min(top,b[2]),506);
     const y=cover?feet():surface-83+13*sin(tickCount/14);
-    s.pipX=mix(s.pipX,x,cover ? .16:.082);s.pipY=mix(s.pipY,y,cover ? .18:.094);
-    s.face=cover?(perch>0?-1:1):x-s.pipX>19?1:-1;
+    s.tylaX=mix(s.tylaX,x,cover ? .16:.082);s.tylaY=mix(s.tylaY,y,cover ? .18:.094);
+    s.face=cover?(perch>0?-1:1):x-s.tylaX>19?1:-1;
     s.pose=cover ? (player.hidden?4:5) : 2;
   }
   function tick() {
@@ -504,7 +504,7 @@ const Meadow=(()=>{
   // The camera tracks the wind through the valley, past the collecting
   // station and out into the same painted sky that opens Volcano.
   const ink="#402036",cream="#fff9d6";
-  const visible=(x,r=0)=>x+r>=state().camera && x-r<=state().camera+1080;
+  const visible=(x,r=0)=>x+r>=state().camera && x-r<=state().camera+VIEW_W;
   function sprite(pic,x,y,w,h=w*pic.height/pic.width,tilt=0,dir=1) {
     ctx.save();
     ctx.translate(x,y);ctx.rotate(tilt);ctx.scale(dir,1);
@@ -570,7 +570,7 @@ const Meadow=(()=>{
   }
   function sky(s) {
     const x=s.camera,t=tickCount;
-    ctx.drawImage(artImage,-x*.054,0,1730,681);
+    ctx.drawImage(artImage,-clamp(x/12040,0,1)*(1730-VIEW_W),0,1730,681);
     const caldera=ease(x,6880,10760);
     if(caldera) {
       ctx.save();ctx.globalAlpha=caldera;
@@ -583,25 +583,41 @@ const Meadow=(()=>{
     const shade=s.scene==="capture"?ease(s.age,57,119)*(1-ease(s.age,291,378)):
       .45*ease(x,3050,3820)*(1-ease(x,6500,7570));
     ctx.fillStyle="rgba(78,30,85,"+.29*shade+")";
-    ctx.fillRect(0,0,1080,675);
+    ctx.fillRect(0,0,VIEW_W,675);
     for(let i=0;i<57;i++) {
-      const u=wrap(i*149+t*.42+.31*x+13*sin(t/38+i),1150)-32;
+      const u=wrap(i*149+t*.42+.31*x+13*sin(t/38+i),VIEW_W+70)-32;
       const v=wrap(i*83+t*(.15+i%5*.085),667)-24;
       if(i%8===0) leaf(u,v,6+i%4,t/40+i);
       else star(u,v,2+i%5,.62+.36*sin(t/23+i));
     }
-    for(const [u,w,n] of [[-56,518,0],[967,462,1],[1790,465,0],[2171,314,1],
-        [2711,397,1],[4750,418,0],[5347,332,0],[5903,320,1],
-        [6550,469,3],[6810,315,3],[7529,442,3],[8310,481,3]]) {
-      const px=u-x*.78;
-      if(px>w/-2 && px<1080+w/2) foot(s.art.trees[n],px,558,w,1,.009*sin(t/80+u));
+  }
+
+  // Trunks and the bank under them share one world transform, including
+  // during the opening pan and every close-up. Only the crown sways.
+  const grove=[
+    // Bank index, position between its edges, canopy width, sprite.
+    [0,.08,518,0],[0,.82,462,1],[1,.52,316,1],
+    [2,.066,465,0],[2,.225,314,1],[2,.4,397,1],
+    [3,.55,418,0],[4,.21,332,0],[4,.83,320,1],
+    [5,.11,469,3],[5,.66,315,3],[6,.56,380,3],[7,.26,481,3]
+  ];
+  function treesOnBanks(s) {
+    for(const [bank,f,w,n] of grove) {
+      const [left,right,y]=banks[bank];
+      const x=mix(left,right,f);
+      if(s.scene!=="lost" && !visible(x,w*.6)) continue;
+      ctx.save();
+      ctx.translate(x,y+18);
+      ctx.rotate(.009*sin(tickCount/80+x));
+      foot(s.art.trees[n],0,0,w);
+      ctx.restore();
     }
   }
   function river(s) {
     const g=ctx.createLinearGradient(0,water,0,675);
     g.addColorStop(0,"#b1fff2");g.addColorStop(.16,"#36cde5");g.addColorStop(1,"#0965a0");
-    ctx.fillStyle=g;ctx.fillRect(s.camera,water,1080,100);
-    for(let j=0;j<36;j++) {
+    ctx.fillStyle=g;ctx.fillRect(s.camera,water,VIEW_W,100);
+    for(let j=0;j<VIEW_W/34+3;j++) {
       const x=Math.floor(s.camera/34)*34+j*34;
       const a=tickCount/16+x*.012;
       oval(x,water+1,36,6+3*sin(a),"#cafff3","#fcffef",1.6);
@@ -699,15 +715,15 @@ const Meadow=(()=>{
     // Only the horizontal offset wraps. Keep the trailing overlap on
     // the left so the last blades of a strip scroll all the way offstage.
     const offset=wrap(camera*1.16,562);
-    for(let i=-1;i<3;i++) {
+    for(let i=-1;i<Math.ceil(VIEW_W/562)+1;i++) {
       ctx.drawImage(s.art.ground[2],i*562-offset-15,621,604,105);
     }
   }
-  function pip(s,x,y,pose,size=1,dir=1) {
+  function tyla(s,x,y,pose,size=1,dir=1) {
     const t=tickCount;
     const flap=pose===2;
     if(flap && sin(t*.38)<0) pose=3;
-    const pic=s.art.pip[pose];
+    const pic=s.art.tyla[pose];
     const w=[70,81,107,107,98,94][pose]*size;
     const wobble=sin(t/11)*.046;
     if(flap) sprite(pic,x,y-(pose===2?45:28)*size,w,undefined,wobble,dir);
@@ -729,9 +745,9 @@ const Meadow=(()=>{
     ctx.restore();
   }
   function cargo(s,x,y,w,occupied) {
-    if(occupied) pip(s,x,y-w*.18,0,w/153,-1);
+    if(occupied) tyla(s,x,y-w*.18,0,w/153,-1);
     foot(s.art.field[0],x,y,w);
-    // A few narrow bars in front let Pip's eyes show through.
+    // A few narrow bars in front let Tyla's eyes show through.
     for(const d of [-1,1]) {
       wire(x+d*w*.194,y-w*.68,x+d*w*.194,y-w*.16,ink,5);
       wire(x+d*w*.194,y-w*.68,x+d*w*.194,y-w*.16,"#ffc95d",2);
@@ -744,14 +760,14 @@ const Meadow=(()=>{
     const u=x+934*(1-ease(t,57,131))+1370*away;
     const v=206+8*sin(t/19)-116*away;
     const y=mix(-11,536,down)-190*up-87*away;
-    if(t<191) pip(s,x,536,t<103?1:t<169?5:4,1.21,-1);
-    // The leaf that blew away has snagged by Pip's beak.
+    if(t<191) tyla(s,x,536,t<103?1:t<169?5:4,1.21,-1);
+    // The leaf that blew away has snagged by Tyla's beak.
     if(t<188) token(x-32,481-12*sin(t/20),16);
     if(t>=119) {
       wire(u,v-10,u,y-195,ink,6);
       cargo(s,u,y,186,t>=191);
     }
-    // Once Pip is aboard, the ship turns its lamp on Momo. The same
+    // Once Tyla is aboard, the ship turns its lamp on Momo. The same
     // faces we saw in the meadow appear in the collector's sights.
     if(t>198 && t<323) {
       const a=ease(t,198,222)*(1-ease(t,265,323));
@@ -797,14 +813,14 @@ const Meadow=(()=>{
     const bottom=536-lift*575;
     if(lift<1) {
       wire(cage,0,cage,bottom-219,ink,5);
-      if(t<49) pip(s,cage,497,t<18?0:1,1.22,-1);
+      if(t<49) tyla(s,cage,497,t<18?0:1,1.22,-1);
       cargo(s,cage,bottom,214,false);
     }
     if(s.scene==="unlock" && t>=49) {
       const f=ease(t,49,103);
       const x=mix(cage,s.start+126,f);
       const base=mix(496,536,f)-126*sin(PI*f);
-      pip(s,x,base,f===1?1:2,1,-1);
+      tyla(s,x,base,f===1?1:2,1,-1);
       const give=ease(t,106,159);
       if(!s.hasLeaf) token(mix(x-35,cx()+17,give),mix(base-51,465,give)-65*sin(PI*give),15-6*give);
       if(t>136) heart(x-41,435,t-136);
@@ -880,13 +896,13 @@ const Meadow=(()=>{
     if(front || !s.reunited) return;
     const approach=family?ease(t,0,92):1;
     const landing=flying?ease(t,57,91):0;
-    // Pip looks back at Momo, then folds both wings together to ask.
+    // Tyla looks back at Momo, then folds both wings together to ask.
     // His mother bows to the little one and reaches towards the nest.
     const appeal=family?ease(t,94,133)*(1-ease(t,235,279)):0;
-    const x=mix(s.pipX,roost+57,approach)-85*appeal;
+    const x=mix(s.tylaX,roost+57,approach)-85*appeal;
     const hop=family?sin(PI*ease(t,92,134))+sin(PI*ease(t,235,286)):
       flying?sin(PI*ease(t,73,106)):0;
-    const y=mix(s.pipY,452,approach)-126*sin(PI*approach)-39*hop;
+    const y=mix(s.tylaY,452,approach)-126*sin(PI*approach)-39*hop;
     const nod=family?sin(PI*ease(t,226,263))+sin(PI*ease(t,266,300)):0;
     const offer=family?ease(t,232,302):1;
     const wingX=roost+161+18*sin(tickCount/26)-91*offer;
@@ -902,7 +918,7 @@ const Meadow=(()=>{
       foot(s.art.please,x,y,75,1,.07*sin(t/7));
     } else {
       const look=family && (t<94 || (t>130 && t<286));
-      pip(s,x,y,approach<1?2:1,1.06,look?1:-1);
+      tyla(s,x,y,approach<1?2:1,1.06,look?1:-1);
     }
     if(family) {
       if(t>94 && t<125) PictureCue.rays(x-39,y-48,-2.55,sin(PI*(t-94)/31));
@@ -1105,17 +1121,18 @@ const Meadow=(()=>{
       -.64*ease(t,896,976)+.85*ease(t,992,1080)-1.02*home;
     const pivot=482-36*home;
     ctx.save();
-    ctx.translate(540+(540-pan)*.14,pivot);ctx.scale(1+.4*(1-home),1+.4*(1-home));
-    ctx.translate(-540,-pivot);sky(s);ctx.restore();
-    ctx.fillStyle="rgba(69,36,74,"+.29*truck+")";ctx.fillRect(0,0,1080,675);
+    ctx.translate(VIEW_W/2+(540-pan)*.14,pivot);ctx.scale(1+.4*(1-home),1+.4*(1-home));
+    ctx.translate(-VIEW_W/2,-pivot);sky(s);ctx.restore();
+    ctx.fillStyle="rgba(69,36,74,"+.29*truck+")";ctx.fillRect(0,0,VIEW_W,675);
     ctx.save();
-    ctx.translate(540,pivot+truck*(sin(t*.62)+sin(t*.39)));
+    ctx.translate(540+(VIEW_W-BASE_W)/2*(1-home),pivot+truck*(sin(t*.62)+sin(t*.39)));
     ctx.scale(zoom,zoom);ctx.translate(-pan,-pivot);
     if(t<1088) {
       for(let i=0;i<5;i++) foot(s.art.trees[i%2],-1070+i*194,541,510+80*cos(i),i%2?1:-1);
       for(let i=0;i<5;i++) foot(s.art.trees[3],-1000+i*196,556,302);
     }
     ctx.drawImage(s.art.ground[0],-1190,clearing-40,1200,249);
+    treesOnBanks(s);
     ground(s);
     convoy(s,t);
     herd(s,t);
@@ -1198,7 +1215,7 @@ const Meadow=(()=>{
         ctx.save();ctx.globalAlpha=ease(t,114,129)*(1-ease(t,169,191));
         text("?",x+18,y-94,38);ctx.restore();
       } else expression(s,t>272?4:2,x,y);
-      if(t>=184 && t<=213) PictureCue.rays(s.pipX-39,s.pipY-61,-2.3,sin(PI*(t-184)/29));
+      if(t>=184 && t<=213) PictureCue.rays(s.tylaX-39,s.tylaY-61,-2.3,sin(PI*(t-184)/29));
     } else if(s.scene==="imagine" && t>6 && t<161) {
       const hop=sin(PI*ease(t,6,32));
       foot(poses[1],x,y-15*hop,60+2*sin(t/7),1,-.1*hop);
@@ -1267,11 +1284,11 @@ const Meadow=(()=>{
       butterfly(591+17*sin(tickCount/15),405+11*cos(tickCount/15),1.21);
     }
     if(!s.met && visible(hatchling,84)) {
-      pip(s,hatchling,536,1,1.2,-1);
+      tyla(s,hatchling,536,1,1.2,-1);
       token(hatchling-32,481-9*sin(tickCount/20),16);
     }
     if(s.freed && !s.reunited && s.scene!=="unlock")
-      pip(s,s.pipX,s.pipY,s.pose,1,s.face);
+      tyla(s,s.tylaX,s.tylaY,s.pose,1,s.face);
     if(s.charmAt!==null && tickCount-s.charmAt<87) {
       const a=tickCount-s.charmAt;
       ctx.save();ctx.globalAlpha=1-ease(a,58,87);
@@ -1359,7 +1376,7 @@ const Meadow=(()=>{
     if(joy>0) PictureCue.heart(-139,-4-48*joy,20*ease(t,136,148));
   }
 
-  // Reuse this picture at the nest so we can follow what Pip tells his
+  // Reuse this picture at the nest so we can follow what Tyla tells his
   // mother. The one real leaf stays pinned to Momo throughout.
   function returnHome(s,t) {
     const give=ease(t,0,53);
@@ -1402,7 +1419,7 @@ const Meadow=(()=>{
   }
   function askMum(s,t) {
     Volcano.cradle(0,114,false);
-    pip(s,-33,103,1,1.44,1);
+    tyla(s,-33,103,1,1.44,1);
     Volcano.cradle(0,114,true);
     ctx.save();ctx.scale(-1,1);
     Volcano.visitor(-89,-34+9*sin(t/12),.24,0,1.28);
@@ -1477,7 +1494,7 @@ const Meadow=(()=>{
     const a=open-close, tint=wish?"#ff84b2":"#ffbf47";
     ctx.save();
     ctx.globalAlpha=(memory ? .43 : .28)*(ease(t,from-19,from+6)-close);
-    ctx.fillStyle=memory?"#141345":"#34163c";ctx.fillRect(0,0,1080,675);
+    ctx.fillStyle=memory?"#141345":"#34163c";ctx.fillRect(0,0,VIEW_W,675);
     for(let i=0;i<3;i++) {
       const f=ease(t,from-13+i*5,from+i*5)*(1-close);
       if(!f) continue;
@@ -1562,7 +1579,7 @@ const Meadow=(()=>{
       // A flurry of leaves covers the cut back to the point of choice.
       const f=s.scene==="run"?s.threat.age+14:t-31;
       ctx.globalAlpha=sin(PI*f/28);
-      ctx.fillStyle="#fff4c4";ctx.fillRect(0,0,1080,675);
+      ctx.fillStyle="#fff4c4";ctx.fillRect(0,0,VIEW_W,675);
       for(let i=0;i<35;i++) leaf(wrap(i*163-f*61,1300)-100,i*89%695,16+i%6*7,i-f/7);
       ctx.globalAlpha=1;
     }
@@ -1610,6 +1627,7 @@ const Meadow=(()=>{
     ctx.translate(focus,pivot);ctx.scale(1+.56*close,1+.56*close);
     ctx.translate(-focus-s.camera,-pivot);
     river(s);
+    treesOnBanks(s);
     works(s);
     ground(s);
     station(s);

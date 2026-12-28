@@ -319,7 +319,7 @@ const Deep = (() => {
   function wash(color,alpha) {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = color;
-    ctx.fillRect(0,0,1080,675);
+    ctx.fillRect(0,0,VIEW_W,675);
   }
   // A shy neighbour beyond the trench. It mirrors Momo's pillow pose
   // after a short delay. No hit box, even if she swims across its eye.
@@ -366,7 +366,7 @@ const Deep = (() => {
     function ocean(sheet,row,scroll,alpha) {
       if (alpha <= 0) return;
       ctx.globalAlpha = alpha;
-      ctx.drawImage(sheet,0,row*512+3,1536,505,-scroll*1010,-6,2090,687);
+      ctx.drawImage(sheet,0,row*512+3,1536,505,-scroll*(2090-VIEW_W),-6,2090,687);
     }
     if (midnight<1) ocean(artImage,0,clamp(x/3700,0,1),1);
     if (stars<1) ocean(s.tides,0,clamp((x-3270)/4300,0,1),midnight);
@@ -394,7 +394,7 @@ const Deep = (() => {
     }
     if (glow > 0) {
       for (let i=0; i<3; i++) {
-        const g = ctx.createLinearGradient(0,0,1080,0);
+        const g = ctx.createLinearGradient(0,0,VIEW_W,0);
         g.addColorStop(0,"#39ead2"); g.addColorStop(.5,"#9e78ff"); g.addColorStop(1,"#ff89eb");
         ctx.strokeStyle = g;
         ctx.globalCompositeOperation = "lighter";
@@ -402,7 +402,7 @@ const Deep = (() => {
           ctx.globalAlpha = glow*(.092-.0059*j);
           ctx.lineWidth = j ? 13 : 2.5;
           ctx.beginPath();
-          for (let u=-10; u<1100; u+=17) {
+          for (let u=-10; u<VIEW_W+20; u+=17) {
             const a = u+x*.36 + t*.57;
             const h = 126 + 66*i + 85*sin(i*.7+a/176) + 27*cos(a/89+t/49) + j*(3+2*sin(a/108+i));
             ctx.lineTo(u,h);
@@ -514,7 +514,7 @@ const Deep = (() => {
   }
   function coast(s, dir) {
     const edge = dir===1 ? collision.bed : collision.roof;
-    const start = Math.max(0,Math.floor((s.camera-170)/9)*9), end = Math.min(width-1,s.camera+1240);
+    const start = Math.max(0,Math.floor((s.camera-170)/9)*9), end = Math.min(width-1,s.camera+VIEW_W+160);
     if (start>10620) return;
     const at = x => edge[Math.min(width-1,Math.max(0,x))];
     // Feather corals behind the lip, leaning into the swell.
@@ -535,9 +535,9 @@ const Deep = (() => {
     const tile = Math.floor(s.camera/1080);
     ctx.globalAlpha = 1;
     for (const key of s.walls.keys()) {
-      if (abs(abs(key)-tile-1)>1) s.walls.delete(key);
+      if (abs(key)<tile+1 || abs(key)>tile+3) s.walls.delete(key);
     }
-    for (const i of [tile,tile+1]) {
+    for (let i=tile;i*1080<s.camera+VIEW_W && i*1080<width;i++) {
       const key = (i+1)*dir;
       if (!s.walls.has(key)) s.walls.set(key, wall(s, i, dir, edge));
       ctx.drawImage(s.walls.get(key),i*1080,0);
@@ -567,7 +567,7 @@ const Deep = (() => {
   }
   function flowers(s,i) {
     const c = shells[i], p = pearl(i), g = gap(s,i), t = tickCount;
-    if (c.x < s.camera-545 || c.x>s.camera+1240) return;
+    if (c.x < s.camera-545 || c.x>s.camera+VIEW_W+160) return;
     const f = opened(s,i), age = t-s.notes[i];
     // A single continuous vine across the channel splits with the note.
     for (let j=0; j<2; j++) {
@@ -611,7 +611,7 @@ const Deep = (() => {
 
   function jellyfish(s,j) {
     const {x,y,w,h,pulse} = bell(j);
-    if (abs(x-s.camera-540)>710) return;
+    if (abs(x-s.camera-VIEW_W/2)>VIEW_W/2+170) return;
     const step = ease(pulse,.36,.72);
     halo(x,y,h*1.04,"255,39,108",.31+pulse*.22);
     if (step<1) stamp(s.animals[4],x,y,w,h,1-step,.09*cos(tickCount/36));
@@ -622,7 +622,7 @@ const Deep = (() => {
     }
   }
   function angler(s,a) {
-    if (abs(a.x-s.camera-540)>1210) return;
+    if (abs(a.x-s.camera-VIEW_W/2)>VIEW_W/2+670) return;
     const t = tickCount, m = mouth(a), charge = a.alert/65, doze = sin(a.rest*PI/112);
     const x = m.x+75+15*charge, y = m.y-26-doze*79;
     const lureX = x-100, lureY = y-36;

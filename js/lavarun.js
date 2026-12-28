@@ -273,10 +273,10 @@ const LavaRun = (() => {
   function gallery(v) {
     const t=tickCount;
     const cool=ease((v.x-3570)/1000);
-    ctx.drawImage(artImage,0,3,1536,500,-v.x*.203,0,2090,679);
+    ctx.drawImage(artImage,0,3,1536,500,-Math.min(v.x*.203,2090-v.w),0,2090,679);
     if(cool) {
       ctx.globalAlpha=cool;
-      ctx.drawImage(artImage,0,521,1536,501,-clamp((v.x-3680)*.54,0,1006),0,2090,679);
+      ctx.drawImage(artImage,0,521,1536,501,-clamp((v.x-3680)*.54,0,2090-v.w),0,2090,679);
       ctx.globalAlpha=1;
     }
     ctx.fillStyle=grad(0,675,"#0b061974","#29102788","#40132645","#1705189c");

@@ -34,7 +34,7 @@ async function check() {
           return clip.apply(this,args);
         };
         const show=PictureCue.show, beats=[], pictures=new Set();
-        let choice, questions=0, hints=0, pipLed=false, stoppedAtWater=false;
+        let choice, questions=0, hints=0, tylaLed=false, stoppedAtWater=false;
         // Observe the actual opening draw calls. The first lamp beam
         // must follow a frame with all four zebras on the ground.
         const stride=Stride.draw, clearing=player.y+player.h;
@@ -108,7 +108,7 @@ async function check() {
           tick();
           if(s.freed && s.scene!=="unlock") {
             expect(s.hasLeaf && Crown.count()===1,"Lost the leaf after the rescue");
-            if(s.scene==="run" && x()>7000 && x()<8300 && s.pipX>x()+130) pipLed=true;
+            if(s.scene==="run" && x()>7000 && x()<8300 && s.tylaX>x()+130) tylaLed=true;
           }
           if(s.clear===2 && s.threat) {
             const e=s.threat;
@@ -205,7 +205,7 @@ async function check() {
           // On the practice run, deliberately walk off the first bank
           // and the first pier. The rescue must survive the second miss.
           if(practice && ((!s.wet && x()>1050) || (s.wet===1 && x()>7200))) {
-            if(s.wet===1) expect(s.freed,"Lost Pip on the way to the piers");
+            if(s.wet===1) expect(s.freed,"Lost Tyla on the way to the piers");
             step("right");continue;
           }
           const jump=s.ground && hops.some(a=>x()>=a && x()<a+6);
@@ -220,12 +220,12 @@ async function check() {
           "shock","concern","pursuit","empathy"]
           .every(id=>pictures.has(id)) &&
           pictures.has("puzzle")===practice && !!questions===practice,"Missing art: "+[...pictures]);
-        expect(peek && paired && pipLed,"Pip did not lead and share cover");
+        expect(peek && paired && tylaLed,"Tyla did not lead and share cover");
         if(practice) expect(stoppedAtWater,"Rookie did not stop at the water");
         expect(["capture","unlock","family","flight"].every(id=>seen.has(id)),"Missing story beat");
         expect(practice ? failures.size===3 && s.wet===2 && s.misses===4 :
           leapt && !s.wet && !s.misses,"Unexpected crossing result");
-        expect(endState==="win" && modalEl.textContent.includes("Pip"),"Lost win screen");
+        expect(endState==="win" && modalEl.textContent.includes("Tyla"),"Lost win screen");
         expect(frames.has("wish") && frames.has("remember") &&
           frames.get("wish")!==frames.get("remember") && frames.get("imagine")===frames.get("wish") &&
           frames.get("jumpMemory")===frames.get("remember") && frames.get("directions")===frames.get("wish"),

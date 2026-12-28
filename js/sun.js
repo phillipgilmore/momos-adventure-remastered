@@ -393,7 +393,7 @@ const Sun = (() => {
   }
   function wash(c,a) {
     if(a<=0) return;
-    ctx.save();ctx.globalAlpha*=a;ctx.fillStyle=c;ctx.fillRect(0,0,1080,675);ctx.restore();
+    ctx.save();ctx.globalAlpha*=a;ctx.fillStyle=c;ctx.fillRect(0,0,VIEW_W,675);ctx.restore();
   }
   function art(image,[sx,sy,w,h],u,v,width,anchor=.5,height=width*h/w) {
     ctx.drawImage(image,sx,sy,w,h,u-width/2,v-height*anchor,width,height);
@@ -462,15 +462,15 @@ const Sun = (() => {
     const edge=(u,k)=>578+18*k+sin((u+pan*.61+t*1.4)/42+k)*6+sin(u/18-t*.068+k)*3;
     for(let k=0;k<3;k++) {
       ctx.save();ctx.beginPath();
-      for(let u=-10;u<=1090;u+=6) ctx.lineTo(u,edge(u,k));
-      ctx.lineTo(1090,685);ctx.lineTo(-10,685);ctx.closePath();
+      for(let u=-10;u<=VIEW_W+10;u+=6) ctx.lineTo(u,edge(u,k));
+      ctx.lineTo(VIEW_W+10,685);ctx.lineTo(-10,685);ctx.closePath();
       ctx.strokeStyle=["#fffcd5","#ffd537","#ff9524"][k];ctx.lineWidth=7-k;ctx.stroke();ctx.clip();
-      ctx.drawImage(artImage,64+29*sin(t/129+k),497+5*sin(t/50),1118,125,0,555+12*k,1080,148);
+      ctx.drawImage(artImage,64+29*sin(t/129+k),497+5*sin(t/50),1118,125,0,555+12*k,VIEW_W,148);
       wash("#ed2907",.11*k);ctx.restore();
     }
     for(let j=0;j<35;j++) {
       const a=j*5.84,f=(t/(37+j%7)+j*.67)%1;
-      const u=((j*451-pan*.6+2400)%1200)-60+41*f;
+      const u=wrap(j*451-pan*.6,VIEW_W+120)-60+41*f;
       const v=edge(u,0)-sin(f*PI)*(16+26*cos(a)**2);
       circle(u,v,2+2*sin(f*PI),j%2?"#ffefa1":"#ff9527");
       if(j%3===0) light(u,v,46,gold,.4);
@@ -496,7 +496,7 @@ const Sun = (() => {
     const t=tickCount;
     for(const dark of [false,true]) {
       if(dark?!night:night>=1) continue;
-      const offset=distance*(dark?.016:.028)+12*sin(t/337);
+      const offset=Math.min(1430-VIEW_W,distance*(dark?.016:.028)+12*sin(t/337));
       ctx.save();ctx.globalAlpha=dark?night:1;
       ctx.drawImage(artImage,0,dark?628:1,1254,624,-30-offset,-10,1460,719);
       ctx.restore();
@@ -510,7 +510,7 @@ const Sun = (() => {
     }
     if(night>0) {
       ctx.save();ctx.globalAlpha=night;
-      for(let j=0;j<7;j++) {
+      for(let j=0;j<VIEW_W/180+1;j++) {
         const u=j*180-(distance*.1)%180;
         light(u,110+78*sin(j+t/92),163,"#427ffd",.11+.06*cos(j+t/55));
       }
@@ -518,7 +518,7 @@ const Sun = (() => {
     }
     for(let j=0;j<115;j++) {
       const q=(j*.437+t/(401+j%36))%1;
-      const u=(j*1177-distance*(.17+.15*(j%4))+12100+26*sin(q*5+j))%1190-50;
+      const u=(j*1177-distance*(.17+.15*(j%4))+12100+26*sin(q*5+j))%(VIEW_W+110)-50;
       const v=644-q*685;
       const a=sin(q*PI)**2*(.66+.28*sin(j+t/19));
       if(j%5)circle(u,v,1.6*a,j%2?gold:cream);
@@ -837,7 +837,7 @@ const Sun = (() => {
   function paintDawn(s) {
     const t=s.scene==="sendoff"?s.t:0;
     const k=ease(t,67,169),pan=s.pan+161*k;
-    const offset=-pan*.62;
+    const offset=-Math.min(1800-VIEW_W,pan*.62);
     ctx.drawImage(s.dawn,offset,0,1800,720);
     // Golden threads pour from the ancient arch into the clouds.
     const arch=offset+1490;
@@ -872,8 +872,8 @@ const Sun = (() => {
     drawEffects(origin);drawMomo(origin);
     ctx.restore();
     // Cloud tops always give her another bounce.
-    for(let j=0;j<18;j++) {
-      const u=1180-(j*75+pan*.3+tickCount*.19)%1350;
+    for(let j=0;j<Math.ceil((VIEW_W+270)/75);j++) {
+      const u=VIEW_W+100-(j*75+pan*.3+tickCount*.19)%(VIEW_W+270);
       const v=613+21*cos(j*9);
       const g=ctx.createRadialGradient(u,v,4,u,v,115);
       g.addColorStop(0,"#fffeda");g.addColorStop(.49,"#ffd9c2db");g.addColorStop(1,"#ffc2eb00");

@@ -662,7 +662,7 @@ const Pneumatics = (() => {
       if(s.camera>15190) waste(s);
     } else {
       if(s.camera<810) intake(s);
-      for(const r of s.rooms) if(s.camera+1080>=r.left && s.camera<r.left+1100) chamber(s,r);
+      for(const r of s.rooms) if(s.camera+VIEW_W>=r.left && s.camera<r.left+1100) chamber(s,r);
     }
     ctx.restore();
   }

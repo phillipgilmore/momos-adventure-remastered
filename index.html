@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Momo's Adventure Remastered</title>
-  <link rel="stylesheet" href="css/game.css?v=83">
+  <link rel="stylesheet" href="css/game.css?v=85">
 </head>
 <body>
   <div id="stage">
+    <canvas id="surround" width="144" height="72" aria-hidden="true" hidden></canvas>
     <canvas id="game" width="1080" height="675"></canvas>
     <section id="title" class="overlay">
       <h1 class="rainbow">Welcome to Momo's Adventure!<br>Made by Vienna, Phillip, and Milan Gilmore!</h1>
@@ -72,7 +73,13 @@
       <p id="banner-text"></p>
       <button id="banner-action" type="button"></button>
     </section>
-    <button id="music-off" type="button" aria-label="Music on or off">
+    <button id="fullscreen" type="button" class="corner-button" aria-label="Enter fullscreen" title="Enter fullscreen" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="expand" d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/>
+        <path class="contract" d="M9 3V9H3M21 9H15V3M15 21V15H21M3 15H9V21"/>
+      </svg>
+    </button>
+    <button id="music-off" type="button" class="corner-button" aria-label="Music on or off">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 17.5V6l10-2v11.5"/>
         <circle cx="6.8" cy="17.5" r="2.4"/>
@@ -81,35 +88,36 @@
       </svg>
     </button>
   </div>
-  <script src="js/levels.js?v=166"></script>
+  <script src="js/levels.js?v=167"></script>
   <script src="js/cues.js?v=6"></script>
   <script src="js/stride.js?v=2"></script>
-  <script src="js/volcano.js?v=8"></script>
-  <script src="js/meadow.js?v=14"></script>
+  <script src="js/volcano.js?v=10"></script>
+  <script src="js/meadow.js?v=17"></script>
   <script src="js/ice-run.js?v=3"></script>
-  <script src="js/ice.js?v=12"></script>
+  <script src="js/ice.js?v=14"></script>
   <script src="js/magma.js?v=1"></script>
-  <script src="js/cavern.js?v=10"></script>
-  <script src="js/lavarun.js?v=6"></script>
-  <script src="js/deep.js?v=4"></script>
-  <script src="js/beach.js?v=5"></script>
-  <script src="js/sea.js?v=4"></script>
-  <script src="js/jungle.js?v=9"></script>
-  <script src="js/sun.js?v=3"></script>
-  <script src="js/cloud.js?v=4"></script>
-  <script src="js/falling.js?v=7"></script>
+  <script src="js/cavern.js?v=11"></script>
+  <script src="js/lavarun.js?v=7"></script>
+  <script src="js/deep.js?v=6"></script>
+  <script src="js/beach.js?v=6"></script>
+  <script src="js/sea.js?v=5"></script>
+  <script src="js/jungle.js?v=12"></script>
+  <script src="js/sun.js?v=5"></script>
+  <script src="js/cloud.js?v=6"></script>
+  <script src="js/falling.js?v=9"></script>
   <script src="js/lunar.js?v=6"></script>
-  <script src="js/pneumatics.js?v=4"></script>
-  <script src="js/lunar-art.js?v=8"></script>
-  <script src="js/home.js?v=9"></script>
-  <script src="js/ruby.js?v=3"></script>
+  <script src="js/pneumatics.js?v=5"></script>
+  <script src="js/lunar-art.js?v=9"></script>
+  <script src="js/home.js?v=11"></script>
+  <script src="js/ruby.js?v=4"></script>
   <script src="js/crown-poses.js?v=3"></script>
-  <script src="js/crown.js?v=8"></script>
-  <script src="js/trails.js?v=6"></script>
-  <script src="js/foothills.js?v=1"></script>
-  <script src="js/undercurrents.js?v=2"></script>
-  <script src="js/starbound.js?v=5"></script>
-  <script src="js/game.js?v=172"></script>
+  <script src="js/crown.js?v=9"></script>
+  <script src="js/trails.js?v=7"></script>
+  <script src="js/foothills.js?v=3"></script>
+  <script src="js/undercurrents.js?v=3"></script>
+  <script src="js/starbound.js?v=7"></script>
+  <script src="js/game.js?v=173"></script>
+  <script src="js/display.js?v=2"></script>
   <script src="js/scenery.js?v=95"></script>
   <script src="js/extras.js?v=96"></script>
 </body>

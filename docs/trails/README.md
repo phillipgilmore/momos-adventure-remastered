@@ -2,9 +2,9 @@
 
 Momo follows her mother's example through the caves. On the Moon she finds something no one at home has ever seen. By Leaf Day, she has a story to tell her mother.
 
-These frames come from play in the browser. The first one shows a detour with Pip after his rescue.
+These frames come from play in the browser. The first one shows a detour with Tyla after his rescue.
 
-![Pip leads Momo across flowering logs in the Meadow](meadow-path.webp)
+![Tyla leads Momo across flowering logs in the Meadow](meadow-path.webp)
 
 ## First play
 
@@ -21,7 +21,7 @@ For a discovery run, start at Moonrise or reach it by rocket. Continue through t
 
 | Level | Landmark | What to watch |
 | --- | --- | --- |
-| Meadow | After freeing Pip, before the next patrol | Flowers open on the swinging logs. |
+| Meadow | After freeing Tyla, before the next patrol | Flowers open on the swinging logs. |
 | Volcano | The stampede landing | Watch for sparks before the jets reach the calf. |
 | Ice | The flat shelf after the first practice jump | A narrow crack spreads across a floe before it sinks. |
 | Lava Cave | The long ledge beyond the mushroom grove | A moth settles near the roost. |
