@@ -81,6 +81,26 @@ async function check() {
       expect(player.ride==="slide" && Crown.count()===2,"Missing pickup on the neck");
       advance(185);
       await next("ice",2);
+      // All loss cards use this same dynamic garland. Only the crown
+      // should get an extra copy of the foreground, never the whole face.
+      const canvas=document.getElementById("modal-crown");
+      const pixels=()=>canvas.getContext("2d").getImageData(0,0,400,400).data;
+      const faces=new Set(Object.values(MODALS).map(m=>m.face).filter(f=>!f.includes("grin")));
+      for (const face of faces) {
+        await Crown.portrait(face,false);
+        const image=pixels();
+        expect(image[3]===0 && image.some((v,i)=>i%4===3 && v===255),"Missing transparent crown on "+face);
+        if (face.includes("chilly")) {
+          // The centre leaf sits behind the ice's translucent upper facet.
+          const offset=4*(200+80*400);
+          expect(image[offset+2]>100 && image[offset+3]>220,"Crown outside ice");
+        }
+      }
+      const late=Crown.portrait(MODALS.netted.face,false);
+      Crown.portrait(MODALS.captured.face,false);
+      const bare=pixels();
+      await late;
+      expect(pixels().every((v,i)=>v===bare[i]),"A late net covered the next portrait");
       advance(135); // Let her land in the snow and shake it off.
       player.x=11240-player.w/2;player.y=590-player.h;
       advance(45);

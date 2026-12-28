@@ -11,6 +11,7 @@ from it, 600 pixels square.
 
     python tools/make_faces.py            draws every face
     python tools/make_faces.py dizzy      draws the named faces
+    python tools/make_faces.py --layers   refreshes the foregrounds for the growing crown
 """
 import math
 import os
@@ -173,8 +174,16 @@ def sad_momo(**more):
     return momo(tilt=44, look_of_eyes="wet", mouth=more.pop("mouth", FROWN), crying=True, **more)
 
 
-def save(name, body, look=PLAIN, defs="", off_the_top=False):
+def save(name, body, look=PLAIN, defs="", off_the_top=False, front=""):
     """Writes the face. Nothing may touch the edge of the picture, unless it is meant to run `off_the_top`."""
+    # The title and ordinary portrait still use the complete PNG. Only the
+    # pixels covered by a player's particular crown need the foreground again.
+    if front:
+        with open(os.path.join(OUT, name + "_front.svg"), "w", encoding="utf-8") as handle:
+            handle.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="%d %d %d %d" width="%d" height="%d">\n'
+                         '<defs>%s</defs>\n%s\n</svg>\n' % (VIEW + (SIZE, SIZE, defs, front)))
+    if "--layers" in sys.argv:
+        return
     defs += ('<linearGradient id="coat" x2="0" y2="1"><stop stop-color="#FFF6DC"/>'
              '<stop offset=".5" stop-color="#FFFEFC"/><stop offset="1" stop-color="#E0C9DE"/></linearGradient>'
              '<linearGradient id="amber" x2="0" y2="1"><stop stop-color="#1D0E1A"/>'
@@ -231,7 +240,7 @@ def make_toasty():
                '<ellipse cx="30" cy="-12" rx="5" ry="3.4" fill="#83839A" opacity="0.7"/>')
     flames = flame(-41.5, -49, 1.0, -14) + flame(0, -52, 1.2) + flame(41.5, -49, 1.0, 14) + flame(-39, 6, 0.8, -26)
     face = momo(SOOTY, on_head=smudges, mouth="M-7 25.4 Q-3.4 22 0.6 25 Q4.6 27.6 9 24")
-    save("toasty", smoke + face + flames, SOOTY)
+    save("toasty", smoke + face + flames, SOOTY, front=flames)
 
 
 def make_chilly():
@@ -248,11 +257,12 @@ def make_chilly():
     glints = (shape(closed(burst(31, -41, 9)), "#FFFFFF", 1.3, "#7CC4EC") + shape(closed(burst(40, -29, 3.6)), "#FFFFFF", 1, "#7CC4EC") +
               shape(closed(burst(-35, 31, 4.4)), "#FFFFFF", 1, "#7CC4EC"))
     face = '<g transform="translate(0 -2) scale(0.86)">%s</g>' % momo(FROZEN, tilt=34, mouth="M-6 26 Q1 21 8 26")
-    body = ('<path d="%s" fill="url(#ice)"/>' % closed(out) + face + '<path d="%s" fill="#D8F2FF" opacity="0.3"/>' % closed(out) +
-            sides + shine + edges + shape(closed(out), "none", SW, "#4A86C5") + glints)
+    front = ('<path d="%s" fill="#D8F2FF" opacity="0.3"/>' % closed(out) +
+             sides + shine + edges + shape(closed(out), "none", SW, "#4A86C5") + glints)
+    body = '<path d="%s" fill="url(#ice)"/>' % closed(out) + face + front
     defs = ('<linearGradient id="ice" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#EEF9FF"/>'
             '<stop offset="1" stop-color="#C2E7FA"/></linearGradient><clipPath id="near"><path d="%s"/></clipPath>' % closed(inner))
-    save("chilly", body, FROZEN, defs)
+    save("chilly", body, FROZEN, defs, front=front)
 
 
 # ---------------------------------------------------------------- the remaster's five
@@ -281,7 +291,7 @@ def make_shocked():
     sparkles = "".join(sparkle(*spot) for spot in ((-47, -66, 4.2), (30, -67, 3.6), (61, 5, 4), (17, 50, 3.6), (-27, 49, 3.2)))
     face = momo(tilt=16, top=tuft(PLAIN, ON_END), look_of_eyes="saucer", behind=hairs,
                 mouth="M-13 22 L-8.5 26.5 L-4 20.5 L0.5 26.5 L5 20.5 L9.5 26.5 L14 22")
-    save("shocked", bolts + sparkles + face)
+    save("shocked", bolts + sparkles + face, front=bolts + sparkles)
 
 
 def make_dizzy():
@@ -294,7 +304,7 @@ def make_dizzy():
     tongue = (shape("M-1.5 24.5 V29.5 A5.3 5.3 0 0 0 9.1 29.5 V24.5 Z", "#F25C8A", 2, PLAIN["lips"]) +
               stroke("M3.8 26.5 V31", PLAIN["lips"], 1.3))
     face = momo(look_of_eyes="spiral", mouth="M-13 23 Q-8 26.4 -3 24.4 Q3 22.4 8 24.6 Q11 26 14 23")
-    save("dizzy", stars + curls + '<g transform="rotate(-6)">%s%s</g>' % (face, tongue))
+    save("dizzy", stars + curls + '<g transform="rotate(-6)">%s%s</g>' % (face, tongue), front=stars + curls)
 
 
 def make_soggy():
@@ -322,7 +332,8 @@ def make_soggy():
              "</g>" + shape(sea, "none", 3.4))
     defs = ('<linearGradient id="sea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4FA0FF"/>'
             '<stop offset="1" stop-color="#2466E0"/></linearGradient><clipPath id="water"><path d="%s"/></clipPath>' % sea)
-    save("soggy", drops + sad_momo(on_head=starfish, mouth="M-8 23.4 Q1 17 10 23.4") + water, defs=defs)
+    save("soggy", drops + sad_momo(on_head=starfish, mouth="M-8 23.4 Q1 17 10 23.4") + water,
+         defs=defs, front=drops + starfish + water)
 
 
 def make_stung():
@@ -343,7 +354,8 @@ def make_stung():
         plasters += '<path d="%s" fill="#FFE9CC"/>' % closed(placed([(-3.1, -2.2), (3.1, -2.2), (3.1, 2.2), (-3.1, 2.2)], 12, 21, turn))
     plasters += "".join('<circle cx="%g" cy="%g" r="0.5" fill="#C98A52"/>' % (12 + dx, 21 + dy)
                         for dx, dy in ((-1.3, -1.3), (1.3, -1.3), (-1.3, 1.3), (1.3, 1.3), (0, 0)))
-    save("stung", ouches + sad_momo(on_head=bump, mouth="M-13 26.5 Q-5 20 3 26.5") + plasters)
+    save("stung", ouches + sad_momo(on_head=bump, mouth="M-13 26.5 Q-5 20 3 26.5") + plasters,
+         front=ouches + bump + plasters)
 
 
 def make_netted():
@@ -362,7 +374,8 @@ def make_netted():
             '<clipPath id="outside"><path d="M-68 -76 H68 V60 H-68 Z %s" clip-rule="evenodd"/></clipPath>' % (sack, sack))
     knot = rope("M0 -80 V-61", 3.4) + '<ellipse cx="0" cy="-61" rx="5.4" ry="4.2" fill="#DDBD8E" %s/>' % line(2.2)
     poking_out = '<g clip-path="url(#outside)">%s</g>' % ears(PLAIN, 44)
-    save("netted", sad_momo() + net + rope(sack, 2.8) + poking_out + knot, defs=defs, off_the_top=True)
+    save("netted", sad_momo() + net + rope(sack, 2.8) + poking_out + knot, defs=defs, off_the_top=True,
+         front=net + rope(sack, 2.8) + knot)
 
 
 FACES = dict(grin=make_grin, cry=make_cry, toasty=make_toasty, chilly=make_chilly, shocked=make_shocked, dizzy=make_dizzy,
@@ -370,6 +383,6 @@ FACES = dict(grin=make_grin, cry=make_cry, toasty=make_toasty, chilly=make_chill
 
 if __name__ == "__main__":
     os.makedirs(SRC, exist_ok=True)
-    for name in sys.argv[1:] or FACES:
+    for name in [arg for arg in sys.argv[1:] if arg != "--layers"] or FACES:
         FACES[name]()
     print("wrote faces to", OUT)

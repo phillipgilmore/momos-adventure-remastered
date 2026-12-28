@@ -122,31 +122,43 @@ async function check() {
         }
         expect(ice().event === "arrival", "Missing snow landing");
         hold("", 40);
-        expect(ice().puffs.length && feet() === 220, "Missed entrance drift");
+        expect(ice().puffs.length && feet() === IceRun.start.y, "Missed entrance drift");
+        expect(ice().props.filter(p => p.kind === "rock").every(p =>
+          cellAt(p.x,p.y) === ICE && cellAt(p.x-20,p.y) !== cellAt(p.x+20,p.y)),
+          "Stone zebra off the slope");
         until(grounded, "");
         if (route === "retry") {
           until(() => endState === "pit", "left");
-          await retry(416, 220);
-          go(985);
-          until(() => ice().props[0].broken, "down");
-          expect(player.speed < 2 && ice().puzzled !== null, "Braking smashed powder at full speed");
-          until(() => endState === "pit", "right");
-          await retry(416, 220);
+          await retry(IceRun.start.x, IceRun.start.y);
+          go(-7070);
+          for (const input of ["down","right"]) {
+            until(() => ice().event === "snowback", input);
+            expect(ice().props[0].broken && !endState && !savedSpot && !ice().powderDone,
+              "Practice cost a life or awarded the memory early");
+            if (input === "right") expect(feet() >= IceRun.practice.bed-12, "Missed the soft landing");
+            until(grounded, "");
+            expect(x() === IceRun.practice.reset && !ice().props[0].broken && IceWorld.reacting(),
+              "Practice did not reset the zebra and return Momo to the lip");
+          }
+          jump(-7130);
+          until(() => ice().event === "snowback", "right");
+          expect(!ice().props[0].broken && scenes.length===1, "Jumping over the zebra earned the memory");
+          until(grounded, "");
         }
-        jump(2130);
-        expect(player.speed > 11 && ice().props.slice(0,3).every(p => p.broken), "Lost the powder run");
+        jump(-6635);
+        until(() => ice().scene === "memory", "right");
+        expect(ice().props.filter(p => p.broken).length === 1 && scenes.join() === "snow/wish,snow/memory",
+          "The first landing should earn the memory after one zebra");
+        jump(-3570);
+        expect(player.speed > 11 && ice().props.slice(0,4).every(p => p.broken), "Lost the powder run");
         if (route === "retry") {
-          jump(3340);
           until(() => ice().event === "bump", "right");
           hold("", 35);
           draw();
           until(() => endState === "bumped", "");
-          await retry(3060, 484);
+          await retry(-2640, -380);
           expect(ice().powderDone, "Forgot the powder memory");
-          go(3400);
-          hold("right", 16);
-          expect(x() < 3470 && !player.speed, "Walked through rock");
-          jump(3410,3860,4770);
+          jump(-1730,-600,890,2130,3860,4770);
           until(() => endState === "caught", "right");
           expect(IceRun.contact(scout()), "Missed scout capture");
           await retry(5605,525);
@@ -155,7 +167,7 @@ async function check() {
           expect(player.hidden && scout().hop && x() > scout().x, "Scout didn't overshoot");
           jump(6710);
         } else {
-          jump(3340,3860,4770,5800,6710);
+          jump(-1730,-600,890,2130,3860,4770,5800,6710);
         }
         go(7370);
         expect(scout().gone && ice().powderDone && scenes.join() === "snow/wish,snow/memory", "Wrong powder lesson");
@@ -207,7 +219,7 @@ async function check() {
           until(() => x() >= 9850, "");
         } else {
           go(8000);
-          hold("", 34);
+          hold("", 60);
           go(9810);
           expect(feet() === level.icicles.floor, "Missed the tunnel");
           expect(warned && ice().passengerAt !== null, "Missing passenger or warnings");

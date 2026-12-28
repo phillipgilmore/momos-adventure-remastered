@@ -8,6 +8,51 @@ const IceRun=(()=>{
   const at=(a,b)=>x()>=a && x()<b;
   const lerp=(a,b,u)=>a+(b-a)*u;
   const loop={x:12260,y:543,radius:181};
+  // The pass runs west of the glacier atlas. Each column is shared by
+  // the cached painting, the slope under Momo and the feet of the props.
+  // Keep this tall descent out of the flat 675px-high collision bitmap.
+  const start={x:-7600,y:-1160}, practice={lip:-6560,far:-6020,landing:-1065,bed:-820,reset:-7350};
+  function run(ice,points) {
+    const tops=[], icy=[], bottoms=[];
+    for (let i=1;i<points.length;i++) {
+      const [l,y]=points[i-1], [r,h]=points[i];
+      for(let u=l;u<r;u++) {
+        tops.push(Math.round(lerp(y,h,(u-l)/(r-l))));
+        icy.push(u>=ice);
+        bottoms.push(h+760);
+      }
+    }
+    return {x:points[0][0],end:points.at(-1)[0],tops,icy,bottoms};
+  }
+  const runs=[
+    run(-7220,[[-7820,-1148],[-7680,-1160],[-7220,-1160],[-6680,-970],[practice.lip,-1010]]),
+    run(-5380,[[practice.far,practice.landing],[-5380,practice.landing],[-4800,-710],[-4550,-768],
+      [-4140,-615],[-3950,-663],[-3590,-475],[-3460,-505]]),
+    run(-2430,[[-2730,-380],[-2430,-380],[-1510,88],[-1150,40],[-730,118],[-515,70]])
+  ];
+  const bankAt=u=>runs.find(b=>u>=b.x && u<b.end);
+  function cell(u,v) {
+    const b=bankAt(u);
+    if (!b) {
+      if (u<runs[0].x) return v>=-839 ? PIT : EMPTY;
+      if (u<practice.far) return v>=practice.bed ? SOLID : EMPTY;
+      return v >= (u<-2730?-198:646) ? PIT : EMPTY;
+    }
+    const j=u-b.x;
+    if (v<b.tops[j]) return EMPTY;
+    return b.icy[j] && v<b.tops[j]+20 ? ICE : SOLID;
+  }
+  // Follow the mountain rather than every hop. Look farther down a pitch
+  // so that the next lip is already on screen as the player accelerates.
+  const trail=[[-8080,-1380],[-7370,-1380],[-6640,-1350],[-5560,-1320],[-4480,-1090],
+    [-3610,-879],[-2660,-796],[-2290,-710],[-1470,-317],[-550,-260],[350,0]];
+  function horizon(u) {
+    for (let i=1;i<trail.length;i++) {
+      const [l,y]=trail[i-1], [r,h]=trail[i];
+      if(u<r) return lerp(y,h,clamp((u-l)/(r-l),0,1));
+    }
+    return 0;
+  }
   // Long shelves at the turns give room to reverse direction. The
   // one-way tops are also the coordinates used to draw the ice.
   const shelves=[
@@ -22,18 +67,22 @@ const IceRun=(()=>{
   }
   function begin(retry) {
     const s=state();
-    s.props=[[1080,"powder"],[1710,"powder"],[2060,"powder"],
-      [3470,"rock"],[4145,"rock"],[4700,"powder"],[6420,"powder"],[6665,"powder"]]
-      .map(([x,kind])=>({x,kind,y:surfaceAt(x),broken:false}));
+    s.props=[[-6940,"powder"],[-5040,"powder"],[-4380,"powder"],[-3640,"powder"],
+      [-1580,"rock"],[-694,"powder"],[1150,"rock"],[1990,"powder"],[2110,"powder"],
+      [4145,"rock"],[4700,"powder"],[6420,"powder"],[6665,"powder"]]
+      .map(([x,kind])=>{
+        const b=bankAt(x);
+        return {x,kind,y:b?b.tops[x-b.x]:surfaceAt(x),broken:false};
+      });
     s.puffs=[];
     s.looped=false;
     s.event=null;
     s.boost=false;
     s.rested=x()>=13800;
-    s.camY=x()>=14280?-level.glacier.rise:Math.min(0,feet()-440);
+    s.camY=x()>=14280?-level.glacier.rise:x()>13100?Math.min(0,feet()-440):0;
     s.shelfY=s.camY;
     if (!retry) event("arrival");
-    else if (!savedSpot) place(416,220);
+    else if (!savedSpot) place(start.x,start.y);
   }
   function place(u,v) {
     player.x=u-player.w/2;
@@ -49,7 +98,7 @@ const IceRun=(()=>{
     player.hidden=player.skiing=false;
     player.squash=player.roll=0;
     player.facing=1;
-    if (type==="arrival") place(416,-30);
+    if (type==="arrival") place(start.x,start.y-250);
   }
   function spray(x,y,parts=false) {
     const s=state();
@@ -76,6 +125,19 @@ const IceRun=(()=>{
         player.speed=Math.max(13.7,s.momentum);
         player.skiing=true;
       }
+    } else if (s.event==="snowback") {
+      // A soft landing, a puzzled beat and one long bounce back up the
+      // bank. No loss, modal, repeated thought or checkpoint reload.
+      const u=clamp((t-29)/68,0,1);
+      const f=u*u*(3-2*u);
+      place(lerp(s.from,practice.reset,f),lerp(s.base,start.y,f)-140*sin(PI*u));
+      if (t===30) playEffect("art/cave/bounce.mp3");
+      if (t===97) {
+        s.event=null;
+        s.props[0].broken=false;
+        player.airTicks=0;
+        s.puzzled=tickCount;
+      }
     } else if (s.event==="bump") {
       const u=Math.min(1,t/26);
       place(s.from-41*u,s.base-50*sin(PI*u));
@@ -83,15 +145,15 @@ const IceRun=(()=>{
       if (t===87) finish("bumped");
     } else {
       const intro=s.event==="arrival", hit=intro?30:1;
-      const start=intro?416:s.from;
-      const y=intro?220:530;
-      if(t<hit) place(start,-30+250*(t/hit)**2);
+      const landing=intro?start.x:s.from;
+      const y=intro?start.y:530;
+      if(t<hit) place(landing,y-250+250*(t/hit)**2);
       else {
         const age=t-hit;
-        if (t===hit) spray(start,y);
+        if (t===hit) spray(landing,y);
         const u=clamp((age-29)/30,0,1);
         const shake=age>=60 && age<93 ? 4*sin((age-60)*.85) : 0;
-        place(start+shake+(intro?0:40*(1-(1-clamp(age/20,0,1))**2)),y-40*sin(PI*u));
+        place(landing+shake+(intro?0:40*(1-(1-clamp(age/20,0,1))**2)),y-40*sin(PI*u));
         if (age===62) spray(x(),y-32);
         if (age>=101) {
           s.event=null;
@@ -142,13 +204,25 @@ const IceRun=(()=>{
         } else {
           p.broken=true;
           spray(p.x,p.y,true);
-          if (!sprinting()) {
+          // The skis keep their speed while clearing a rock. The next
+          // sculpture can meet her a few pixels before her hooves land.
+          const carrying=player.skiing && player.speed>6.8 && keys.right && !keys.down;
+          if (!sprinting() && !carrying) {
+            if (p===s.props[0] && !s.powderDone) {
+              event("snowback");
+              return true;
+            }
             player.speed*=.16;
             player.squash=1;
             s.puzzled=tickCount;
           }
         }
       }
+    }
+    if (at(practice.lip-20,practice.far+20) && feet()>=practice.bed-12) {
+      spray(x(),practice.bed);
+      event("snowback");
+      return true;
     }
     if (at(loop.x,loop.x+18) && !s.looped && player.speed>=8 && feet()===loop.y) {
       event("loop");
@@ -209,7 +283,7 @@ const IceRun=(()=>{
     const warden=e.kind===ENEMIES.caveWarden;
     const summit=e.homeX<level.glacier.summit;
     const dx=x()-(e.x+e.w/2);
-    const inside=summit ? x()<14340 && feet()<=-1630 :
+    const inside=summit ? at(13000,14340) && feet()<=-1630 :
       x()>=14432 && feet()<-1310;
     const lo=summit?13518:14404, hi=summit?14260:15680;
     if (!inside) {
@@ -266,5 +340,6 @@ const IceRun=(()=>{
       (!e.asleep && dx>0 && dx<reach+(warden?44:50) && dy>=-(warden?75:49) && dy<22);
   }
 
-  return {begin,step,tick,floor,shelves,scout,patrol,contact,loop,push,limit,sprinting,blast};
+  return {begin,step,tick,floor,shelves,scout,patrol,contact,loop,push,limit,sprinting,blast,
+    start,practice,runs,cell,horizon};
 })();

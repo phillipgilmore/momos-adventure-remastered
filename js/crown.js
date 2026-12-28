@@ -254,8 +254,9 @@ const Crown=(()=>{
     g.restore();
   }
 
-  let animation;
+  let animation, portraitId=0;
   function stopPortrait() {
+    portraitId++;
     if(animation) cancelAnimationFrame(animation);
     animation=null;
   }
@@ -268,10 +269,30 @@ const Crown=(()=>{
     pic.width=earned?1200:400;
     pic.height=earned?600:400;
     if(!earned) {
-      const chilly=face.includes("chilly");
-      const scale=(chilly?210:249)/120;
-      g.drawImage(art(n),200-64*scale,(chilly?148:137)-60*scale,128*scale,86*scale);
-      return;
+      const kind=face.match(/momo_face_(\w+)\.png/)?.[1];
+      const id=portraitId;
+      function garland(front) {
+        if (id!==portraitId) return;
+        const icy=kind==="chilly";
+        const scale=(icy?210:249)/120;
+        g.save();
+        g.translate(200,224);
+        if (kind==="dizzy") g.rotate(-Math.PI/30);
+        g.translate(0,icy?-76:-87);
+        if (kind==="netted") g.scale(.88,.60); // The sack folds the long leaves down.
+        g.drawImage(art(n),-64*scale,-60*scale,128*scale,86*scale);
+        g.restore();
+        if (front) {
+          // Reapply the exact foreground from the face builder only where
+          // the leaves cover it. Elsewhere the PNG already has that glaze.
+          g.save();
+          g.globalCompositeOperation="source-atop";
+          g.drawImage(front,0,0,pic.width,pic.height);
+          g.restore();
+        }
+      }
+      if (won || !kind || kind==="cry" || kind==="grin") return garland();
+      return loadImage("art/faces/"+kind+"_front.svg").then(garland,()=>garland());
     }
     const quiet=matchMedia("(prefers-reduced-motion: reduce)").matches;
     let start;

@@ -13,7 +13,7 @@ Besides the usual black (solid), red (pit) and blue (secret way out), this map h
 is bare ice. It is solid, and anything standing on it slides. Black ground here is snow, which has grip.
 
 From left to right:
-    the start      a cornice, three snow-sculpture runs and two practice stops
+    the start      the last three snow runs, after the high slopes in js/ice-run.js
     the glacier    two ways through. Over the top: a ramp, then long lanes of ice past Mr. Catchers asleep on
                    their perches, who wake at the sound of hooves. Underneath: a tunnel hung with icicles that
                    drop in turn
@@ -55,7 +55,7 @@ LAND = [
     # IceWorld places them 2100px above the world, beyond the falls.
     [(14400, 500), (15760, 500)],
 ]
-WALLS = [(0, 0, 24, H), (W - 24, 0, W, H)]
+WALLS = [(W - 24, 0, W, H)]  # The west side now joins the high pass.
 
 GLACIER_ROOF = 420
 TUNNEL = (8180, 9840, GLACIER_ROOF, 600)
@@ -93,8 +93,7 @@ def build_cells():
         draw.polygon(top + [(top[-1][0], H), (top[0][0], H)], fill=SNOW)
     for top in GLACIER:
         draw.polygon(top + [(top[-1][0], GLACIER_ROOF), (top[0][0], GLACIER_ROOF)], fill=SNOW)
-    # Undercut the starting cornice, leaving open water on the left.
-    draw.polygon([(244,236),(273,302),(266,351),(303,440),(284,522),(324,H),(0,H),(0,236)],fill=EMPTY)
+    draw.polygon([(244,236),(273,302),(278,351),(303,440),(312,522),(324,H),(0,H),(0,236)],fill=EMPTY)
     for x0, y0, x1, y1 in WALLS + STEPS + [RIDGE, HIDE_ROOF, HIDE_WALL]:
         draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=SNOW)
     x0, y0, x1, y1 = GROTTO

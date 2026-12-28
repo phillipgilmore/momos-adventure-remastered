@@ -184,6 +184,7 @@ function readCollision(image) {
 function cellAt(x, y) {
   x = Math.floor(x);
   y = Math.floor(y);
+  if (level.glacier && x<0) return IceRun.cell(x,y);
   if (level.glacier && x>=level.glacier.summit) {
     y+=level.glacier.rise;
     if (x>=14560 && y<80) return SOLID;
@@ -359,7 +360,7 @@ function walk(b) {
     const fromY = b.y;
     b.x += b.speed;
     const climbed = liftOutOfGround(b);
-    const offMap = b.x < 0 || b.x + b.w > collision.width;
+    const offMap = b.x < (level.glacier?.west ?? 0) || b.x + b.w > collision.width;
     if (offMap || feetInSolid(b) || blockedAhead(b) || climbed > 20) {
       b.x = fromX;
       b.y = fromY;
@@ -4323,7 +4324,7 @@ function draw() {
   if (shared.geode) zoom *= Ruby.zoom();
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
   const bounds = level.sections || level.caldera || level.glacier || level.cavern || level.lavaRun ? collision : artImage;
-  view.x = clamp(player.x + player.w / 2 - view.w * 0.35, 0, Math.max(0, bounds.width - view.w));
+  view.x = clamp(player.x + player.w / 2 - view.w * 0.35, level.glacier?.west ?? 0, Math.max(0, bounds.width - view.w));
   if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp, 0, Math.max(0, bounds.height - view.h));
   if (shared.geode) Ruby.camera(view);

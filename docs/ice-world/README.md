@@ -2,19 +2,22 @@
 
 Momo lands in a drift above the last glimpse of Volcano. She shakes snow out of her scarf before the player takes over. There’s open water under the cornice on the left.
 
-| Powder run | Glacier loop | Frozen falls |
+| Landing in the drift | First snow zebra | Practice jump |
 | --- | --- | --- |
-| ![Momo approaching the first snow zebra](powder-playable.webp) | ![Upside down under the aurora](loop-playable.webp) | ![Crossing the ledges inside the falls](ascent-playable.webp) |
+| ![Momo shaking off snow near the trees](landing-playable.webp) | ![Momo approaching the first snow zebra](powder-playable.webp) | ![Taking off over the soft hollow](leap-playable.webp) |
 
-## Three downhill runs
+## Six downhill runs
 
 Hold Right on the long ice slopes to build speed. Release to coast. Down brakes and, once Momo stops, hides her. Jump near the upward lip of each run.
 
-1. Momo imagines sliding under a snow zebra. A slow collision costs most of her momentum. A powered one sends twigs and a carrot flying. On the far bank she remembers Mom leading her through the powder.
-2. Purple scarves and exposed rock mark solid statues. The first stands on grippy snow where Momo can stop and jump. Hitting the second at speed leaves her seeing stars.
-3. The statue with the moving eyes, boots and net is a Grabwell scout. Jump the charge or flatten before he reaches her. Two powder zebras guard the next takeoff.
+1. Momo imagines sliding under one snow zebra. If she brakes into it or lands in the hollow, the snow bounces her back to the lip with a puzzled look. The zebra reforms. Burst through the powder and jump to the far bank to see Mom’s memory.
+2. The long rolling slope has three powder zebras and a real water gap. A slow collision costs most of Momo’s momentum. A powered one sends twigs and a carrot flying.
+3. A purple scarf and exposed rock mark the first solid statue on the steep pitch. Jump it and hold Right through the powder on the landing.
+4. Clear the rock early enough to build speed through the pair of snow zebras before the next jump.
+5. Time a leap over the rock in the bowl, then accelerate up the other side.
+6. The statue with the moving eyes, boots and net is a Grabwell scout. Jump the charge or flatten before he reaches her. Two powder zebras guard the takeoff into the glacier fork.
 
-## Choosing a path
+## Crossing the glacier
 
 A lost penguin chick joins Momo on either path. Each route has a different thought cloud, and a retry skips guesses the player has already seen.
 
@@ -44,11 +47,13 @@ Repeated tiptoeing, half a second of trotting, a jump or a hard landing in earsh
 
 Keep up speed across the first ski jump to ride the loop under the aurora. Jump from the rising bank beyond it. A deep snowdrift catches Momo, stops her momentum and gives her time to spot the first ledge.
 
-Nineteen shelves lead up 2,410 pixels through the frozen falls. Three amber beacons save progress during the climb. A Warden guards the top. The images below show the earlier four-shelf design.
+Nineteen shelves lead up 2,410 pixels through the frozen falls. Three amber beacons save progress during the climb. A Warden guards the top.
 
-| Before | Art study | In play |
-| --- | --- | --- |
-| ![Momo jumping across striped floating ledges](falls-current.webp) | ![The same climb against a moonlit frozen cascade](falls-study.webp) | ![Momo climbing the four shelves toward an amber beacon](falls-playable.webp) |
+| Glacier loop | Frozen falls |
+| --- | --- |
+| ![Upside down under the aurora](loop-playable.webp) | ![Crossing the ledges inside the falls](ascent-playable.webp) |
+
+The [first climb](falls-current.webp), [art study](falls-study.webp) and [earlier four-shelf version](falls-playable.webp) show how the ascent changed.
 
 Mint and lilac curtains ripple over the mountains, even when Momo stops to look. The cascade runs behind the gaps. Each solid ledge has a bright lip and dark underside. Snow has a soft edge where Momo can stop quickly. Polished ice has a mint stripe where she carries speed. The camera gives her extra headroom over the glacier and the falls.
 
@@ -63,6 +68,8 @@ The beacon beyond the summit Warden saves a final checkpoint. A second Warden ca
 A familiar ruby cart from Volcano gives away the rocket’s purpose. Momo slips aboard the very supply line she has been running from. When the engine lights, the Rookies catch their hats in their nets. The doors slide apart and Momo sees the Moon through the porthole.
 
 ## Playtesting
+
+The [eight loss portraits](loss-portraits.webp) show the two-leaf Ice crown behind the frozen facets and an eight-leaf crown under the other effects. The net folds the leaves down under its knot.
 
 The automated runs use movement keys at 60 ticks per second. One takes the quiet glide, the loop, the waterfall and the guarded shuttle to Moonrise. Another passes the icicles, brakes into the grotto and reaches Lava Cave with the extra crown leaf. The retry run tests the cliff, braking in powder, stone collisions, the disguised scout, the glacier alarm, the summit, the launch patrol and lost keyboard focus.
 

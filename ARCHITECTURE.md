@@ -16,7 +16,7 @@ Principles for anyone changing this game. The original lives in the sibling fold
 - Run `node tools/build_momo.cjs` with Inkscape on the path to rebuild the seven playable outfits and their editable SVGs. Pass an outfit name such as `winter` to rebuild just one. Bump the version in `momoSheetPath` after replacing the sheets.
 - In row five each pillow pose is followed by the markings that stay visible while she fades. The three pairs show her at rest, on impact and on the rebound. The pose changes only the drawing. Keep her hooves at the same anchor and leave cover detection to the game.
 - Only the winter outfit has three extra rows for gliding, rising and descending with a windswept grin. The ice under her hooves at takeoff determines which jump to show.
-- `tools/make_faces.py` builds the nine result portraits. The portrait renderer accepts `CHROMIUM_PATH` or uses Edge on Windows.
+- `tools/make_faces.py` builds the nine result portraits. The portrait renderer accepts `CHROMIUM_PATH` or uses Edge on Windows. Run `python3 tools/make_faces.py --layers` to regenerate just the transparent hazard layers. `Crown.portrait` composites them onto the leaves with `source-atop` so translucent effects like ice tint the face only once.
 - Run `node tools/check_momo.cjs` and `node tools/check_hidden_jungle.cjs` with Playwright against the preview. The second test follows both entrances through the change of clothes and the spirit trials.
 
 ### Grabwell animation
@@ -93,7 +93,7 @@ Volcano has no instructional arrows. Momo imagines that the herd will part. The 
 
 Run `node tools/check_volcano.cjs` with Playwright against the preview to test the revelation, both routes beyond the checkpoint and the tail launch into Ice World.
 
-Ice World uses `js/ice.js` for scenes and rendering and `js/ice-run.js` for the downhill runs, the loop, the climb and patrols. Run `python3 tools/build_ice_world.py` to rebuild `maps/ice_block.png`. The map stores the launch bay in its last 1,620 columns. Both the renderer and `cellAt` place that section 2,100 pixels higher in world space using `LEVELS.ice.glacier`. The waterfall uses the same one-way shelves for drawing, collision and checkpoints. A retry reuses the painted terrain.
+Ice World uses `js/ice.js` for scenes and rendering and `js/ice-run.js` for the downhill runs, the loop, the climb and patrols. West of x = 0, the three high slopes share column heights for collision, trees, ice, snow sculptures and terrain painting. `IceRun.horizon` follows the descent through the jumps. Run `python3 tools/build_ice_world.py` to rebuild the remaining terrain in `maps/ice_block.png`. The map stores the launch bay in its last 1,620 columns. Both the renderer and `cellAt` place that section 2,100 pixels higher in world space using `LEVELS.ice.glacier`. The waterfall uses the same one-way shelves for drawing, collision and checkpoints. A retry reuses the painted terrain.
 
 Ice has two revelations. The powder run contrasts braking with breaking through snow at speed. The upper glacier pairs sound with a skating penguin chick. In the tunnel the chick rides on Momo’s back. Both crossings reunite the penguins and recall Mom on the ice. `IceWorld.story` tracks paused ticks so `icicleNow` holds its place. Retry keeps the guesses already seen and completed memories. A Sleeper capture returns Momo to the upper lip while keeping the fork open. Run `node tools/build_momo.cjs winter` to rebuild the parka, winter expressions and crown anchors.
 

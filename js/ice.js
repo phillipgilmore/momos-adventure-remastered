@@ -14,8 +14,8 @@ const IceWorld = (() => {
   async function load(retry) {
     // Carry the lesson across retries, never the patrol or a running scene.
     if (retry && state()) {
-      const {falls,bay,spruce,land,art,seen,remembered,crest,powderDone}=state();
-      return {falls,bay,spruce,land,art,seen,remembered,crest,powderDone};
+      const {falls,bay,spruce,land,pass,art,seen,remembered,crest,powderDone}=state();
+      return {falls,bay,spruce,land,pass,art,seen,remembered,crest,powderDone};
     }
     const files=level.glacier;
     const [falls,bay,spruce,mum,lost,faces]=await Promise.all([
@@ -35,6 +35,7 @@ const IceWorld = (() => {
       s.crossed=true;
     }
     s.land=loaded.land || paintTerrain();
+    s.pass=loaded.pass || paintPass();
     s.lights=northernLights();
     s.sleepers=enemies.filter(e=>e.kind===ENEMIES.sleeper);
     s.crew=enemies.filter(e=>e.homeX>14580 && (e.kind===ENEMIES.rookie || e.kind===ENEMIES.caveWarden));
@@ -89,11 +90,11 @@ const IceWorld = (() => {
     const s=state(),x=middle();
     if (!endState && IceRun.step()) return;
     if (!endState && !s.powderDone && !player.downwardForce) {
-      if (!s.seen.has("snow") && x>=674 && x<795) {
+      if (!s.seen.has("snow") && x>=-7330 && x< -7220) {
         s.seen.add("snow");s.lesson="snow";
         scene("wish");return;
       }
-      if (x>=2960 && x<3540 && feet()===484) {
+      if (x>=IceRun.practice.far && x< -5380 && feet()===IceRun.practice.landing) {
         s.lesson="snow";scene("memory");return;
       }
     }
@@ -284,7 +285,7 @@ const IceWorld = (() => {
     const {width,height,cells}=collision;
     const all=[];
     let prev=[];
-    // Skip the two solid map borders. Ice uses a single untransformed map.
+    // Skip the empty western margin and the wall at the far east.
     for (let x=24;x<width-24;x++) {
       const cur=[];
       for (let y=0;y<height;) {
@@ -465,6 +466,77 @@ const IceWorld = (() => {
     },scale);
   }
 
+  // Cache one short strip per pitch. A full-height painting of the whole
+  // mountain would be mostly empty sky and could exceed canvas limits.
+  function paintPass() {
+    const plantings=[
+      [[1,-7727,138],[3,-7495,103],[2,-7294,81],[3,-7002,69]],
+      [[2,-5925,134],[1,-5547,168],[3,-5420,80],[0,-4822,105],
+        [2,-4510,87],[3,-4148,92],[1,-3927,144]],
+      [[1,-2619,165],[3,-2485,78],[2,-2140,97],[3,-1931,90],[0,-1143,120],[3,-871,77]]
+    ];
+    return IceRun.runs.map((b,i)=>{
+      const y=Math.min(...b.tops)-300, c=document.createElement("canvas");
+      c.width=b.end-b.x;c.height=Math.max(...b.tops)-y+555;
+      g=c.getContext("2d");
+      g.translate(-b.x,-y);g.lineJoin=g.lineCap="round";
+      for (const [id,x,w] of plantings[i]) {
+        // Bury the entire root ball, even on a steep pitch.
+        const base=Math.max(...b.tops.slice(x-b.x-w*.35,x-b.x+w*.35));
+        prop(id,x,base+8,w,x%2===0);
+      }
+      g.save();
+      const edge=new Path2D();
+      edge.moveTo(b.end,b.tops.at(-1));
+      for (const [u,v] of [[21,56],[14,87],[46,180],[49,242],[104,383],[124,655]])
+        edge.lineTo(b.end-u,b.tops.at(-1)+v);
+      for (const [u,v] of [[128,702],[88,423],[101,356],[44,210],[49,130],[26,95],[0,0]])
+        edge.lineTo(b.x+u,b.tops[0]+v);
+      const clip=new Path2D(edge);
+      clip.lineTo(b.x,y);clip.lineTo(b.end,y);
+      g.clip(clip);
+      bank(b);
+      line(edge,"#183874aa",6);
+      g.restore();
+      g=ctx;
+      return {c,x:b.x,y};
+    });
+  }
+
+  function pass(view) {
+    const {lip,far,bed}=IceRun.practice;
+    if (view.x<far && view.x+view.w>lip) {
+      // Soft, shallow practice hollow. The snow visibly fills the bottom.
+      box(lip-120,bed,far-lip+230,490,0,shade(bed,bed+245,"#f9fdff","#c9dffb","#718ccc"));
+      for(const [x,w,h] of [[-6515,170,72],[-6275,166,57],[-6098,146,84]])
+        powder(x,bed+2,w,h);
+      for (let j=0;j<3;j++) {
+        for (let i=0;i<5;i++) {
+          const seed=i*4+j;
+          powder(lip+123*i+54*chance(seed),bed+28+57*j+18*chance(seed+15),
+            105+54*chance(seed+6),57+21*chance(seed+19));
+        }
+      }
+      for(let i=0;i<11;i++) {
+        const u=frac(tickCount/168+chance(i));
+        glint(lip+32+i*46,bed-7-32*u,3+chance(i+5)*3,"white",sin(PI*u));
+      }
+      g.globalAlpha=1;
+    }
+    for (const [l,r,y] of [[level.glacier.west,-7630,-839],[-3610,-2550,-198],[-675,0,646]]) {
+      if (view.x>r || view.x+view.w<l) continue;
+      box(l,y,r-l,515,0,shade(y,y+130,"#70efff","#2069c5","#0d1c63"));
+      for (let i=l;i<r;i+=31) {
+        const t=tickCount*.058+i/49;
+        oval(i,y+4*sin(t),18,4,"#95efff");
+        oval(i+5*sin(t),y+8+5*cos(t),11,1.7,"#fff");
+      }
+    }
+    for(const {c,x,y} of state().pass) {
+      if(x+c.width>=view.x && x<view.x+view.w) g.drawImage(c,x,y);
+    }
+  }
+
   function paintTerrain() {
     const c=document.createElement("canvas");
     c.width=collision.width;c.height=collision.height;
@@ -472,7 +544,7 @@ const IceWorld = (() => {
     g.lineJoin=g.lineCap="round";g.imageSmoothingQuality="high";
     // Painted drifts only grow on the banks. Keep the jumping lanes open.
     for (const [id,x,y,w] of [
-      [1,255,237,165],[3,482,227,113],[3,724,232,86],[2,1330,382,77],
+      [1,351,237,150],[3,482,227,113],[3,724,232,86],[2,1330,382,77],
       [1,1570,343,145],[3,1935,461,84],[3,2960,493,92],[2,3225,494,130],
       [0,3698,432,147],[1,4300,441,139],[3,4640,531,100],[1,5577,538,151],
       [3,5901,536,88],[2,6208,511,98],[3,6620,586,85],[3,7345,478,81],[2,7483,490,75],[1,7673,612,133],
@@ -610,8 +682,9 @@ const IceWorld = (() => {
     const {falls}=state(),cam=view.x;
     const dusk=ease((cam-7220)/2400);
     if (dusk<1) {
-      const climb=ease(cam/2140);
-      const left=-cam*.139, y=-144+climb*118;
+      const advance=cam-level.glacier.west;
+      const climb=ease(advance/8150);
+      const left=-advance*.079, y=-144+climb*118;
       g.drawImage(artImage,left,y,2490,830);
       // The distant crater is the last sight of the long-neck's valley.
       const crater=left+400;
@@ -894,6 +967,7 @@ const IceWorld = (() => {
   function camera(view) {
     view.y=-headroom();
     const s=state();
+    if (middle()<350) view.y=Math.min(IceRun.horizon(middle()),feet()-86);
     if (middle()>13100) view.y=Math.min(s.camY,feet()-112);
     const ramp=middle()-IceRun.loop.x;
     if (Math.abs(ramp)<380) view.x-=view.w*.10*progress(380-Math.abs(ramp),0,380);
@@ -901,8 +975,11 @@ const IceWorld = (() => {
       view.x=IceRun.loop.x-view.w*.45;
       view.y=0;
     } else if (s.event==="arrival") {
-      view.x=mix(112,38,progress(s.time,94,131));view.y=0;
-    } else if (s.event) view.y=Math.max(0,feet()-view.h*.76);
+      view.x=IceRun.start.x-mix(304,378,progress(s.time,94,131));
+      view.y=IceRun.start.y-220;
+    } else if (s.event==="bump" || s.event==="drift") {
+      view.y=Math.max(view.y,feet()-view.h*.76);
+    }
     if (s.scene) {
       const u=focus();
       view.x=mix(view.x,middle()-view.w*(s.scene==="memory"?.75:.26),u);
@@ -1142,14 +1219,16 @@ const IceWorld = (() => {
     });
   }
 
+  // A single bank cut from the painted snow between the spruce trunks.
+  // The windward edge blends into the path. Keep the shadow above its lip.
+  const driftShape=new Path2D("M0 62 Q12 46 28 43 Q39 20 65 18 Q82 16 91 21 Q108 3 130 2 Q150 2 171 25 Q185 35 190 48 Q177 62 153 63 Q112 69 90 58 Q30 69 0 62Z");
   function powder(x,y,w,h) {
     local(x,y,()=>{
-      for(let i=-3;i<=3;i++) {
-        const r=h*(1-.065*i*i);
-        oval(i*w/4,0,w*.36,r,"#c5e6ff","#5586c5",2);
-        oval(i*w/4,-4,w*.35,r,"#ffffff");
-      }
-      for(let i=-6;i<=6;i++) oval(i*w/6,1,10,3,"#ddf1ff");
+      oval(0,2,w,3,"#7c9bce55");
+      g.scale(w/95,h/61);g.translate(-95,-59);
+      g.clip(driftShape);
+      g.drawImage(state().spruce,810,584,190,68,0,0,190,68);
+      box(0,49,190,18,0,shade(49,67,"#ffffff00","#e6f3ff80","#ffffff"));
     });
   }
 
@@ -1184,7 +1263,7 @@ const IceWorld = (() => {
       sculpture("scout");
       if (tickCount%120<48) shine(-10,-64,33,"255,151,0",.43);
     });
-    if (view.x<620) powder(416,220,82,31);
+    if (view.x< -7450) powder(IceRun.start.x,IceRun.start.y,85,37);
     if (view.x<14150 && view.x+view.w>13400) powder(13734,530,205,49);
     if (s.boost && player.speed>6.8 && !s.event) {
       for(let i=0;i<8;i++) {
@@ -1205,6 +1284,14 @@ const IceWorld = (() => {
       if (s.event==="loop") {
         g.rotate(-s.angle);
         PictureCue.actor("glide",col,0,0,size);
+      } else if (s.event==="snowback") {
+        if (t<29) {
+          PictureCue.actor("hide",0,0,0,size);
+          powder(0,1,60,32-t*.4);
+        } else {
+          g.rotate(-.25*sin(PI*(t-29)/68));
+          face(s,3,0,0,size);
+        }
       } else if (s.event==="bump") {
         g.rotate(.17*sin(.28*t));
         face(s,2,0,0,size);
@@ -1344,6 +1431,7 @@ const IceWorld = (() => {
     panorama(view);
     g.restore();
     g.translate(-view.x,-view.y);
+    if (view.x<0) pass(view);
     if (view.x+view.w>11820 && view.x<12560) loopRail();
     const {summit,rise}=level.glacier;
     if (view.x+view.w>12900 && view.x<14580) falls(view);

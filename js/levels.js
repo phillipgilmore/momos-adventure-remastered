@@ -139,20 +139,21 @@ const LEVELS = {
   ice: {
     name: "Ice World",
     art: "art/ice/pass.webp",
-    collision: "maps/ice_block.png?4",     // from tools/build_ice_world.py, which sets out the shape of the level
+    collision: "maps/ice_block.png?5",     // from tools/build_ice_world.py, which sets out the shape of the level
     music: "sound/Ice world.m4a",
     standOffset: 14,                       // keeps her hooves on the ice as she speeds down a slope
-    checkpoints: [[2960,3040,444],[5540,5585,485],[7300,7340,430],[10640,10680,210],
+    checkpoints: [[-6020,-5930,-1105],[-2730,-2660,-420],[320,396,180],
+      [2960,3040,444],[5540,5585,485],[7300,7340,430],[10640,10680,210],
       [13800,13880,490],[14334,14334,-1920,[-1960,-1880]]],
     bumped: { ...MODALS.dizzy, title: "Oof! Solid rock!", action: "Try again" },
     caught: MODALS.capturedFirst,
-    glacier: { summit: 14280, rise: 2100, falls: "art/ice/falls.webp", bay: "art/ice/bay.webp", spruce: "art/ice/spruce.webp" },
+    glacier: { west: -8080, summit: 14280, rise: 2100, falls: "art/ice/falls.webp", bay: "art/ice/bay.webp", spruce: "art/ice/spruce.webp" },
     alive: ["snow", ["snow", { count: 12, size: [2.6, 4.4], front: true }],
       ["glints", { colors: ["#ffffff", "#dff0ff"] }], ["glints", { on: "ice", per: 2.2, colors: ["#ffffff"] }], "icewater",
       // Warm air escaping from the grotto below the ski jump.
       ["steam", { spots: [[11080, 606]], puffs: 5, rise: 120, size: [10, 30], spread: 20 }]],
     dust: "#ffffff",
-    player: { x: 396, y: 180, outfit: "winter", jump: -10 },
+    player: { x: -7620, y: -1200, outfit: "winter", jump: -10 },
     // How she moves here: see slideMomo in game.js. Each is a change of speed per tick.
     slide: {
       snow: 0.6,       // on snow she has grip: she is at full speed, or stopped, almost at once
