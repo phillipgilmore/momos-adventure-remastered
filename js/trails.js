@@ -128,7 +128,7 @@ const Trails=(()=>{
   function win(s) {
     if(s.won) return;
     shared.crown.trails.add(levelId);
-    s.won=s.t;s.low=0;s.vx=s.vy=0;
+    s.won=s.t;s.duration=105;s.low=0;s.vx=s.vy=0;
     burst(s,s.x,s.y-43,s.r.moon?"#85fdff":"#ffed65",33);
     playEffect("art/cloud/chorus.mp3");
     s.r.reward?.(s);
@@ -140,7 +140,7 @@ const Trails=(()=>{
     s.r.miss?.(s);
   }
   function restore(s) {
-    s.bump=0;s.vx=s.vy=s.low=s.buffer=s.grace=0;s.dir=1;
+    s.bump=0;s.vx=s.vy=s.low=s.buffer=s.grace=0;s.dir=1;s.boost=s.r.boost;
     if(s.r.swim) [s.x,s.y]=s.safe;
     else {
       s.floor=s.decks[s.last];s.x=s.floor.x;s.y=s.floor.y;
@@ -201,7 +201,7 @@ const Trails=(()=>{
     s.spark=s.spark.filter(p=>++p.t<45);
     for(const p of s.spark){p.x+=p.vx;p.y+=p.vy;p.vy+=.11;}
     if(s.won) {
-      if(s.t-s.won>=105) {
+      if(s.t-s.won>=s.duration) {
         shared.trail.room=null;shared.trail.hold=0;jumpHeld=keys.up;
       }
       return;
@@ -217,9 +217,8 @@ const Trails=(()=>{
     s.back=s.x<60 && keys.left?s.back+1:0;
     if(s.back>12) {leave();return;}
     if(!s.bump) s.r.step?.(s);
-    if(!s.bump && !s.scene && s.x>=s.end && (s.r.swim || s.floor===s.decks.at(-1))) {
-      if(!s.r.goal || s.r.goal(s)) win(s);
-    }
+    const atExit=s.r.swim?abs(s.y-(s.r.exitY-25))<=64:s.floor===s.decks.at(-1);
+    if(!s.bump && !s.scene && s.x>=s.end && atExit) win(s);
     const goal=clamp(s.x-362,0,s.end-760);
     s.camera+=clamp((goal-s.camera)*.16,-48,48);
   }
@@ -273,7 +272,7 @@ const Trails=(()=>{
     if(s.scene) r.vision(s);
     r.finale?.(s);
     if(!quiet.matches) {
-      ctx.globalAlpha=1-ease(t,0,18)+ (s.won?ease(t-s.won,84,105):0);
+      ctx.globalAlpha=1-ease(t,0,18)+ (s.won?ease(t-s.won,s.duration-21,s.duration):0);
       wash("#161030");
     }
     ctx.restore();return true;

@@ -2,7 +2,7 @@
 // getting swept along by the parade until somebody can toss Momo back up.
 const Home = (() => {
   const { sin,cos,PI,abs }=Math;
-  const square=8840, crowdY=529;
+  const square=10120, crowdY=529;
   const map=()=>({width:square+540,height:675});
   const cx=()=>player.x+player.w/2;
   const feet=()=>player.y+player.h;
@@ -29,7 +29,8 @@ const Home = (() => {
   const route=[
     [666,359,3],[989,311,1],[2300,354,2],[2635,326,0],
     [3500,348,4],[4256,357,1],[5040,310,0],[5380,360,2],
-    [5690,314,1],[7125,338,2],[7990,338,4],[8330,312,5]
+    [5690,314,1],[7125,338,2],[7990,338,4],
+    [8310,309,0],[8630,341,1],[8950,315,2],[9270,336,1],[9610,312,5]
   ];
   const springY=(b,time=tickCount)=>b.y+7*sin(time/26+b.x);
   // Only the caterpillar has an uneven back. The antennae are decorative.
@@ -52,12 +53,13 @@ const Home = (() => {
     swallow:["cloud/swallows",10,3,495,490], turtles:["beach/turtles",33,696,573,390],
     kid:["beach/turtles",676,700,560,445]
   };
-  async function load(trip) {
+  async function load(trip,crown) {
     const album=memories(trip);
     const files={};
     for(const key of ["mother","reunion","float","houses","parade","balloons","cheers","orchard"])
       files[key]="leaf/"+key+".webp";
     files.gate="jungle/arch.webp";
+    if(Crown.moons(crown)===3) files.moonrise="lunar/sky.webp";
     files.foal="fall/momo.webp";
     for(const key of album) files[key]=visitors[key] ? visitors[key][0]+".webp" : momoSheetPath(key);
     // The two turtles share a sheet.
@@ -208,6 +210,10 @@ const Home = (() => {
       return;
     }
     if (feet()>=crowdY) {
+      if(Starbound.catchFoal(s)){
+        player.downwardForce=-18.2;player.hidden=false;s.trail=43;
+        sparkle(cx(),feet(),19);return;
+      }
       s.toss=14;
       s.saves++;
       player.y=crowdY-player.h;
@@ -234,7 +240,12 @@ const Home = (() => {
       Crown.award();
       chime("twinkle");
     }
-    if (t===end) finish("win");
+    if(s.art.moonrise) {
+      if(t===end) chime("twinkle");
+      if(t===end+148) chime("join");
+      if(t===end+238) chime("chorus");
+    }
+    if (t===end+(s.art.moonrise?370:0)) finish("win");
   }
   function replay() {
     const s=shared.home;
@@ -312,7 +323,7 @@ const Home = (() => {
     // The near eaves move faster than the valley. As the sun sets, light
     // the windows and let the fireworks take over the sky.
     const t=s.film, dusk=ease(t,cheer-30,cheer+122);
-    ctx.drawImage(artImage,-s.camera*.078,-19,1744,756);
+    ctx.drawImage(artImage,-s.camera*664/(square-540),-19,1744,756);
     const haze=ctx.createLinearGradient(0,0,0,590);
     haze.addColorStop(0,"rgba(37,13,104,"+dusk*.84+")");
     haze.addColorStop(.57,"rgba(136,47,149,"+dusk*.6+")");
@@ -459,6 +470,10 @@ const Home = (() => {
     halo(x,top+h*.41,w*.94,"255,204,74",b.type===5 ? .89 : .38);
     ctx.globalAlpha=1;
     stamp(pic,x,top+h/2,w,h,.035*sin(b.x+tickCount/31));
+    if(b.x>=8310 && b.type<3) {
+      const k=Math.round((b.x-8310)/320);
+      Starbound.medallion(x,top+h*.425,k,dt);
+    }
     if(b.friend) {
       const size=w*(b.friend==="whale" ? .88 : visitors[b.friend] ? .6 : .73);
       const mid=top+h*.444;
@@ -563,8 +578,9 @@ const Home = (() => {
         PictureCue.heart(x+4*sin(age/9),y-age*.43,r*(1+.1*sin(age/5)),a);
       }
     }
-    if(t>cheer+78) {
-      ctx.save();ctx.globalAlpha=ease(t,cheer+78,cheer+139);
+    const titleAt=s.art.moonrise?end+319:cheer+78;
+    if(t>titleAt) {
+      ctx.save();ctx.globalAlpha=ease(t,titleAt,titleAt+49);
       title("The End",540,105,76);
       ctx.restore();
     }
@@ -714,12 +730,14 @@ const Home = (() => {
     buildings(s);
     for(const b of s.springs) balloon(s,b);
     returnFlight(s);
+    if(s.art.moonrise && t>=end-25) Starbound.home(s,t-end+25);
     stage(s);
     crowd(s);
     shower(tickCount,t>=cheer?109:t<0?39:15,t>=cheer);
     const v={x:s.camera,y:0};
     drawEffects(v);
     if (t<0) {
+      Starbound.companion(s,cx()-s.camera,feet()+13);
       if(tickCount<64) {
         const p=tickCount/64, w=36+50*p;
         const y=feet()-83*sin(p*PI);

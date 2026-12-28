@@ -1695,7 +1695,7 @@ let momoSheet = null;
 
 // The Jungle also loads her diving gear for the swim in from the sea.
 function momoSheetPath(outfit) {
-  return "sprites/momo_" + outfit + ".png?v=" + (outfit === "winter" ? 4 : 2);
+  return "sprites/momo_" + outfit + ".png?v=" + (outfit === "winter" ? 5 : 2);
 }
 
 function makeMomo(p) {
@@ -4506,7 +4506,7 @@ async function startLevel(id, retry, trail) {
       level.beachIntro ? Beach.load() : level.rescue ? Sea.load() : level.sanctuary ? Jungle.load() :
         level.caldera ? Volcano.load() : level.glacier ? IceWorld.load(retry) : level.cavern ? Cavern.load() :
         level.lavaRun ? LavaRun.load() : level.abyss ? Deep.load() : level.flight ? Cloud.load() :
-        level.descent ? Falling.load() : level.festival ? Home.load(journey) : null,
+        level.descent ? Falling.load() : level.festival ? Home.load(journey,crown) : null,
       Trails.load(id)]);
   } catch (error) {
     if (myLoad !== loadId) return;

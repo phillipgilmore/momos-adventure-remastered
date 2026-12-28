@@ -9,16 +9,17 @@ const Cloud = (() => {
   const y = () => player.y+player.h/2;
   const put = (u,v) => {player.x=u-player.w/2;player.y=v-player.h/2;};
   const sound = name => playEffect("art/cloud/"+name+".mp3");
-  const map = () => ({width:14600,height:675});
-  const launch=282, gust=8560, eye=9500, clear=10430, farewell=12260;
+  const map = () => ({width:16500,height:675});
+  const launch=282, gust=8560, eye=9500, clear=10430, farewell=14110;
   const load = () => Promise.all(["weather","swallows","friends","islands","soaked"]
     .map(name=>loadImage("art/cloud/"+name+".webp")).concat(loadImage("art/"+momoSheetPath("shades"))));
 
-  // The six 'what do you see?' clouds and a final rising scale.
+  // The six 'what do you see?' clouds and a call and response over the last ridge.
   const friends = [[1510,204,1,252],[2530,428,0,332],[3590,195,2,291],
     [4620,404,5,252],[5650,186,3,310],[6610,389,4,292]];
   const chimes = [[10550,306],[10796,228],[11042,181],[11288,195],
-    [11534,275],[11780,375],[12026,411]];
+    [11534,275],[11780,375],[12026,411],
+    [12336,426],[12592,353],[12848,232],[13104,159],[13360,200],[13616,316],[13872,393]];
   // Centre, width, height, and the direction of the sheltered side.
   const heads = [[7470,89,644,408,1],[8160,576,629,405,-1],[8970,65,660,402,1]];
   const course = [[0,337],[820,327],...friends,[7450,452],[8150,210],[8690,394],
@@ -169,7 +170,7 @@ const Cloud = (() => {
         s.sung[i]=tickCount;
         stars(u,v,12);
         m.wind=1;
-        sound("bell"+i);
+        sound("bell"+(i<7?i:13-i));
       }
     }
     for(let i=0;i<heads.length && !s.rest;i++) {
@@ -475,6 +476,10 @@ const Cloud = (() => {
       if(abs(u-s.camera-540)>624) continue;
       if(!s.sung[i]) {
         const a=tickCount/24+i;
+        if(i>=7) {
+          circle(u,v,43+5*sin(a),TRAIL[i%6],3,.64);
+          for(let j=0;j<3;j++)Trails.star(u+48*cos(a+j*2.094),v+48*sin(a+j*2.094),6,"#fffbd7",.9);
+        }
         feather(u,v+8*sin(a),1.06+.11*cos(a),.28*sin(a),1);
       } else {
         const f=ease(tickCount-s.sung[i],0,42);

@@ -76,7 +76,10 @@ const Beach = (() => {
     const hot = onGround(player) && !shade && player.x < level.cliff.start;
     const scale = player.x < level.beachPhases.castle ? 1 : 0.56;
     shared.heat = clamp(shared.heat + (hot ? scale*h.burn : shade ? -h.coolShade : -h.coolAir),0,h.max);
-    if (shared.heat >= h.max) finish(h.lose);
+    if (shared.heat >= h.max) {
+      if(Starbound.catchFoal(shared.beach)) shared.heat=0;
+      else finish(h.lose);
+    }
     else if (shared.heat > 0.62*h.max && tickCount%6 === 0) {
       addEffect("puff", center()+sin(tickCount)*15, player.y-2, 0.1,-1.3,4,"#fff3cd");
     }
@@ -725,6 +728,7 @@ const Beach = (() => {
   function foreground(v) {
     ctx.save();
     ctx.translate(-v.x,0);
+    Starbound.companion(shared.beach,center(),player.y-50);
     const t=tide();
     for (const pool of level.tide.pools) {
       if(pool[1]<v.x || pool[0]>v.x+v.w) continue;

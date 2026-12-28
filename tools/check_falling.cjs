@@ -37,15 +37,16 @@ async function check() {
       const points=[
         [1540,291,0,1],[2310,780,38,55],[3020,305,62,57],[4850,757,76,48],[6230,345,68,51],
         [8650,749,44,65],[10080,300,60,55],[11490,740,68,50],[12470,342,98,55],
-        [13180,727,86,50],[13910,320,120,56],[14580,682,134,61]
+        [13180,727,86,50],[13910,320,120,56],[14580,682,134,61],
+        [15540,431,102,72],[16300,742,120,60],[17080,373,138,58]
       ];
       function route(dodge=false) {
         if(anyScripted())return "";
         const h=y();
         let goal=540,spread=false;
-        if(h>14710) {
+        if(h>17210) {
           goal=540+255*Math.sin(tickCount/106);
-          spread=h>15100;
+          spread=h>17600;
         } else {
           const row=points.find(([v])=>h<v+82);
           if(row) {
@@ -88,7 +89,7 @@ async function check() {
       expect(player.hidden && Math.abs(player.downwardForce)<1 && y()<8500,"Updraft failed");
       while(sky().index<3)step(route());
       await miss(3,"bramble");
-      while(y()<14800)step(route());
+      while(y()<17300)step(route());
       while(!sky().rebuffs)step();
       expect(player.downwardForce<0 && sky().scene==="fall","Canopy should return a fast fall");
       while(!endState)step(route());
@@ -103,7 +104,7 @@ async function check() {
       expect(scenes.join()==="opening,fall,chase,fall,welcome","Repeated or missing scene");
       expect(s.patrols[0].aim===null && s.patrols[1].aim!==null,"Did not dodge the second shot");
       expect(s.flocks.every(f=>f.friendly),"Missed a flock");
-      expect(s.cleared.size===12 && !s.rebuffs && endState==="win","Missed the entrance");
+      expect(s.cleared.size===15 && !s.rebuffs && endState==="win","Missed the entrance");
       const win=tickCount;
       await click();
       expect(levelId==="jungle" && cameFrom==="falling" && shared.jungle.phase==="fall","Bad landing");

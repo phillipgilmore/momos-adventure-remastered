@@ -133,7 +133,10 @@ const Sun = (() => {
             land(s,i);break;
           }
         }
-        if(feet()>=578) {
+        if(feet()>=578 && Starbound.catchFoal(s)) {
+          m.downwardForce=-17;s.boost=0;
+          burst(u,578,ice,32);
+        } else if(feet()>=578) {
           burst(u,578,gold,32);s.heat+=68;s.boost=0;
           if(s.heat>=100) return finish("caught");
           sound("lunar/burn");s.from=u;
@@ -602,6 +605,8 @@ const Sun = (() => {
     art(s.garden,thorns,2603,581,201,1,191);
     const b=burr();
     ctx.save();ctx.globalAlpha=b.alpha;enemy(b.u,b.v,91);ctx.restore();
+    Trails.gate();
+    Starbound.companion(s,x(),feet()+18);
     if(pan>2100) cradle(s);
     if(waking) {
       const f=ease(t,120,206);

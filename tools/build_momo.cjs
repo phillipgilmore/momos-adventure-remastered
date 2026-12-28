@@ -276,8 +276,10 @@ function beam(x,y,angle) {
     mist(.6,path("M0 -4 L16 -7 Q21 0 16 7 L0 4Z","#fffca4"))+star(1,-1,6)));
 }
 
-function costumeBack(outfit,bob,flap) {
-  if (outfit==="winter") return at(18,-36,tilt(9+bob*3,size(1.64,1.36,use("muffler"))));
+function costumeBack(outfit,bob,flap,lean) {
+  // The scarf lifts on takeoff. Tuck its tassels inside the 224 px cell
+  // so they cannot show up on the right edge of the preceding pose.
+  if (outfit==="winter") return at(18,-36,tilt(9+bob*3,size(lean< -9?1.51:1.64,1.36,use("muffler"))));
   if (outfit==="space") return at(-14,-17,tilt(-12,use("pack")));
   if (outfit==="wings") return at(9,-26,tilt(flap-9,size(.87,.85,use("wing"))));
   return "";
@@ -306,7 +308,7 @@ function pose(outfit,y,neck,legs,tail,expression,lean=0,flap=0,bob=0) {
   if(measuring) return locate(102,y,lean,hx,hy+lift,pitch,scale);
   const lamp=outfit==="miner" ? beam(14,-28,5) : "";
   return at(102,y,tilt(lean,at(-50,-6,tilt(tail,use("tail")))
-    +limb(0,-10,15)+limb(1,46,15)+costumeBack(outfit,bob,flap)+use("body")
+    +limb(0,-10,15)+limb(1,46,15)+costumeBack(outfit,bob,flap,lean)+use("body")
     +(winter?use("parka")+use("wrap"):"")
     +limb(2,-30,14)+limb(3,31,15)+accessory+
     at(hx,hy+lift,tilt(pitch,size(scale,scale,head(outfit,expression,ears,bob)+lamp)))));

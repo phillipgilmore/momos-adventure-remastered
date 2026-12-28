@@ -20,10 +20,10 @@ const Falling = (() => {
     clip.play().catch(()=>{});
   }
   const scripted=()=>shared.drop?.scene!=="fall";
-  const map=()=>({width:1080,height:17400});
-  const ambush=6740, canopy=15500;
+  const map=()=>({width:1080,height:19800});
+  const ambush=6740, canopy=18000;
   // Depth, gap centre, clearance, sway, ticks per radian, and
-  // crosswind. The last four boughs need both steering and a timed release.
+  // crosswind. The last seven boughs need both steering and a timed release.
   const nets=[
     [1540,291,382,0,1],[2310,780,340,38,55],[3020,305,302,62,57],
     [4850,757,286,76,48],[6230,345,280,68,51]
@@ -31,11 +31,12 @@ const Falling = (() => {
   const briars=[
     [8650,749,315,44,65,1],[10080,300,288,60,55,-1],[11490,740,273,68,50,1],
     [12470,342,269,98,55,-1],[13180,727,254,86,50,1],
-    [13910,320,251,120,56,-1],[14580,682,235,134,61,1]
+    [13910,320,251,120,56,-1],[14580,682,235,134,61,1],
+    [15540,431,301,102,72,-1],[16300,742,263,120,60,1],[17080,373,238,138,58,-1]
   ];
   const patrols=[[4100,1],[5540,-1]];
-  const nests=[[7940,-1],[9400,1],[10790,-1]];
-  const rests=[[655,540],[3440,365],[7340,520],[11850,697]];
+  const nests=[[7940,-1],[9400,1],[10790,-1],[15920,1]];
+  const rests=[[655,540],[3440,365],[7340,520],[11850,697],[15010,602]];
   const rows=[...nets,...briars];
   function gap([v,u,w,a,p,wind=0]) {
     const mid=u+a*sin(tickCount/p+v);
@@ -202,8 +203,11 @@ const Falling = (() => {
     if(abs(v-y())>120)return;
     const radius=22+22*s.open, height=26-15*s.open;
     if(abs(v-y())<(wind?40:32)+height && (x()<l+radius || x()>r-radius)) {
-      snag(s,wind?"bramble":"caught");
-      return;
+      if(wind && (s.parted===v || Starbound.catchFoal(s))) s.parted=v;
+      else {
+        snag(s,wind?"bramble":"caught");
+        return;
+      }
     }
     if(y()>=v && !s.cleared.has(v)) {
       s.cleared.add(v);
@@ -345,7 +349,7 @@ const Falling = (() => {
     ctx.beginPath();ctx.ellipse(u,v,r,r*.4,angle,0,2*PI);ctx.fill();
   }
   function key(u,v,a,release=false) {
-    if(!a)return;
+    if(!a || !shared.crown.revisiting)return;
     ctx.save();
     ctx.translate(u,v);
     ctx.globalAlpha=a;
@@ -547,7 +551,8 @@ const Falling = (() => {
       if(g.v-s.camera< -127||g.v-s.camera>1000)continue;
       if(g.wind) {
         lift(g);
-        briar(s,g.l,g.v,-1);briar(s,g.r,g.v,1);
+        const part=g.v===s.parted?ease(tickCount-s.starlight,0,10)*1070:0;
+        briar(s,g.l-part,g.v,-1);briar(s,g.r+part,g.v,1);
       } else {
         trawl(g.l,g.v,-1);trawl(g.r,g.v,1);
         const d=g.mid>540?1:-1;
@@ -743,6 +748,7 @@ const Falling = (() => {
     if(s.scene==="chase")theft(s);
     threshold(s);
     drawEffects({x:0,y:0});
+    Starbound.companion(s,x(),y()+45);
     drawFoal(s);
     ctx.restore();
     if(s.scene==="opening"||s.scene==="retry")wash("#e3f8ff",1-ease(s.age,0,19));

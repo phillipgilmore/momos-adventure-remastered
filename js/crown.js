@@ -18,7 +18,7 @@ const Crown=(()=>{
     if(id==="meadow") leaves.clear();
     const lower=index>=0 && (!previous || previous.lower);
     const trails=new Set(previous?.trails);
-    return {lower,leaves,trails,pickedAt:null};
+    return {id,lower,leaves,trails,pickedAt:null,revisiting:previous?.id===id};
   }
   function eligible() {
     return state().lower && !state().leaves.has(levelId);
@@ -135,9 +135,36 @@ const Crown=(()=>{
     return pic;
   }
 
+  // A discovery Momo can bring home. Never count these as Mom's leaves.
+  function moons(crown=state()) {
+    const marks=crown?.trails;
+    return marks?Number(marks.has("moon"))+Number(marks.has("moonBase"))+Number(marks.has("ruby")):0;
+  }
+  function silver(g) {
+    const n=moons();
+    if(!n) return;
+    g.save();
+    for(let i=0;i<n;i++) {
+      const u=[0,-29,29][i],v=i?-9:-19;
+      g.save();g.translate(u,v);g.rotate(i===1?-.32:i===2?.32:0);
+      const gem=new Path2D("M0 -19 Q6 -6 13 0 Q6 5 0 14 Q-7 5 -13 0 Q-6 -6 0 -19");
+      g.lineWidth=6;g.strokeStyle="#2a2658";g.stroke(gem);
+      g.fillStyle=i?"#4ba4ff":"#63fff5";g.fill(gem);
+      g.strokeStyle="#d8fffe";g.lineWidth=2.7;g.stroke(gem);
+      g.fillStyle="#fff";g.fill(new Path2D("M0 -14L3 -3L0 6L-5 -1Z"));
+      g.restore();
+    }
+    if(n===3) {
+      g.fillStyle="#f2ffff";g.strokeStyle="#25317b";g.lineWidth=2;
+      const crescent=new Path2D("M-15 -42 Q0 -26 15 -42 Q1 -12 -15 -42");
+      g.stroke(crescent);g.fill(crescent);
+    }
+    g.restore();
+  }
   function at(x,y,width,angle=0,flat=1) {
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(width/108,width/108*flat);
     ctx.drawImage(art(count()),-64,-60,128,86);
+    silver(ctx);
     ctx.restore();
   }
   // Coordinates relative to Momo's hooves, after the sprite flip,
@@ -282,6 +309,7 @@ const Crown=(()=>{
         g.translate(0,icy?-76:-87);
         if (kind==="netted") g.scale(.88,.60); // The sack folds the long leaves down.
         g.drawImage(art(n),-64*scale,-60*scale,128*scale,86*scale);
+        g.scale(scale,scale);silver(g);
         g.restore();
         if (front) {
           // Reapply the exact foreground from the face builder only where
@@ -336,5 +364,5 @@ const Crown=(()=>{
     glint(r*.48,-r*.93,2+5*(1-pulse),"#ffea83",1-pulse);
     ctx.restore();
   }
-  return {begin,finish,count,eligible,collect,touch,award,tick,at,frame,sprite,painted,portrait,resting,marker,loose};
+  return {begin,finish,count,moons,eligible,collect,touch,award,tick,at,frame,sprite,painted,portrait,resting,marker,loose};
 })();

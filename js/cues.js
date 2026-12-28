@@ -56,6 +56,9 @@ const PictureCue = (() => {
     swim:["up"], dive:["down"], slide:["right","down"], wake:["right","down"], hang:["down"]
   };
   function show(action,{x=540,y=54,scale=.88,progress=0}={}) {
+    // The upper route gives Momo a chance to read the world on her own.
+    // Bring back the familiar input pictures if she needs a second try.
+    if((level.lunar || level.rubyPortals || level.solar) && !shared.crown.revisiting) return;
     // With a direction held, Down alone won't make a pillow. Show the
     // offending key crossed out until the player lets go of it.
     const moving=keys.right?"right":keys.left?"left":keys.up?"up":null;

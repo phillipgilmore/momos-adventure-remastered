@@ -55,7 +55,8 @@ async function check() {
       expect(!s.free && !s.struck && !s.bumps && !s.found.length && !s.sung.length,"Stale flight");
       const goals=[[820,327],[1510,204],[2530,428],[3590,195],[4620,404],[5650,186],[6610,389],
         [7450,452],[8150,210],[8690,394],[9050,435],[9500,362],[10200,312],[10550,306],
-        [10796,228],[11042,181],[11288,195],[11534,275],[11780,375],[12026,411],[12260,351]];
+        [10796,228],[11042,181],[11288,195],[11534,275],[11780,375],[12026,411],[12336,426],[12592,353],[12848,232],[13104,159],
+        [13360,200],[13616,316],[13872,393],[14110,351]];
       function fly() {
         if(anyScripted()) return "";
         if(s.struck && !s.free && x()>9050) return steer(s.lead.v);
@@ -75,7 +76,7 @@ async function check() {
       }
       expect(scenes.join()==="lesson,fly,gust,fly,catch,fly,goodbye","Missing scene");
       expect(s.joined && peak>5 && !s.bumps && !s.strikes,"Lost the flock");
-      expect(count(s.found)===6 && count(s.sung)===7,"Incomplete melody");
+      expect(count(s.found)===6 && count(s.sung)===14,"Incomplete melody");
       expect(s.free && endState==="win" && y()>675,"Interrupted the fall");
       const win=tickCount;
       await next("falling");

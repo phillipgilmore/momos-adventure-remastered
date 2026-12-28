@@ -1027,6 +1027,7 @@ const LunarArt = (() => {
     if (s.base) interior(s);
     else surface(s);
     ctx.imageSmoothingQuality = "high";
+    Trails.gate();
     patrol(s);
     actors(s);
     ctx.restore();

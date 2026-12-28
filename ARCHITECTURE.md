@@ -127,7 +127,7 @@ In place of control prompts, the moth repeats its approach and two beats of ligh
 
 Lava Run uses `js/lavarun.js` and the paintings in `art/run/`. Both levels use `js/magma.js` for the egg and hatchling atlas. Impact starts the roll during the opening cinematic. The egg accelerates through its bounce while Momo scrambles downhill, then keeps chasing even if the player stands still. Retries skip the cinematic and wait for movement. Jump the pools, falling stones and low moth. Slide under the higher moths and crystal tips. The moths commit to a height before charging. Their positions for drawing and contact come from `dive()`.
 
-The final leap onto the spring ledge starts the hatching sequence. `finale` sets the timing of the waterfall, shockwave, somersaults and splash. The chase now has two checkpoints, both before the final leap. Run `node tools/check_lava_run.cjs` to check a clean escape, retries, the hatch and the transition to Deep Sea.
+The final leap onto the spring ledge starts the hatching sequence. `finale` sets the timing of the waterfall, shockwave, somersaults and splash. The chase has three checkpoints, including a rest before the last cluster of sentries. Run `node tools/check_lava_run.cjs` to check a clean escape, retries, the hatch and the transition to Deep Sea.
 
 Deep Sea keeps the `underwaterCave` level ID. Its paintings, score and effects live in `art/deep/`. Edit `profile` in `js/deep.js` to shape the channel. `Deep.map()` samples the roof and bed for both movement and drawing. The map of the original cave is unused. The bell, jaw and flower opening calculations are shared by collision and animation.
 
@@ -143,13 +143,21 @@ Hold Up to flap, release to glide, or press Down for a pillow dive. Flying with 
 
 Falling starts with Momo's drenched tumble out of Cloud. The paintings, sprites, effects and score live in `art/fall/`. Edit `nets`, `patrols`, `nests` and `briars` in `js/falling.js` to change the descent. Depth increases downwards. Drawing and contact share `gap()` and `flight()`. The original static map is unused.
 
-Left and Right steer. Hold Down to flatten, slow down and escape a scout's aim. After the scout fires, move away from the marked spot. A hornbill can toss Momo up unless she's flat. Rising petals mark updrafts that hold a pillow aloft. Release Down to drop through the thorns. At the canopy, drift with the moving paw to meet the cub. A fast fall bounces back. The win screen keeps `cameFrom` set to `falling` for the three lotus bounces in Jungle. Run `node tools/check_falling.cjs` to test both patrol strategies, all three checkpoints, the canopy and the handoff to the shore.
+Left and Right steer. Hold Down to flatten, slow down and escape a scout's aim. After the scout fires, move away from the marked spot. A hornbill can toss Momo up unless she's flat. Rising petals mark updrafts that hold a pillow aloft. Release Down to drop through the thorns. At the canopy, drift with the moving paw to meet the cub. A fast fall bounces back. The win screen keeps `cameFrom` set to `falling` for the three lotus bounces in Jungle. Run `node tools/check_falling.cjs` to test both patrol strategies, the descent checkpoints, the canopy and the handoff to the shore.
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 
 Hidden Jungle uses `js/jungle.js` and `LEVELS.jungle.sanctuary`. The three panoramas and sprite sheets live in `art/jungle/`. Run `python3 tools/build_hidden_jungle.py` for the two solid banks and the village exit. The moving openings, one-way branches and hidden bough share their coordinates with the drawing code. Each landing records a safe return point. The old static jungle painting is unused.
 
 With the game served and Playwright available, run `node tools/check_hidden_jungle.cjs http://127.0.0.1:8765/remaster/` to play both routes through to Home. Set `CHROMIUM_PATH` to use a system Chromium. The Falling route deliberately misses a bow, a wave and a jump to check recovery.
+
+### Hidden trails
+
+The [playtest guide](docs/trails/README.md) includes entrance locations, in-game frames and the two routes through the story. Run `node tools/check_trails.cjs` to exercise all twelve.
+
+`js/trails.js` handles the doorways, input, physics, rest points and return to play. `js/foothills.js`, `js/undercurrents.js` and `js/starbound.js` register the courses. Door coordinates are the centre of Momo's feet. Each course has its own camera and clock. Keep the main game clock paused while it runs so a patrol, lift or hazard cannot advance underneath the player.
+
+`shared.crown.trails` remembers the completed passages on this journey. The three silver fragments come from Moonrise, Moon Base and Ruby Mine. They unlock the star foal's rescues and a projection over Leaf Day. The ordinary win and retry paths carry the set forward. Level selection begins a fresh set. On the lunar route the control pictures in Moonrise, Ruby Mine, Sun and Falling wait for a retry.
 
 ### Leaf Day
 

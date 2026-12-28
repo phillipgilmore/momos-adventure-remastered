@@ -39,7 +39,7 @@
         const hide=memory && u>.27 && u<.79 && levelId!=="sea";
         const kid=(x,y,joy=false)=>stamp(s.art.lost,joy?[21,48,585,460]:[673,645,545,579],x,y,joy?119:95);
         if(memory){
-          const drift=levelId==="sea"?256*u:0;
+          const drift=levelId==="sea"?175*u:0;
           local(-71+drift,95-62*sin(u*PI),()=>{
             ctx.scale(-1,1);
             stamp(s.art.mum,hide?[625,866,621,287]:[89,0,482,612],0,0,hide?187:145);
@@ -61,7 +61,7 @@
           jelly(s,143+23*sin(t*.06),-10,163,hide);
           if(!memory) star(110,-4,20+sin(t/9)*8);
         } else {
-          turtle(141,74-152*sin(PI*u),103,t);
+          turtle(memory?116+128*u:141,74-152*sin(PI*u),103,t);
           for(let i=0;i<16;i++) star(47+147*sin(i*1.2+t/34),86-140*frac(i*.38+t/90),6,"#b0ffed");
         }
       },21,memory?203:153,{kind:s.scene,x:539,y:227,tail:clamp(s.x-s.camera+50,190,741),size:.94,
