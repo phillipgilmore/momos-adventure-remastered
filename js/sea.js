@@ -28,7 +28,7 @@ const Sea = (() => {
     }
     shared.sea = {
       art, bed, captured: saved?.captured || false, freed: saved?.freed || 0,
-      pipe: saved?.ready ? 1 : 0, retry, scene: null, age: 0, exposure: 0,
+      pipe: saved?.ready ? 1 : 0, latchAt: 0, retry, scene: null, age: 0, exposure: 0,
       cover: null, riding: false, kelp: route.kelp.concat(route.winches.map(w=>w.kelp)),
       child: {x:xMid()+115, y:yMid()+28}, mom: {x:xMid()+272, y:yMid()-2},
       // The guardian shares the arch's anchor. Only a completed visit
@@ -193,7 +193,10 @@ const Sea = (() => {
         follow(s.child,tx,ty,6);
         if (s.pipe<1 && s.cover===w.kelp && Math.hypot(s.child.x-tx,s.child.y-ty)<12) {
           s.pipe=Math.min(1,s.pipe+1/78);
-          if (s.pipe===1) burst(w.x,ringY(w));
+          if (s.pipe===1) {
+            s.latchAt=tickCount;
+            burst(w.x,515);
+          }
         }
       } else {
         const hiding=s.cover;
@@ -671,6 +674,26 @@ const Sea = (() => {
     // The latch, the swinging ring and the chain all meet at the same hub.
     pulley(x,y,47);
     if (!released && p===1) {
+      // A pulse runs from the hatchling to Momo's half of the latch.
+      // Follow the live height of the second ring as the winch bobs.
+      const age=(tickCount-s.latchAt)%138;
+      for(let i=0;i<6;i++){
+        const f=(age-i*3)/34;
+        if(f<0 || f>1) continue;
+        const cy=mix(475,y+42,f);
+        for(const side of [-1,1]){
+          const cx=x+side*29;
+          glow(cx,cy,20,"67,255,223",.65-i*.1);
+          oval(cx,cy,5-i*.6,5-i*.6,i?green:"#ffffdb");
+        }
+      }
+      const wave=(age-34)/39;
+      if(wave>=0 && wave<1){
+        ctx.save();ctx.globalAlpha=1-wave;
+        const r=47+wave*32;
+        oval(x,y,r,r,"transparent",green,4);
+        ctx.restore();
+      }
       glow(x,y,88,"255,223,92",.8);
       oval(x,y,35,35,"#1c4558",brass,10);
       oval(x,y,31,31,"#0c898480","#fff2a6",3);

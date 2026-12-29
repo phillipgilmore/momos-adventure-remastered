@@ -25,17 +25,20 @@ async function check(){
         player.downwardForce=0;
         s.child.x=w.kelp-55;
         s.child.y=437;
-        let previous;
+        let previous,readyTicks=0;
         for(let i=0;i<520 && !s.scene && !endState;i++){
           const dx=w.x-(player.x+player.w/2);
           const dy=w.ringY+(w.travel||0)*Math.sin(tickCount*.032)-(player.y+player.h/2);
-          const press=s.pipe<1?"down":Math.abs(dx)>30?(dx>0?"right":"left"):(dy<0?"up":"down");
-          if(previous!==press) draw();
+          // Linger in the kelp through the light pulse. Only touching the
+          // exposed ring should release this rope.
+          if(s.pipe===1) readyTicks++;
+          const press=readyTicks<=80?"down":Math.abs(dx)>30?(dx>0?"right":"left"):(dy<0?"up":"down");
+          if(previous!==press || readyTicks===16 || readyTicks===51) draw();
           previous=press;
           for(const key in keys) keys[key]=press===key;
           tick();
         }
-        if(s.freed!==index+1) throw Error("Missed ring at winch "+index);
+        if(readyTicks<=80 || s.freed!==index+1) throw Error("Missed ring or early release at winch "+index);
       }
       if(s.scene!=="hug") throw Error("No turtle reunion");
 

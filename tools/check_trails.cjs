@@ -114,9 +114,9 @@ const {chromium}=require("playwright");
           if(id==="beach" && next.type==="rest")aimX=s.crabs.find(c=>c.i===next.i).spawn-16;
           jump=s.t;aim=next.i;return "upright";
         }
+        const hoops=[[538,356,84],[989,195,91],[1435,427,81],[1830,244,108],[2278,392,116],[2750,288,125]];
         function swim() {
-          const h=(s.r.deep?[[641,335],[1230,189],[1687,460],[2150,246],[2660,415]]:
-            [[538,356,84],[989,195,91],[1435,427,81],[1830,244,108],[2278,392,116],[2750,288,125]])[s.marks.size];
+          const h=(s.r.deep?[[641,335],[1230,189],[1687,460],[2150,246],[2660,415]]:hoops)[s.marks.size];
           if(!h)return "right"+(s.y>s.r.exitY-20?"up":"");
           const [x,y,r=0]=h,goal=y+r*Math.sin((s.t+1)/63+x);
           if(s.r.deep && x-s.x<85) return "rightdown";
@@ -129,7 +129,17 @@ const {chromium}=require("playwright");
           if(s.scene)visits.add(s.scene);
           if(s.scene==="memory" && s.age===100) memories++;
           set(wait()?"":s.r.swim?swim():walk());
+          const previous=s.child && {x:s.child.x,y:s.child.y,marks:s.marks.size};
           tick();
+          if(id==="sea"){
+            const c=s.child;
+            expect(Math.hypot(c.x-previous.x,c.y-previous.y)<11,"turtle skipped a stroke at tick "+s.t);
+            if(s.marks.size>previous.marks){
+              const [x,y,r]=hoops[previous.marks];
+              expect(Math.abs(c.y-(y+r*Math.sin(s.t/63+x)))<60,"turtle missed lane "+x);
+              draw();
+            }
+          }
           if(i%143===0 || s.won && (s.t-s.won)%36===0)draw();
           if(id==="beach" && s.bump && !pinched){
             const c=s.crabs[0];
@@ -138,6 +148,7 @@ const {chromium}=require("playwright");
           }
           if(s.bumps>3)break;
         }
+        if(id==="sea")expect(s.marks.size===hoops.length,"missed a bubble ring");
         if(id==="beach")expect(pinched && s.bumps===1,"expected just the first pinch, got "+s.bumps);
         expect(s.won && !a.room && shared.crown.trails.has(id),"stalled at "+[s.t,s.x,s.y,s.floor?.i,s.last,s.bumps,...s.marks]);
         expect(tickCount===frozen && player.x===pos[0] && player.y===pos[1],"parent changed");

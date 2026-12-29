@@ -197,6 +197,7 @@ const Trails=(()=>{
   }
   function advance(s) {
     s.t++;
+    s.r.guide?.(s);
     const jump=keys.up && !s.up;
     s.up=keys.up;
     s.spark=s.spark.filter(p=>++p.t<45);

@@ -61,7 +61,7 @@
           jelly(s,143+23*sin(t*.06),-10,163,hide);
           if(!memory) star(110,-4,20+sin(t/9)*8);
         } else {
-          turtle(memory?116+128*u:141,74-152*sin(PI*u),103,t);
+          turtle(memory?116+128*u:141,36-152*sin(PI*u),103,t);
           for(let i=0;i<16;i++) star(47+147*sin(i*1.2+t/34),86-140*frac(i*.38+t/90),6,"#b0ffed");
         }
       },21,memory?203:153,{kind:s.scene,x:539,y:227,tail:clamp(s.x-s.camera+50,190,741),size:.94,
@@ -191,8 +191,11 @@
       }
     }
   });
-  function turtle(x,y,w,t){
-    stamp(shared.sea.art.turtles,sin(t/11)>0?[676,700,560,445]:[33,696,573,390],x,y,w);
+  function turtle(x,y,w,t,tilt=0){
+    // Anchor the shell at its centre across the two different flipper poses.
+    const frame=sin(t/11)>0?[676,700,560,445]:[33,696,573,390];
+    const h=w*frame[3]/frame[2];
+    local(x,y,()=>stamp(shared.sea.art.turtles,frame,0,h/2,w,h),tilt);
   }
   // The arms stay planted through the bow. Then a single jet carries
   // the keeper off the door, leaving a trail of little bubbles.
@@ -271,6 +274,19 @@
   const ringY=([x,y,r],t)=>y+r*sin(t/63+x);
   add("sea",{
     ...lesson,swim,guardian,
+    start(s){
+      lesson.start(s);
+      s.child={x:s.x+131,y:ringY(hoops[0],s.t)-15,vx:0,vy:0};
+    },
+    guide(s){
+      // Clearing a hoop changes the destination, never the swimmer's pose.
+      // Keep following the moving lane even during the memory and retries.
+      const c=s.child,h=hoops[s.marks.size];
+      const x=Math.min(s.end-48,s.x+158),y=h?ringY(h,s.t)-15:s.r.exitY-34;
+      c.vx=lerp(c.vx,clamp((x-c.x)*.15,-7,7),.22);
+      c.vy=lerp(c.vy,clamp((y-c.y)*.12,-7.5,7.5),.20);
+      c.x+=c.vx;c.y+=c.vy;
+    },
     get gate(){ const x=level.rescue.grotto;return [x,shared.sea.bed[x]]; },
     ready:()=>shared.sea.captured && !shared.sea.scene,
     open:()=>shared.sea.keeper.age>=62,
@@ -297,8 +313,8 @@
         }
         glow(x,y,119,"101,251,234",.39);
       }
-      const h=hoops[s.marks.size];
-      turtle(Math.min(s.end-48,s.x+131),h?ringY(h,s.t)+28:348,89,s.t);
+      const c=s.child;
+      turtle(c.x,c.y,89,s.t,.056*c.vy);
     }
   });
 
