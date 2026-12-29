@@ -227,7 +227,10 @@ const IceWorld = (() => {
     if (s.event==="drift") return 1+.5*(progress(s.time,0,29)-progress(s.time,73,102));
     if (s.event==="bump") return 1+.8*progress(s.time,0,23);
     const a=state().slide;
-    return a?1+1.36*ease((tickCount-a.start)/56):1+1.25*focus();
+    // Give the high-speed slides room, then ease closer on foot.
+    const x=middle();
+    const walking=progress(x,6870,7530)*(1-progress(x,10500,11000))+progress(x,13520,13960);
+    return a?1+1.36*ease((tickCount-a.start)/56):1+.14*walking+1.25*focus();
   }
 
   // Frame the two high jumps before take-off. Follow the route, so the
@@ -987,6 +990,9 @@ const IceWorld = (() => {
       view.y=IceRun.start.y-220;
     } else if (s.event==="bump" || s.event==="drift") {
       view.y=Math.max(view.y,feet()-view.h*.76);
+    }
+    if (!s.event && !s.slide && !s.scene) {
+      view.y=Math.max(view.y,feet()-view.h+56);
     }
     if (s.scene) {
       const u=focus();

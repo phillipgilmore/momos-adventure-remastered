@@ -57,7 +57,8 @@ const Lunar = (() => {
   // far wall of a gravity bridge do not leave any clearance.
   const lasers = [
     [3560, ceiling, 530], [3930, ceiling, 530],
-    [5020, 500, floor, 815], [5370, ceiling, 184, 0, 186, 0], [5720, ceiling, 196, 0, 186, 89],
+    // These emitters are fixed to the ceiling. Leap down past each one.
+    [5020, 500, floor, 815], [5370, ceiling, 184], [5720, ceiling, 196],
     [8670, 474, floor, 0, 174, 33], [9120, 510, floor, 830],
     [9340, 142, floor], [9570, 142, floor], [11030, 467, floor, 0, 160, 55]
   ];
@@ -363,8 +364,8 @@ const Lunar = (() => {
   // Feet are the sprite anchors. Leave room around the helmet corners,
   // and use Momo's low, wide profile when she slips under a jumping guard.
   const uniforms = {
-    explorer: {height:137, width:94}, rookie: {height:96, width:78},
-    warden: {height:121, width:108}, scientist: {height:118, width:90},
+    explorer: {height:137, width:94}, rookie: {height:113, width:78},
+    warden: {height:133, width:108}, scientist: {height:118, width:90},
     assistant: {height:125, width:94}
   };
   const bodyTop = () => player.y + (player.hidden && !player.lifted ? 24 : 2);

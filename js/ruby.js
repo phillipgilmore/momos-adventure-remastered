@@ -236,7 +236,6 @@ const Ruby = (() => {
     boreHazard(s);
     if(endState) return;
     inspect(s);
-    player.jumpLimit=center()<2370?2.25:3;
     // Settle her into the descending cage on boarding. Hold the descent
     // through the narrow rock throat even if Right is still held.
     const shaft=center()>level.forkLift.x ? level.forkLift : level.lifts.find(l=>l.descent && !l.fork);

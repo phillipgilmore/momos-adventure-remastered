@@ -59,7 +59,7 @@ async function check() {
           [[695,85],[1420,172],[3174,332],[6270,1],[8144,45],[10205,81]] :
           [[11850,92],[13500,20],[14620,115]];
         const ride=rampInputs();
-        const stages = new Set(), points = new Set();
+        const stages = new Set(), points = new Set(), leaps=new Set();
         let drift = false, inverted = false, inspected = false;
         let launches=0, boosted=false, vaulted=false, closeup=false;
         for (let t = 0; t < 5500 && !endState; t++) {
@@ -92,6 +92,14 @@ async function check() {
           if (s.scene==="discovery" && s.look>.95) closeup=true;
           if (savedSpot) points.add(savedSpot.spot[0]);
           if (s.support?.tide) drift = true;
+          if(base) for(const l of s.lasers) {
+            if(l.left!==5370 && l.left!==5720) continue;
+            expect(l.on && !l.warning,"ceiling beam cycled off");
+            if(Math.abs(x()-l.left)<3) {
+              expect(player.lifted && player.y>l.bottom,"walked through the ceiling laser");
+              leaps.add(l.left);
+            }
+          }
           if (player.hidden && player.lifted && x()>9340 && x()<9550) inverted = true;
           if (player.hidden && !player.lifted && x()>3560 && x()<3930) inspected = true;
         }
@@ -106,6 +114,7 @@ async function check() {
         expect(endState === "win", "crossing failed");
         if (base) {
           expect(s.rooms.every(r=>r.done && r.chase>0),"skipped tubes or chase");
+          expect(leaps.size===2,"missed an inverted leap");
           expect(inspected && inverted && s.locks.every(p => p.charge === 36), "skipped security");
           expect(stages.has("resonance") && s.drop > 250, "missed ore lift");
         } else {
@@ -262,8 +271,19 @@ async function check() {
       expect(endState==="bottled" && !s.rooms[0].done && !running && !modalEl.classList.contains("hidden"),"missing vat loss");
       await proceed("moonBase");
       expect(x()===2270 && !shared.lunar.rooms[0].chase && !anyScripted(),"missed local retry");
-      for(let t=0;t<350 && !endState;t++) step("down");
+      const retry=shared.lunar.rooms[0];
+      for(let t=0;t<180;t++) {
+        step("down");
+        expect(!endState && !retry.scientist.travel,"assistant released too early");
+        if(t===65) {
+          const u=retry.left+retry.scientist.x-shared.lunar.camera;
+          expect(u>=55 && u<VIEW_W-55,"assistant outside camera");
+          draw();
+        }
+      }
+      for(let t=0;t<170 && !endState;t++) step("down");
       captured("pursued");
+      expect(retry.scientist.travel>0,"captured through the shutter");
       expect(!shared.lunar.alarm,"assistant started the scanner meter");
       await proceed("moonBase");
       expect(x()===2270 && !shared.lunar.rooms[0].done,"missed pursuit retry");

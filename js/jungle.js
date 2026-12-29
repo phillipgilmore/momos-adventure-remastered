@@ -266,12 +266,10 @@ const Jungle = (() => {
     if (jump && !ground && (!s.memories || s.flight)) s.jumpBuffer=7;
     if ((jump && s.grace>0) || (ground && s.jumpBuffer>0)) {
       s.grace=s.jumpBuffer=0;
-      player.downwardForce=level.player.jump;
-      player.jumpHeight=0;
+      landLeap();
     } else if (!ground && jump && s.memories && !s.flight) {
       // A second tap calls the spirit under Momo's hooves once per jump.
-      player.downwardForce=-7;
-      player.jumpHeight=30;
+      landLeap(140,21);
       player.squash=-.85;
       s.flight=true;
       s.echo=38;
@@ -287,7 +285,7 @@ const Jungle = (() => {
     if (player.y<12) { player.y=12; player.downwardForce=0; }
     const landed=onGround(player) && player.downwardForce>=0;
     if (landed) {
-      player.y+=groundGap(player);
+      player.y=Math.floor(player.y)+groundGap(player);
       player.downwardForce=0;
     }
     player.hidden=landed && keys.down && still();

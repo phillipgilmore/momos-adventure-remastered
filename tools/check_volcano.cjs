@@ -115,7 +115,7 @@ async function check() {
       expect(!Volcano.carrying() && !shared.volcano.wait,"A brief hide started the ride");
       board("herd");
       go(2490);
-      until(()=>tickCount%shared.volcano.vents[0].period===0);
+      until(()=>tickCount%shared.volcano.vents[0].period===177);
       step("rightup");
       wait(60,"right");
       expect(endState==="pit" && y()<330,"Missed a direct hit from a rising glob");
@@ -140,6 +140,7 @@ async function check() {
         go(2490);
         afterSplash(0);
         jump(2760);
+        go(2760);
         jump(3016);
         go(3132);
         jump(3340);

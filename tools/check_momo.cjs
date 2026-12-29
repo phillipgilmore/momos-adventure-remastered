@@ -91,6 +91,27 @@ async function check() {
         step();
         draw();
         expect(!endState && player.action!=="hide","stuck in the pillow pose");
+        // Camera zoom must not change the relative size of a patrol.
+        for(const e of enemies) {
+          if(!["rookie","caveWarden","gateWarden"].includes(e.kind.sprite)) continue;
+          const frame=e.kind.sprite==="rookie"?LEVELS.meadow.rookieFrame:wardenFrame;
+          const expected=frame.h/LEVELS.meadow.player.h;
+          const height=e.h+e.pad.top+e.pad.bottom;
+          expect(Math.abs(height/player.h-expected)<.001,"guard scale");
+          if(e.kind.sprite!=="gateWarden") expect(e.pad.bottom===0,"floating guard");
+        }
+        // Compare actual takeoff and landing times at the starting shelters.
+        if(["meadow","volcano","ruby","lavaCave","beach","home"].includes(id)) {
+          const start=player.y;
+          let apex=0,peak=start,t=0;
+          do {
+            step(t===0?"up":"");
+            t++;
+            if(player.y<peak) {peak=player.y;apex=t;}
+          } while(t<65 && player.y<start);
+          expect(!endState && Math.abs(apex-28)<=1 && Math.abs(t-56)<=2,
+            "unexpected jump timing "+apex+"/"+t);
+        }
         results.push(id);
       }
       return {sheets:seen.size,hideAndRelease:results};

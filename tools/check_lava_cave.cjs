@@ -229,7 +229,11 @@ async function check() {
           falls(11460,105);jump(11665,11865);
         }
         jump(11980,12190);jump(12299,12465);jump(12594,12787);jump(12892,13099);
-        if(high) await retry("pit",13130,"right");
+        if(high) {
+          // Cross behind the jet so this run tests the gap itself.
+          go(13576);vent(90);
+          await retry("pit",13130,"right");
+        }
         go(13576);vent(90);jump(13590,13770);jump(13864,14009);
         go(14113);vent(36);jump(14118,14308);falls(14460,125);go(14695);
         expect(cave().exit && cave().found===(route!=="low"),"Missed overlook or wrong moth");

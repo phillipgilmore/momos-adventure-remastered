@@ -67,6 +67,12 @@ Momo follows a golden leaf too far from home. When Grabwell cages a hatchling an
 - In Under the Sea, Momo hides in kelp while the hatchling slips into each winch. Swimming through the brass rings releases Mom. Hold Down and swim right in their wake to slip past the last patrol. The checkpoints remember opened latches and freed ropes. A fresh visit resets the family.
 - The Sun echoes the promise in Ruby Mine. Momo frees a young ray. Its mother carries her across the Sun, and the constellation at the eclipse reflects the bond Momo shares with Mum.
 
+## Character scale and land jumps
+
+In `js/game.js`, `fitUniform` scales the patrol frames against the Meadow foal. A ground guard's feet sit on the floor. A flying Warden pivots around the pack. The mine uses the padded art for contact and the original smaller body to navigate tunnels. The Moon crew use `Lunar.uniforms` in both contact tests and drawing.
+
+`landLeap` gives an ordinary jump 28 ticks to peak and 56 ticks back to the same height. `player.leap` sets the rise in world units, normally 172. `descend` checks each floor crossed on the way down. Keep scripted launches, ski momentum, low gravity, flight and swimming separate from that arc.
+
 ## Stage notes already in the game
 
 The First Leaf keeps the original `meadow` level ID. In `js/meadow.js`, the same banks, logs, crates and release plate define the painted route and the collision surfaces. Running and jumping lead to the first Rookie. Stop and hold Down to hide. Landing on the gold plate frees Tyla, who demonstrates hiding at the searchlight. The last Rookie accepts a jump or a hide. Hold Down in the nest for the flight to Volcano.
@@ -109,7 +115,7 @@ Edit Moonrise’s crater profiles in `bowls`. Each entry sets the crest, ore sit
 
 On both Moon stages, `Lunar.touches` checks crew contact every playable tick, including during a slide or shield burst. Contact ends the attempt immediately. The same `s.beams` entries drive the exposure meter and the visible searchlights during play. Blue stones protect against the cutter, drills and light detection. Store both the pickup mask and remaining shields at each checkpoint.
 
-In `js/pneumatics.js`, each tube has one path for the glass, moving samples and Momo. The sorting rooms sit between the stealth sections. A route ending at `outlet` carries Momo past the partition. The other routes lead to specimen vats. Each bridge names the tube that passes over its neighbour. The final operator switches once on entry. The assistant pursues until the intake latches. Both capture and a wrong delivery end the attempt. The entrance checkpoint restores the final wiring, and the far checkpoint marks the room complete.
+In `js/pneumatics.js`, each tube has one path for the glass, moving samples and Momo. The sorting rooms sit between the stealth sections. A route ending at `outlet` carries Momo past the partition. The other routes lead to specimen vats. Each bridge names the tube that passes over its neighbour. The final operator switches once on entry. The assistant rises behind the shutter and starts pursuit after 225, 198 or 180 ticks from entry. The intake latch ends pursuit. The two short ceiling beams in the inverted corridor stay live throughout. Both capture and a wrong delivery end the attempt. The entrance checkpoint restores the final wiring, and the far checkpoint marks the room complete.
 
 Run `node tools/check_lunar.cjs` against the preview to play both stages through to Ruby Mine and check retries. See the [lunar playtest notes](docs/lunar/README.md) for controls and in-game frames.
 
@@ -179,4 +185,4 @@ Run `node tools/check_home.cjs` to check the three approaches, a perfect chain, 
 2. Change the paint script if the picture should change, then run `python tools/paint_worlds.py <level>`.
 3. Copy new rubies, lifts, guards, and checkpoints into `js/levels.js`. The game does not read the Python.
 4. Bump the art and collision query strings and the `?v=` in `index.html`.
-5. Walk the new path at Momo's size before calling it done. Check the jump: she rises about 240 pixels, and a step taller than about 20 pixels will not walk up.
+5. Walk the new path at Momo's size before calling it done. Check the jump against the level’s peak height. Steps above about 20 pixels require a jump.

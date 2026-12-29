@@ -65,7 +65,7 @@ async function check() {
           // walking sprites before the memory opens.
           if(sheet===artImage && args[1]===-195 && frame instanceof Path2D) frames.set(s.scene,frame);
           if(s.scene==="lost") {
-            if(sheet===s.art.ground[0]) expect(args[1]===clearing-40,"Second bank under convoy");
+            if(sheet===s.art.ground[0] && args[0]<1200) expect(args[1]+50===clearing,"Second bank under convoy");
             if(pillows.includes(sheet)) flat.add(sheet);
             if(sheet===s.art.escape[9]) pictures.add("signal");
             if(sheet===s.art.faces[5]) pictures.add("gasp");

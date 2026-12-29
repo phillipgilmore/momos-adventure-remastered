@@ -222,22 +222,23 @@ const LavaRun = (() => {
   }
   function zoom() {
     const s=state();
-    if(s.intro) return 1+.8*ease((tickCount-10)/40)*ease((176-tickCount)/62);
-    if(!s.exit) return 1;
+    const run=.13*ease((tickCount-176)/56);
+    if(s.intro) return 1+run+.8*ease((tickCount-10)/40)*ease((176-tickCount)/62);
+    if(!s.exit) return 1+run;
     const t=tickCount-s.exit.at;
-    return 1+1.06*ease(t/75)-.71*ease((t-179)/64)-.14*ease((t-270)/68);
+    return 1+run*(1-ease(t/75))+1.06*ease(t/75)-.71*ease((t-179)/64)-.14*ease((t-270)/68);
   }
   function camera(v) {
     const s=state();
     v.x=clamp(cx()-v.w*.39,0,width-v.w);
-    v.y=0;
+    v.y=(675-v.h)*.8;
     if(s.intro && tickCount>=impact) v.y=-sin(tickCount*1.85)*7*ease((impact+25-tickCount)/25);
     if(s.exit) {
       const a=s.exit,t=tickCount-a.at;
       const pan=ease((t-216)/85);
       const center=7180+pan*169+28*ease((t-302)/75);
       v.x=mix(a.x-v.w*.39,center-v.w/2,ease(t/67));
-      v.y=clamp(mix(411,370,ease((t-175)/65))-v.h/2,0,675-v.h)*ease(t/67);
+      v.y=mix(62,clamp(mix(411,370,ease((t-175)/65))-v.h/2,0,675-v.h),ease(t/67));
       const shake=1-ease((t-finale.burst)/26);
       if(t>=finale.burst) {
         v.x+=8*sin(t*2.12)*shake;

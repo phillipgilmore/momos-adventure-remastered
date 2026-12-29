@@ -44,7 +44,7 @@ async function check() {
       async function cross(sun,miss=false) {
         await enter();
         const s=shared.geode,scenes=new Set(),baskets=new Set(),slings=new Set();
-        let wait=90,transfers=0,hops=0,shields=0,turned=false;
+        let wait=164,transfers=0,hops=0,shields=0,turned=false;
         for(let t=0;t<5900 && !endState;t++) {
           const px=x(),feet=player.y+40,c=riddenShuttle(),ground=onGround(player);
           let input="right";
@@ -122,6 +122,7 @@ async function check() {
             draw();
             return;
           }
+          else if(!sun && ground && px>=12530 && px<12550) input="rightup";
           else if(!sun && px>11280 && px<11450 && s.quiet<12) input="down";
           else if(sun && px>=11970 && px<11995 && s.spent) input="down";
           else if(sun && ground) {

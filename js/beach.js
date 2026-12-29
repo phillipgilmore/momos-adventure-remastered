@@ -178,11 +178,15 @@ const Beach = (() => {
     return true;
   }
 
-  function camera(normal) {
+  function camera(view) {
     const b = shared.beach;
-    if (!b.seen) return normal;
+    // Lift the frame before the ramparts. Even the highest crab bounce
+    // needs headroom, while the tide pools need the bottom of the map.
+    const ramparts=ease((center()-2090)/535)*(1-ease((center()-3810)/470));
+    view.y=(VIEW_H-view.h)*(1-ramparts);
+    if (!b.seen) return;
     const pan = b.arc != null ? ease(b.arc/62) : 1-ease((tickCount-b.depart)/65);
-    return normal+(collision.width-VIEW_W-normal)*pan;
+    view.x+=(collision.width-view.w-view.x)*pan;
   }
 
   function bridgeCycle() {
@@ -305,10 +309,8 @@ const Beach = (() => {
 
   function bounce(e) {
     player.y = e.y - player.h;
-    player.downwardForce = level.player.jump;
     // Limit the rebound so Momo stays on screen even on a high catch.
-    const rise = Math.min(117, e.y - 76);
-    player.jumpHeight = player.h * player.jumpLimit - rise * player.jumpGain;
+    landLeap(Math.min(117, e.y - 76),21);
     player.squash = -1;
     shared.heat = 0;
     shared.beach.until = tickCount;
@@ -557,7 +559,7 @@ const Beach = (() => {
     const b=shared.beach;
     if (b.shade>0) {
       ctx.fillStyle="rgba(67,94,158,"+b.shade*.19+")";
-      ctx.fillRect(0,0,view.w,view.h);
+      ctx.fillRect(0,0,view.w,VIEW_H);
     }
     for(let i=0;i<4;i++) {
       const x=840-off*.60+sin(tickCount*.006)*140+i*46;
@@ -617,9 +619,9 @@ const Beach = (() => {
   }
 
   function landscape(v) {
-    ocean(v);
+    ctx.save();ctx.translate(0,-v.y);ocean(v);ctx.restore();
     ctx.save();
-    ctx.translate(-v.x,0);
+    ctx.translate(-v.x,-v.y);
     const art=shared.beach.art;
     // Far towers move behind the walkable, sharply rimmed battlements.
     const k=2340+(v.x-2680)*.18;
@@ -636,14 +638,14 @@ const Beach = (() => {
       prop("palm",6140,502,291,352,true);
       prop("flowers",6070,522,124,92);
     }
-    ctx.drawImage(artImage,v.x,0,v.w,v.h,v.x,0,v.w,v.h);
+    ctx.drawImage(artImage,v.x,v.y,v.w,v.h,v.x,v.y,v.w,v.h);
     sandDecor(v);
     for(const s of level.shelters) shadow(...s);
     if (v.x<1925 && v.x+v.w>1600) bridge();
     const b=shared.beach;
     if (b.shade>0) {
       ctx.fillStyle="rgba(40,56,129,"+b.shade*.12+")";
-      ctx.fillRect(v.x,0,v.w,v.h);
+      ctx.fillRect(v.x,v.y,v.w,v.h);
     }
     if (onGround(player) && !beachPlanted()) oval(center(),feet()+1,20,4,"#55324655");
     drawFamily();
@@ -727,7 +729,7 @@ const Beach = (() => {
 
   function foreground(v) {
     ctx.save();
-    ctx.translate(-v.x,0);
+    ctx.translate(-v.x,-v.y);
     Starbound.companion(shared.beach,center(),player.y-50);
     const t=tide();
     for (const pool of level.tide.pools) {

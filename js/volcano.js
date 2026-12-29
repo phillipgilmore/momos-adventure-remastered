@@ -766,7 +766,11 @@ const Volcano = (() => {
     const wish=wishZoom();
     const memory=s.scene==="memory" ? progress(s.age,0,46)-progress(s.age,228,280) : 0;
     const approach=s.trip==="arrival"?progress(tickCount,29,94):1;
-    return 1+.18*approach*(1-progress(cx(),1390,1890))+.54*wish+.46*memory;
+    // Keep the approach scale through the foothills. Pull out for the
+    // herd launch and pterosaur flight, then come back on landing.
+    const flight=s.trip==="flight"?progress(tickCount-s.takeoff,0,62)*(1-progress(tickCount-s.takeoff,176,233)):0;
+    const launch=progress(cx(),5590,5770);
+    return 1+.18*approach*(1-framing())*(1-flight)*(1-launch)+.54*wish+.46*memory;
   }
   function camera(view) {
     // Keep the whole launch arc on screen. Look back at the friends
@@ -774,6 +778,7 @@ const Volcano = (() => {
     const back=framing(), wish=wishZoom();
     view.x=clamp(cx()-view.w*(.35+.42*back-.065*wish),0,collision.width-view.w);
     view.y=(675-view.h)*(.84-.14*back-.16*wish);
+    if(!carrying() && !player.ride) view.y=clamp(view.y,0,Math.max(0,feet()-87));
   }
   function landscape(view) {
     g=ctx;

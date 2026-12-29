@@ -35,6 +35,7 @@ const Meadow=(()=>{
   const plate=[latch-90,latch+90,468,"button",536];
   const trap=[cage-102,cage+102,304,"trap",536];
   const terrain=[...banks,...logs,...crates,plate,trap];
+  const stance=()=>player.w/2-7;
   const bottom=b=>b[4]??675;
   function present(b) {
     return !state().freed || (b!==trap && b!==plate);
@@ -155,7 +156,7 @@ const Meadow=(()=>{
     if(s.buffer) s.buffer--;
     player.speed=dir*level.player.speed;
     if(dir) player.facing=dir;
-    const half=player.w/2-7, old=cx(), y=feet();
+    const half=stance(), old=cx(), y=feet();
     let x=clamp(old+player.speed,32,11821);
     // There is room to walk under the suspended logs only in the water.
     for(const b of terrain) {
@@ -607,9 +608,10 @@ const Meadow=(()=>{
       const x=mix(left,right,f);
       if(s.scene!=="lost" && !visible(x,w*.6)) continue;
       ctx.save();
-      ctx.translate(x,y+18);
+      ctx.translate(x,y);
       ctx.rotate(.009*sin(tickCount/80+x));
-      foot(s.art.trees[n],0,0,w);
+      // Bury the broad sides of the root fan as well as the centre.
+      foot(s.art.trees[n],0,6+w*(n===3 ? .11 : .085),w);
       ctx.restore();
     }
   }
@@ -633,7 +635,7 @@ const Meadow=(()=>{
         const u=wrap(tickCount*.008+j/9,1);
         oval(x+86+107*u,y-285-128*u,18+28*u,15+20*u,"rgba(111,66,74,"+.34*(1-u)+")");
       }
-      foot(art.field[3],x,y+3,324);
+      foot(art.field[3],x,y+12,324);
       rect(x-140,y-196,280,49,7,"#69303a","#351d36",4);
       rect(x-136,y-192,272,41,5,"#803044","#e6a44b");
       drawGrabwellPlate(x-101,y-171,1.68);
@@ -643,7 +645,7 @@ const Meadow=(()=>{
     // A shipment of rubies heading back to the volcano operation.
     if(s.camera<2310 || s.camera>6900) return;
     for(const x of [3440,4800,6430,6720]) if(visible(x,60)) {
-      rect(x-9,168,18,361,4,"#6e3c3d",ink);
+      rect(x-9,168,18,375,4,"#6e3c3d",ink);
       rect(x-43,149,86,21,5,"#ce7836",ink,3);
       for(const d of [-1,1]) {
         oval(x+24*d,142,16,16,"#e8a545",ink,4);
@@ -659,6 +661,11 @@ const Meadow=(()=>{
       ctx.save();ctx.translate(x-43,174);paintMineCart(0,0,tickCount/14);ctx.restore();
     }
   }
+  // The first dense line of turf is row 48. Keep its height fixed even
+  // on the tallest cliffs, with two pixels of overlap under the hooves.
+  function bankFace(pic,x,y,width) {
+    ctx.drawImage(pic,x,y-50,width,Math.max(pic.height,VIEW_H-y+50));
+  }
   function ground(s) {
     const {ground,field,trees}=s.art;
     for(const [left,right,y] of banks) {
@@ -668,12 +675,12 @@ const Meadow=(()=>{
         const x=left+span*i;
         if(!visible(x+span/2,span/2+140)) continue;
         const overlap=i?40:0;
-        ctx.drawImage(ground[0],x-2-overlap,y-40,span+4+overlap,Math.max(249,722-y));
         ctx.save();
         if(s.scene==="lost") ctx.globalAlpha=ease(s.age,960,1050);
-        if(i)foot(trees[2],x,y+14,146,i%2?-1:1);
-        if(span>365)foot(trees[2],x+53,y+8,163,-1);
+        if(i)foot(trees[2],x,y+23,146,i%2?-1:1);
+        if(span>365)foot(trees[2],x+86,y+24,163,-1);
         ctx.restore();
+        bankFace(ground[0],x-2-overlap,y,span+4+overlap);
       }
     }
     for(const [l,r,y,kind,b] of logs) {
@@ -684,13 +691,15 @@ const Meadow=(()=>{
           for(let i=0;i<4;i++) wire(x-13,y+61+i*5,x+13,y+67+i*5,"#e1a34f",4);
         }
       }
-      const h=(b-y)*1.35;
+      const h=(b-y+3)/.7;
       ctx.drawImage(ground[1],l-6,y-.27*h,r-l+12,h);
     }
     for(const [l,r,y,,b] of crates) if(visible(l,140)) {
-      for(let h=y;h<b;h+=r-l) {
-        ctx.drawImage(field[2],l-2,h-1,r-l+4,r-l+3);
-        drawGrabwellPlate((l+r)/2,h+(r-l)*.515,1.67);
+      // Trim the crate's clear rim so stacked brass rails meet.
+      const side=r-l;
+      for(let top=y;top<b;top+=side) {
+        ctx.drawImage(field[2],l-3,top-5,side+6,side+9);
+        drawGrabwellPlate((l+r)/2,top+side/2,1.67);
       }
     }
     for(const [i,x] of blooms.entries()) {
@@ -815,6 +824,9 @@ const Meadow=(()=>{
       wire(cage,0,cage,bottom-219,ink,5);
       if(t<49) tyla(s,cage,497,t<18?0:1,1.22,-1);
       cargo(s,cage,bottom,214,false);
+      const top=trap[2]-575*lift;
+      rect(trap[0],top,trap[1]-trap[0],13,5,"#bd7830",ink,3);
+      wire(trap[0]+5,top+3,trap[1]-5,top+3,"#ffdd78",3);
     }
     if(s.scene==="unlock" && t>=49) {
       const f=ease(t,49,103);
@@ -1131,7 +1143,7 @@ const Meadow=(()=>{
       for(let i=0;i<5;i++) foot(s.art.trees[i%2],-1070+i*194,541,510+80*cos(i),i%2?1:-1);
       for(let i=0;i<5;i++) foot(s.art.trees[3],-1000+i*196,556,302);
     }
-    ctx.drawImage(s.art.ground[0],-1190,clearing-40,1200,249);
+    bankFace(s.art.ground[0],-1190,clearing,1200);
     treesOnBanks(s);
     ground(s);
     convoy(s,t);
@@ -1278,7 +1290,24 @@ const Meadow=(()=>{
       ctx.restore();
     }
   }
+  function hoofShadow(s) {
+    if(s.scene==="snag" || s.scene==="flight" || s.scene==="splash") return;
+    const x=cx(), y=feet();
+    let support;
+    for(const b of terrain) {
+      if(!present(b) || x<=b[0]-stance() || x>=b[1]+stance() || b[2]<y-1 || b[2]>y+125) continue;
+      if(!support || b[2]<support[2]) support=b;
+    }
+    if(!support) return;
+    const [l,r,top]=support, f=1-ease(top-y,0,125);
+    ctx.save();
+    ctx.beginPath();ctx.rect(l,top-3,r-l,11);ctx.clip();
+    ctx.globalAlpha=.42*f;
+    oval(x,top+1,(player.hidden?39:28)*(.75+.25*f),4,"#402131");
+    ctx.restore();
+  }
   function friends(s) {
+    hoofShadow(s);
     if(s.scene==="capture") capture(s);
     if(s.scene==="run" && !s.clearedLog && s.logWait===null) {
       butterfly(591+17*sin(tickCount/15),405+11*cos(tickCount/15),1.21);

@@ -339,6 +339,30 @@ function pullOn(b) {
   return b.pull || level.gravity;
 }
 
+// Use the Meadow cadence on land. The apex can be tuned to the spacing
+// of a course without changing when the player should press Jump.
+// Integrate before moving, as in Meadow, so the peak is exactly at tick 28.
+function landLeap(height=level.player.leap, peak=28) {
+  player.airPull=2*height/(peak*peak);
+  player.downwardForce=-player.airPull*(peak+.5);
+  player.jumpHeight=0;
+}
+
+// A curved descent can travel farther in one tick than the thickness
+// of a ruby, a mushroom cap or a crane deck. Land on the first top crossed.
+function descend(b) {
+  const feet=b.y+b.h;
+  const end=feet+b.downwardForce;
+  const xs=footXs(b);
+  for(let y=Math.ceil(feet);y<=end+.00001;y++) {
+    if(!xs.some(x=>floorAt(x,y))) continue;
+    b.y=y-b.h;
+    b.downwardForce=b.airPull=0;
+    return;
+  }
+  b.y=end-b.h;
+}
+
 // Movement for anything with feet: gravity, jumping, walking up slopes, stopping at walls.
 function walk(b) {
   // As in the original, whatever starts buried stays stuck where it is.
@@ -347,7 +371,14 @@ function walk(b) {
     b.speed = 0;
     return;
   }
-  if (b.downwardForce < 0) {
+  if (!b.downwardForce) b.airPull=0;
+  if (b.airPull) {
+    b.downwardForce=Math.min(15,b.downwardForce+b.airPull);
+    if(level.glacier && b.downwardForce>0) {
+      const fall=IceRun.fallSpeed();
+      if(fall>level.gravity) b.downwardForce=Math.max(b.downwardForce,fall);
+    }
+  } else if (b.downwardForce < 0) {
     b.jumpHeight += -b.downwardForce * b.jumpGain;
     if (b.jumpHeight >= b.h * b.jumpLimit) {
       b.downwardForce = pullOn(b);
@@ -372,10 +403,11 @@ function walk(b) {
     }
   }
   if (b.downwardForce < 0 && hitsCeiling(b)) {
-    b.downwardForce = pullOn(b);
+    b.downwardForce = b.airPull || pullOn(b);
     b.jumpHeight = 0;
   }
-  b.y += b.downwardForce;
+  if(b.airPull && b.downwardForce>0) descend(b);
+  else b.y += b.downwardForce;
   liftOutOfGround(b);
 }
 
@@ -638,7 +670,12 @@ function cleverCatcher(e, go, dx) {
 
 function catchMomo(e) {
   if (anyScripted()) return;
-  if (touching(e, player, e.catchFull || e.kind.catchFull)) {
+  // The movement box fits through the mine tunnels. Test the painted
+  // figure from boots to hat, sparing the clear corners and loose gear.
+  const guard=!!(level.rubyPortals && e.pad);
+  const target=guard ? {x:e.x,y:e.y-e.pad.top+12,w:e.w,
+    h:e.h+e.pad.top+e.pad.bottom-15} : e;
+  if (touching(target, player, guard || e.catchFull || e.kind.catchFull)) {
     if(level.rubyPortals && Ruby.deflect(e)) return;
     finish("caught");
   }
@@ -933,7 +970,7 @@ function clearGrabwellSight(e, dx, dy, range, height) {
 function drawWardenThrust(e, view) {
   if (!e.thrusting && e.downwardForce >= 0) return;
   const x = e.x + e.w / 2 - e.facing * 13 - view.x;
-  const y = e.y + e.h - 9 - view.y;
+  const y = e.y + e.h + e.pad.bottom - 14 - view.y;
   ctx.save();
   ctx.fillStyle = "#f68143";
   ctx.beginPath();
@@ -1178,12 +1215,15 @@ function tickGateWarden(e) {
       if (e.solar) e.laserShots += 1;
       else e.packHeat += 18;
       e.netCooldown = e.solar ? 82 : 122;
-      e.recover = e.solar ? 18 : 30;
+      e.recover = e.solar ? 18 : 48;
       e.pose = 4;
     }
   } else if (e.recover > 0) {
     e.recover -= 1;
-    flyGateWarden(e, e.x, e.airBottom);
+    // The Earth guard commits to a low pass after casting his net.
+    // Keep him under the jump until Momo has cleared his pack.
+    const pass=e.solar ? e.x : clamp(e.x+1.25*e.facing,e.postLeft,e.postRight);
+    flyGateWarden(e, pass, e.airBottom-e.pad.bottom);
     e.pose = 4;
   }
 
@@ -1254,7 +1294,7 @@ function drawGrabwellCall(text, e, view) {
   ctx.strokeStyle = "#252b23";
   ctx.fillStyle = "#fff1cd";
   const x = e.x + e.w / 2 - view.x;
-  const y = e.y - (level.caldera || level.glacier ? e.pad.top : 0) - 19 - view.y;
+  const y = e.y - (e.pad?.top || 0) - 19 - view.y;
   ctx.strokeText(text, x, y);
   ctx.fillText(text, x, y);
   ctx.restore();
@@ -1363,6 +1403,16 @@ function tickRookie(e) {
   }
 }
 
+// Use one casting scale, independent of camera zoom. The boots stay on
+// the collision floor. A flying guard instead pivots around his harness.
+function fitUniform(e,frame,suspended=false) {
+  const scale=level.player.h/LEVELS.meadow.player.h;
+  const extra=frame.h*scale-e.h;
+  const below=suspended?extra*.5:0;
+  e.pad={side:(frame.w*scale-e.w)*.5,top:extra-below,bottom:below};
+}
+const wardenFrame={w:199,h:144};
+
 const ENEMIES = {
   rookie: {
     sprite: "rookie", w: 40, h: 40, bonk: true,
@@ -1372,15 +1422,7 @@ const ENEMIES = {
       e.phase = "patrol";
       e.timer = 0;
       e.walkTicks = 0;
-      if (level.caldera || level.glacier || level.cavern) {
-        // Match the Meadow patrol's size relative to Momo. Keep the boots
-        // planted and leave the patrol's movement and catch box unchanged.
-        const { rookieFrame, player: foal } = LEVELS.meadow;
-        const scale = level.player.h / foal.h;
-        e.pad = { side: (rookieFrame.w * scale - e.w) / 2, top: rookieFrame.h * scale - e.h, bottom: 0 };
-      } else {
-        e.pad = { side: 13, top: 14, bottom: 0 };
-      }
+      fitUniform(e,LEVELS.meadow.rookieFrame);
     },
     tick: tickRookie,
     draw: function (e, view) {
@@ -1395,7 +1437,7 @@ const ENEMIES = {
       e.hiddenTicks = 0;
       e.seenTicks = 0;
       e.plodTicks = 0;
-      e.pad = level.glacier ? { side: 47, top: 55, bottom: 0 } : { side: 20, top: 16, bottom: 0 };
+      fitUniform(e,wardenFrame);
       (shared.wardens ??= []).push(e);
     },
     tick: tickMineWarden,
@@ -1427,7 +1469,7 @@ const ENEMIES = {
     setup(e) {
       e.disguised=true;
       e.facing=-1;
-      e.pad={side:36,top:51,bottom:0};
+      fitUniform(e,LEVELS.meadow.rookieFrame);
     },
     tick: e=>IceRun.scout(e)
   },
@@ -1467,7 +1509,7 @@ const ENEMIES = {
       e.windup = 0;
       e.recover = 0;
       e.stride = 0;
-      e.pad = { side: 20, top: 16, bottom: 0 };
+      fitUniform(e,wardenFrame,true);
     },
     tick: tickGateWarden,
     draw: function (e, view) {
@@ -1703,6 +1745,7 @@ function momoSheetPath(outfit) {
 
 function makeMomo(p) {
   const m = makeBody(p.x, p.y, p.w, p.h);
+  m.groundAt=m.jumpAt=-10;
   m.jumpGain = p.jumpGain;
   m.jumpLimit = p.jumpLimit;
   m.facing = 1;          // 1 looks right, -1 looks left
@@ -2113,8 +2156,8 @@ function finish(state) {
 
 // Forgive a jump tapped just before a landing or just off an edge.
 // Spend both windows together so a second tap cannot jump in midair.
-function caveJump(s) {
-  if (player.downwardForce >= 0 && onGround(player)) s.groundAt = tickCount;
+function groundJump(s) {
+  if (player.downwardForce >= 0 && (onGround(player) || shared.beachFloating || player.rubyRide != null)) s.groundAt = tickCount;
   if (keys.up && !jumpHeld) s.jumpAt = tickCount;
   if (tickCount - s.jumpAt > 5 || tickCount - s.groundAt > 4) return false;
   s.groundAt = s.jumpAt = -10;
@@ -2160,13 +2203,16 @@ function controlMomo() {
         playEffect(level.jumpSound);
       }
     }
-  } else if (level.cavern || level.lavaRun ? caveJump(shared.cavern || shared.run) :
-      keys.up && !jumpHeld && (onGround(player) || shared.beachFloating || player.rubyRide != null)) {
+  } else if (!level.sanctuary && groundJump(shared.cavern || shared.run || player)) {
     player.rubyRide = null;
     const cart = level.oreSorters && riddenShuttle();
     if (cart && Ruby.takeoff(cart)) {jumpHeld=true;return;}
-    player.downwardForce = p.jump;
-    player.jumpHeight = 0;
+    // Ski launches preserve the momentum of the ice slide.
+    if (level.glacier && player.skiing) {
+      player.airPull=0;
+      player.downwardForce=p.jump;
+      player.jumpHeight=0;
+    } else landLeap();
     player.squash = -1;  // stretch as she takes off
     player.loud = 99;    // the thump of a jump
     kickDust([-0.8, 0.8]);
@@ -2429,7 +2475,9 @@ function stepSummon(L) {
   st.prev = st.y;
   const feet = player.y + player.h;
   const aboard = player.x + player.w > L.x + 4 && player.x < L.x + L.w - 4 &&
-    feet >= st.y - 10 && feet <= st.y + 14 && (!L.fork || player.x >= L.x+15);
+    feet >= st.y - 10 && feet <= st.y + 14 && (!L.fork ||
+    // Catch the centre of the lift, leaving both lips free for a jump across.
+    (player.x >= L.x+15 && player.x+player.w <= L.x+L.w-15));
   if (st.phase === "wait") {
     if (aboard && player.downwardForce >= 0) st.phase = "depart";
   } else if (st.phase === "depart") {
@@ -4338,8 +4386,8 @@ function paintWorld() {
   const view = { w: VIEW_W / zoom, h: VIEW_H / zoom };
   const bounds = level.sections || level.caldera || level.glacier || level.cavern || level.lavaRun ? collision : artImage;
   view.x = clamp(player.x + player.w / 2 - view.w * 0.35, level.glacier?.west ?? 0, Math.max(0, bounds.width - view.w));
-  if (level.beachIntro) view.x = Beach.camera(view.x);
   view.y = clamp(player.y - level.lookUp, 0, Math.max(0, bounds.height - view.h));
+  if (level.beachIntro) Beach.camera(view);
   if (shared.geode) Ruby.camera(view);
   if (level.caldera) Volcano.camera(view);
   if (level.glacier) IceWorld.camera(view);

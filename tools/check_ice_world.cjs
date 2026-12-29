@@ -178,7 +178,7 @@ async function check() {
           expect(player.hidden && scout().hop && x() > scout().x, "Scout didn't overshoot");
           jump(6710);
         } else {
-          jump(-1730,-600,890,2130,3860,4770,5800,6710);
+          jump(-1730,-600,890,2130,3860,4770,5860,6710);
         }
         go(7370);
         expect(scout().gone && ice().powderDone && scenes.join() === "snow/wish,snow/memory", "Wrong powder lesson");

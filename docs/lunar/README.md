@@ -36,7 +36,7 @@ Only searchlights fill the warning meter. Stay flat to let them sweep past. On b
 | --- | --- |
 | ![Momo tracing the second set of tubes as a scientist closes in](crossover.webp) | ![A scientist examining Momo in a vat beside another experiment](specimen.webp) |
 
-At each partition an assistant springs out of a hatch and chases Momo. Trace the glass back from the green chevrons, walk onto the matching ring and hold **Down** to enter. Jumping over the assistant can buy another moment.
+At each partition an assistant rises from a hatch behind the shutter. You have at least three seconds from lockdown before the chase starts. Trace the glass back from the green chevrons, walk onto the matching ring and hold **Down** to enter. Jumping over the assistant can buy another moment.
 
 The first room has a single crossing. The second weaves three lines together. In the last room, watch the scientist throw the switch as the shutters open. The pipes stay put for the rest of the chase. A wrong tube seals Momo in a specimen vat and ends the attempt. Both kinds of capture restart at this room with the same connections.
 

@@ -10,6 +10,9 @@ const Pneumatics = (() => {
   const change=36;
   const arrivalEnd=213;
   const roomStarts=[2180,7150,11600];
+  // Keep both the assistant's hatch and the far outlet in the shot.
+  const bayCamera=r=>r.left-52;
+  const entry=90, rise=52;
 
   // Sample once by arc length. Close joints, loose paper, the running lights
   // and Momo inside the tube use the same positions.
@@ -63,12 +66,12 @@ const Pneumatics = (() => {
     s.rooms=roomStarts.map((left,i)=>({
       left,gate:left+523,done:s.base && px>left+523,stage:i,
       routes:maps[i].routes,bridges:maps[i].bridges,clock:0,charge:0,selected:-1,
-      chase:0,scientist:{x:15,dir:1,travel:0},delay:[107,78,66][i]
+      chase:0,scientist:{x:4,dir:1,travel:0},delay:[225,198,180][i]
     }));
     for(const r of s.rooms) {
       if (s.base && px>=r.left) {
         r.clock=change;
-        if (!r.done) s.camera=r.left+10;
+        if (!r.done) s.camera=bayCamera(r);
       } else if (r.stage===2) r.routes=maps[2].before;
     }
     s.hatch=hatch;
@@ -88,8 +91,8 @@ const Pneumatics = (() => {
       m.speed=0;
     }
     const gate=s.rooms.find(r=>!r.done);
-    if(gate?.chase && m.x<gate.left+42) {
-      m.x=gate.left+42;
+    if(gate?.chase && m.x+m.w/2<gate.left+entry) {
+      m.x=gate.left+entry-m.w/2;
       m.speed=0;
     }
     if(gate && m.x+m.w>gate.gate-19) {
@@ -100,12 +103,12 @@ const Pneumatics = (() => {
   function camera(s,x,normal) {
     if(!s.base) return normal;
     const room=s.rooms.find(r=>!r.done && x>r.left-125 && x<r.gate);
-    return room ? mix(normal,room.left+10,ease((x-room.left+125)/222)) : normal;
+    return room ? mix(normal,bayCamera(room),ease((x-room.left+125)/205)) : normal;
   }
   // Use the same rising silhouette for collision and drawing. The assistant
   // starts fully below the hatch so Momo can clear it as the door shuts.
   function assistantGround(r) {
-    const progress=clamp(r.chase/r.delay,0,1);
+    const progress=clamp(r.chase/rise,0,1);
     return floor+(1-ease(progress))*178-11*sin(progress*PI);
   }
   function approach(s,x,y,start,saveSpot) {
@@ -127,9 +130,9 @@ const Pneumatics = (() => {
       if(r.clock===change/2) r.routes=plans[0][2].routes;
     }
     const local=x-r.left;
-    if(local<70) return;
+    if(local<entry && !r.chase) return;
     if(++r.chase===1) {
-      saveSpot(s,r.left+90,floor);
+      saveSpot(s,r.left+entry,floor);
       sound("scan");
     }
     const a=r.scientist;
@@ -138,8 +141,8 @@ const Pneumatics = (() => {
       if(next!==a.x) a.dir=Math.sign(next-a.x);
       Stride.advance(a,next-a.x);
       a.x=next;
+      if(Lunar.touches("assistant",r.left+a.x,assistantGround(r))) return finish("pursued");
     }
-    if(Lunar.touches("assistant",r.left+a.x,assistantGround(r))) return finish("pursued");
     const i=r.routes.findIndex(p=>Math.abs(p.inlet-local)<48);
     if(r.selected!==i) r.charge=0;
     r.selected=i;
@@ -566,16 +569,17 @@ const Pneumatics = (() => {
     const riding=s.ride?.room===r;
     // A strobing emergency shutter seals the bay, then the assistant
     // springs from the hatch. Jumping still buys time to double back.
-    const y=424+156*ease(r.chase/18);
-    box(15,398,27,y-398,6,shade(15,0,27,0,steel),4);
-    for(let i=405;i<y-14;i+=25) line(22,i+10,35,i,7,gold);
-    oval(29,392,14,14,ink);oval(29,392,10,10,red);
-    glow(29,392,56,"255,38,26",.7+.28*sin(s.time/4));
+    const open=ease((r.chase-r.delay+24)/24);
+    const y=410+170*ease(r.chase/18)*(1-open);
+    box(42,398,19,y-398,6,shade(42,0,19,0,steel),4);
+    for(let i=405;i<y-14;i+=25) line(46,i+10,57,i,6,gold);
+    oval(52,392,14,14,ink);oval(52,392,10,10,red);
+    glow(52,392,56,"255,38,26",.7+.28*sin(s.time/4));
     ctx.save();
     ctx.beginPath();ctx.rect(-70,401,660,179);ctx.clip();
     const ground=assistantGround(r);
     oval(a.x,floor-3,34,5,"#0e092a99");
-    Stride.draw("alarm",s.art.crew,a.x,ground,116,Lunar.uniforms.assistant.height,a.dir,a.travel,true,[1038,529,456,492]);
+    Stride.draw("alarm",s.art.crew,a.x,ground,116,Lunar.uniforms.assistant.height,a.dir,a.travel,r.chase>r.delay,[1038,529,456,492]);
     if(!riding) {
       glow(a.x,ground-139,39,"255,39,25",.7);
       box(a.x-3,ground-155,7,17,3,gold,4);

@@ -77,10 +77,10 @@ const LEVEL_DEFAULTS = {
   enemies: []
 };
 
-// Momo. speed, jump, jumpGain and jumpLimit work like the original:
-// she rises by `jump` each tick until jumpGain has added up to jumpLimit x her height.
+// Land jumps use a common time to apex. leap is the peak height in
+// terrain coordinates. Ski ramps and swimming have their own momentum.
 // outfit picks her sprite sheet, art/sprites/momo_<outfit>.png.
-const PLAYER_DEFAULTS = { w: 40, h: 40, speed: 4, jump: -8, jumpGain: 0.5, jumpLimit: 3, swim: false, outfit: "plain" };
+const PLAYER_DEFAULTS = { w: 40, h: 40, speed: 4, leap: 172, jump: -8, jumpGain: 0.5, jumpLimit: 3, swim: false, outfit: "plain" };
 
 function spots(kind, list) {
   return list.map(function (spot) { return [kind, spot[0], spot[1]]; });
@@ -104,7 +104,7 @@ const LEVELS = {
     music: "sound/volcanolvl_music.mp3",
     alive: ["pollen", ["pterosaurs", { far: "#655686", count: 5, lap: 2090, high: [69, 193],
       size: [0.30, 0.57], speed: [0.5, 0.85], alpha: 0.74 }]],
-    player: { x: 62, y: 336 },
+    player: { x: 62, y: 336, leap: 184 },
     enemies: [
       ["rookie", 1470, 462, 1430, 1510], ["rookie", 1750, 462, 1705, 1800],
       ["rookie", 2894, 409, 2850, 2918], ["rookie", 5112, 457, 5050, 5185],
@@ -113,8 +113,8 @@ const LEVELS = {
     checkpoints: [[2340, 2370, 435], [2980, 3010, 338], [3720, 3725, 402], [4790, 4832, 224]],
     caldera: {
       // One-way floors. Gold-lined clouds and flowering crowns share their drawn top with the landing test.
-      clouds: [[3244, 3394, 268], [3510, 3668, 300], [4360, 4504, 258]],
-      crowns: [[4788, 5008, 264], [5110, 5330, 312], [5470, 5690, 266]],
+      clouds: [[3244, 3394, 268], [3510, 3668, 300], [4396, 4552, 304]],
+      crowns: [[4788, 5008, 318], [5110, 5330, 312], [5470, 5690, 266]],
       // Vent centre, height above lava, ticks per eruption, phase offset.
       vents: [[2644, 302, 194, 0], [3302, 194, 166, 58], [3607, 174, 166, 141],
         [4190, 279, 196, 14], [4450, 210, 186, 86], [4702, 228, 200, 159]],
@@ -241,7 +241,7 @@ const LEVELS = {
       ["beacon", { spots: [[9560, 340, 140]], color: "#ffd0e0", alpha: 0.22, every: 160 }],
       ["beacon", { spots: [[11360, 470, 200]], color: "#6aff90", alpha: 0.28 }]],
     dust: "#f7c3dc",
-    player: { x: 60, y: 380, outfit: "miner", jump: -10 },
+    player: { x: 60, y: 380, outfit: "miner" },
     rubies: [
       { box: [280, 360, 358, 394], hold: 38 },
       { box: [420, 300, 498, 334], hold: 38 },
@@ -346,7 +346,7 @@ const LEVELS = {
     collision: "maps/hidden_jungle.png?1",
     music: "sound/momosadventures_nightjunglemusic - 1_14_23, 7.43 PM.mp3",
     air: "animate", dust: null, jumpSound: null,
-    player: { x: 192, y: 2000, w: 56, h: 56, speed: 4.5, jump: -7, jumpLimit: 1.81 },
+    player: { x: 192, y: 2000, w: 56, h: 56, speed: 4.5, leap: 196 },
     sanctuary: {
       water: 1190, bank: 1320, cliff: 4130,
       // Centre, depth, sway and phase of each pass through the kelp.
@@ -376,7 +376,7 @@ const LEVELS = {
     art: "art/cave/vaults.webp",
     cavern: true, // Cavern builds the map from the same ledges it draws.
     music: "sound/undergroundlava_music.mp3",
-    player: { x: 190, y: -90, outfit: "miner", jumpLimit: 2.2 },
+    player: { x: 190, y: -90, outfit: "miner", leap: 168 },
     dust: "#ffbb71",
     checkpoints: [[2340, 2400, 389], [4170, 4260, 425], [5670, 5740, 455],
       [7390, 7450, 404], [9870, 9940, 482], [11190, 11230, 203], [13130, 13200, 417]],
@@ -395,7 +395,7 @@ const LEVELS = {
     art: "art/run/gallery.webp",
     lavaRun: true,   // LavaRun.map builds the downhill track, gaps and spring.
     music: "sound/lavaboss_music.mp3",
-    player: { x: 310, y: -82, outfit: "miner", speed: 4.5, jumpLimit: 1.9 },
+    player: { x: 310, y: -82, outfit: "miner", speed: 4.5 },
     dust: "#ffbf6e",
     checkpoints: [[2350, 2390, 316], [3880, 3920, 396], [5460, 5500, 413]],
     caught: { ...MODALS.toasted, title: "The egg caught up!", action: "Keep running!" },
@@ -462,7 +462,7 @@ const LEVELS = {
     collision: "maps/beach_block.png?9",
     music: "sound/beachlvl_music.mp3",
     dust: "#fbe9b4",
-    beachIntro: true,
+    beachIntro: true, viewHeight: 585,
     beachPhases: { castle: 1370, tide: 4330 },
     heat: { mode: "beach", max: 162, burn: 1.05, coolAir: 0.32, coolShade: 3, lose: "toasted" },
     cliff: { start: 5990, edge: 6420, top: 400, water: 514 },
@@ -482,7 +482,7 @@ const LEVELS = {
       [300, 242, 520], [1400, 1450, 476], [2790, 2802, 238], [3190, 3235, 278],
       [4340, 4420, 520], [5040, 5110, 520]
     ],
-    player: { x: 220, y: 200, outfit: "shades", jump: -9, jumpLimit: 2.25 },
+    player: { x: 220, y: 200, outfit: "shades" },
     enemies: [
       ["seagull", 770, 260, 380, 1250], ["beachCrab", 811, 517, 704, 1110],
       ["beachCrab", 1680, 603, 1625, 1910],

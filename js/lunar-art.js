@@ -934,7 +934,7 @@ const LunarArt = (() => {
       const h=Lunar.uniforms[e.role].height;
       const w=h*frame[2]/frame[3];
       const walking=!warden && e.range && e.y===e.ground;
-      const y=e.y-(warden || walking?0:Math.abs(wave(6,e.home))*3);
+      const y=e.y;
       ctx.save();
       ctx.translate(e.x,y);
       ctx.scale(e.dir,1);
