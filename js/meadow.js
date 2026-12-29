@@ -1511,7 +1511,9 @@ const Meadow=(()=>{
     ctx.fillStyle="#175c79";ctx.strokeStyle="#ffed96";ctx.lineWidth=3;
     const crest=polygon([[-44,0],[0,-20],[44,0],[0,20]]);
     ctx.fill(crest);ctx.stroke(crest);
-    leaf(0,0,19,-.32);star(13,-7,5+4*sin(t*.09));
+    if(shared.crown.lower) leaf(0,0,19,-.32);
+    else Crown.prism(ctx,0,0,18,-.32);
+    star(13,-7,5+4*sin(t*.09));
     ctx.restore();
   }
   const polygonRing=new Path2D(outside);

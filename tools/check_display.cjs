@@ -105,7 +105,7 @@ async function check() {
       await startLevel("home");
       const s=shared.home;
       s.launch={x:9560,y:180,camera:9229};
-      s.film=1279;
+      s.film=s.parade+Procession.length-1;
       tick();
       draw();
     });

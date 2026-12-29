@@ -209,6 +209,13 @@ html, body {
 }
 
 /* Keep the family and the float visible above the last two choices. */
+#parade-skip {
+  left: auto;
+  top: calc(var(--margin-y, 0px) + 3%);
+  right: calc(var(--margin-x, 0px) + 2%);
+  bottom: auto;
+}
+
 #ending {
   position: absolute;
   bottom: calc(var(--margin-y, 0px) + 3.2%);

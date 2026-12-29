@@ -1,5 +1,4 @@
-// Little silent demonstrations. Drive the keys and the miniature Momo from
-// the same clock so holding, tapping twice and letting go look different.
+// Wordless expression, character poses and the first jump demonstration.
 const PictureCue = (() => {
   const {sin,cos,PI}=Math;
   const gold="#ffda73", cream="#fff8d9", ink="#32243d";
@@ -50,88 +49,22 @@ const PictureCue = (() => {
     }
     ctx.restore();
   }
-  const caps={
-    run:["right"], left:["left"], leap:["right","up"], jump:["up"], double:["up","up"],
-    hide:["down"], release:["down"], glide:["right"], brake:["down"],
-    swim:["up"], dive:["down"], slide:["right","down"], wake:["right","down"], hang:["down"]
-  };
-  function show(action,{x=540,y=54,scale=.88,progress=0}={}) {
-    // The upper route gives Momo a chance to read the world on her own.
-    // Bring back the familiar input pictures if she needs a second try.
-    if((level.lunar || level.rubyPortals || level.solar) && !shared.crown.revisiting) return;
-    // With a direction held, Down alone won't make a pillow. Show the
-    // offending key crossed out until the player lets go of it.
-    const moving=keys.right?"right":keys.left?"left":keys.up?"up":null;
-    const stop=action==="hide" && !level.rescue && !level.solar && moving && keys.down;
-    const buttons=stop ? [moving,"down"] : action==="release" && moving ? [moving] : caps[action];
-    const width=buttons.length*53+127;
-    const t=tickCount%90;
-    const tap=t>=14 && t<30, again=t>=40 && t<55;
-    const holding=(action==="hide" && (player.hidden || progress>0)) || t>=14 && t<83;
-    const release=action==="release" || action==="glide";
-    const leap=action==="leap" || action==="jump" || action==="double";
-    const second=action==="double";
+  // The one remaining key demonstration is the first log in Meadow.
+  function show(action,{x=VIEW_W/2,y=54,scale=.88}={}) {
+    if(!level.firstSteps || action!=="leap") return;
+    const t=tickCount%90, f=clamp((t-14)/62,0,1);
     ctx.save();
     ctx.lineCap=ctx.lineJoin="round";
     ctx.imageSmoothingQuality="high";
     ctx.translate(x,y);ctx.scale(scale,scale);
-    box(-width/2,-36,width,76,34,"#281730a6");
-    box(-width/2,-38,width,74,34,"#142842f2","#ffe6a4",2.5);
-    buttons.forEach((dir,i)=>{
-      const cancel=stop && i===0 || action==="release" && t>=26;
-      const pressed=!cancel && (release ? t<26 : leap && dir==="up" ? (second && i ? again : tap) : holding);
-      const k=-width/2+39+53*i;
-      key(k,0,dir,pressed);
-      if (cancel) {
-        line(k-18,17,k+18,-21,ink,9);
-        line(k-18,17,k+18,-21,"#ff6756",6);
-      } else if (release && t>=26 && t<58) rays(k,-24,-PI/2,.45);
-    });
-
-    // A stop before the flop, a spring back up after releasing Down.
-    const px=width/2-59, f=clamp((t-14)/62,0,1);
-    let pose="stand", col=0, size=59, dx=0, dy=0;
-    const dir=action==="left"?-1:1;
-    const swim=["swim","dive","wake"].includes(action);
-    if (leap) {
-      size=48;
-      // The second key lights just as she springs back up.
-      const height=a=>second ? a<.42 ? 22*sin(PI*a/.56) :
-        16*(1-a)/.58+26*sin(PI*(a-.42)/.58) : 25*sin(PI*a);
-      dx=action==="jump" ? 0 : 54*(f-.5);
-      dy=-height(f);
-      if(f>0 && f<1) pose=height(f+.01)>height(f)?"up":"down";
-      if(action!=="jump") for(let i=0;i<=10;i++) {
-        const a=i/10;
-        disc(px-27+54*a,24-height(a),1.6,gold);
-      }
-    } else if (action==="hide" || action==="brake" || action==="release") {
-      if(action==="release"?t<26:holding) {
-        pose="hide";col=action==="release" || player.hidden ? 0 : t<18 ? 2 : t<24 ? 4 : 0;
-      }
-    } else if(action==="slide") {
-      ctx.save();ctx.translate(px,0);ctx.rotate(.38);
-      line(-41,12,40,12,"#96f8ff",3);
-      actor(holding?"hide":"stand",0,54*(f-.5),12,holding?59:43);
-      ctx.restore();
-    } else if(action==="hang") {
-      line(px-37,-1,px+37,-1,gold,5);
-      ctx.save();ctx.translate(px,holding?2:-4);ctx.scale(1,holding?-1:1);
-      actor(holding?"hide":"stand",0,0,0,43);ctx.restore();
-    } else if(swim) {
-      size=46;
-      pose=action==="wake"?"hide":action==="swim"?"up":"down";
-      dy=-10+(action==="wake"?0:sin((f-.5)*PI)*12*(action==="swim"?-1:1));
-      dx=action==="wake"?34*(f-.5):0;
-      for(let i=0;i<3;i++) disc(px-34+8*i,20-(tickCount+17*i)%46,3+i,null,"#96f8ff");
-    } else {
-      pose=action==="glide" && t>=26?"glide":"run";
-      col=pose==="run"?Math.floor(t/5)%6:0;
-      dx=dir*36*(f-.5);
-    }
-    if(!swim && action!=="hang" && action!=="slide") line(px-39,25,px+39,25,"#7ee9d1",3);
-    if(action!=="hang" && action!=="slide") actor(pose,col,px+dx,24+dy,size,dir);
-    if(progress>0) box(49-width/2,30,(width-98)*Math.min(1,progress),5,3,"#8affc4");
+    box(-116,-36,233,76,34,"#281730a6");
+    box(-116,-38,233,74,34,"#142842f2","#ffe6a4",2.5);
+    key(-77,0,"right",t>=14 && t<83);
+    key(-24,0,"up",t>=14 && t<30);
+    line(19,25,97,25,"#7ee9d1",3);
+    for(let i=0;i<=10;i++) disc(31+5.4*i,24-25*sin(PI*i/10),1.6,gold);
+    const pose=f>0 && f<1 ? f<.5?"up":"down" : "stand";
+    actor(pose,0,31+54*f,24-25*sin(PI*f),48);
     ctx.restore();
   }
 

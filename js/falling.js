@@ -51,7 +51,7 @@ const Falling = (() => {
     const index=saved?.index||0;
     const [v,u]=rests[index];
     shared.drop={...art(...images),scene:retry?"retry":"opening",age:0,index,
-      camera:retry?v-183:0,zoom:1,open:0,learned:false,drift:0,charge:0,
+      camera:retry?v-183:0,zoom:1,open:0,drift:0,charge:0,
       patrols:patrols.map(([v,d])=>({v,d,aim:null,locked:false})),
       flocks:nests.map(([v,d])=>({v,d,met:false})),
       cleared:new Set(),air:0,since:-60,rebuffs:0,seal:0,spin:0,
@@ -175,7 +175,6 @@ const Falling = (() => {
   function steer(s) {
     const m=player;
     m.hidden=keys.down;
-    if(m.hidden && !s.learned)s.learned=true;
     if(m.hidden && s.open===0 && tickCount-s.since>54){
       s.since=tickCount;sound("inflate");
     }
@@ -347,19 +346,6 @@ const Falling = (() => {
   function petal(u,v,r,angle,col,a) {
     ctx.globalAlpha=a;ctx.fillStyle=col;
     ctx.beginPath();ctx.ellipse(u,v,r,r*.4,angle,0,2*PI);ctx.fill();
-  }
-  function key(u,v,a,release=false) {
-    if(!a || !shared.crown.revisiting)return;
-    ctx.save();
-    ctx.translate(u,v);
-    ctx.globalAlpha=a;
-    ctx.beginPath();ctx.roundRect(-22,-22,44,44,10);
-    ctx.fillStyle="#25183cd2";ctx.fill();
-    ctx.lineWidth=2;ctx.strokeStyle="#fff3b4";ctx.stroke();
-    stroke([[0,-11],[0,10]],"#fff8c6",4,a);
-    stroke([[-9,2],[0,11],[9,2]],"#fff8c6",4,a);
-    if(release)stroke([[-18,18],[18,-18]],"#ff735c",5,a);
-    ctx.restore();
   }
   // Rainbows of spray and silver threads on the distant falls. Anchor to
   // the gorge painting, so they keep moving when Momo rides in place.
@@ -563,8 +549,6 @@ const Falling = (() => {
         ctx.globalAlpha=1;drawGrabwellPlate(u,g.v,2);
       }
       if(!s.cleared.has(g.v))openingLight(g.mid,g.v,g.wind);
-      if(g.wind && s.air>49 && abs(y()-g.v+260)<68)
-        key(g.mid,g.v-55,(.8+.17*sin(tickCount/9))*ease(s.air,49,75),true);
     }
   }
   function hunter(s,p) {
@@ -670,7 +654,6 @@ const Falling = (() => {
       paw(u,v,1.24+.1*sin(tickCount/10),k);
       ring(u,v,71,"#4f2867",7,.58*k);
       if(s.charge) ring(u,v,71,"#fff193",7,k,s.charge/52);
-      if(!welcome && !player.hidden)key(u,v-98,.92*k);
     }
     for(let i=0;i<54;i++) {
       const f=(chance(i+68)+tickCount/143)%1;
@@ -731,10 +714,6 @@ const Falling = (() => {
     Crown.painted("airborne",pose,u,v,w,h,player.roll,player.facing);
     if(s.scene==="snag" && s.loss==="caught")
       stamp(s.net,u,v,143,143,ease(t,0,13),player.roll);
-    if(s.scene==="opening" && t>83)
-      key(u,v-78,ease(t,83,108)*(1-ease(t,149,181)));
-    if(s.scene==="fall" && !s.learned && y()<1170)
-      key(u,v-80,(1-ease(y(),1040,1170))*(.77+.21*sin(tickCount/11)));
   }
   function draw() {
     const s=shared.drop;

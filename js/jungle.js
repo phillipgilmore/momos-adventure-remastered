@@ -19,10 +19,10 @@ const Jungle = (() => {
     const paths = {
       kelp:"jungle/kelp.webp", dawn:"jungle/dawn.webp", plants:"jungle/plants.webp",
       tiger:"jungle/tiger.webp", giant:"jungle/guardian.webp", door:"jungle/arch.webp",
-      village:"leaf/village.webp", ancestor:"ruby_mine/ancestor-seated.png", mum:"leaf/mother.webp",
+      village:"leaf/village.webp", mum:"leaf/mother.webp",
       turtles:"beach/turtles.webp", weed:"sea/reef.webp", scuba:momoSheetPath("scuba")
     };
-    if (cameFrom==="falling") paths.skimmer="fall/momo.webp";
+    paths.skimmer="fall/momo.webp";
     for (let i=1;i<=8;i++) paths["rookie"+i]="sprites/rookie_r."+i+".png";
     const entries=await Promise.all(Object.entries(paths).map(async ([key,path])=>[key,await loadImage("art/"+path)]));
     return Object.fromEntries(entries);
@@ -35,7 +35,7 @@ const Jungle = (() => {
       art, plain:momoSheet, phase:save ? "walk" : fall ? "fall" : "swim",
       age:0, leaves:0, bow:0, pulse:0, slipped:false, waveMet:false, greeted:false,
       guardPassed:false, memories:0, revealed:false, rest:-1, flight:false, echo:0,
-      path:false, release:0, remind:0, x:0, y:0, grace:0, jumpBuffer:0, ...save
+      path:false, release:0, x:0, y:0, grace:0, jumpBuffer:0, ...save
     };
     if (fall) {
       s.pads=[320,695,route().lotus];
@@ -71,7 +71,7 @@ const Jungle = (() => {
     s.phase=name;
     s.startX=cx();
     s.startY=feet();
-    s.age=s.bow=s.remind=s.grace=s.jumpBuffer=0;
+    s.age=s.bow=s.grace=s.jumpBuffer=0;
     player.hidden=false;
     player.speed=player.jumpHeight=player.downwardForce=0;
     jumpHeld=keys.up;
@@ -312,7 +312,11 @@ const Jungle = (() => {
       case "warning":
         if (t===93) { burst(1830,r.water-70); sing(2,0); }
         if (t===161) burst(1220,r.water,"#93eeff");
-        if (t===224) { phase("walk"); remember(1460,r.water); }
+        if (t===224) { phase("recall"); sing(0,1); }
+        break;
+      case "recall":
+        if(t===115) sing(2);
+        if(t===195) {phase("walk");remember(1460,r.water);}
         break;
       case "greet":
         if (t>=83) {
@@ -340,7 +344,6 @@ const Jungle = (() => {
         if (t===54) {
           phase("walk");
           s.flight=false;
-          s.remind=100;
         }
         break;
       }
@@ -352,7 +355,6 @@ const Jungle = (() => {
           remember(boughX(s.rest),feet(),s.rest);
           burst(cx(),feet()-36);
           sing(1,2,3,4);
-          s.remind=170;
         }
         break;
       case "known":
@@ -393,7 +395,7 @@ const Jungle = (() => {
     }
     const water=inPool();
     const look=s.phase==="bless" ? ease((s.age-64)/81)*ease((266-s.age)/59) : 0;
-    const left=s.phase==="warning" ? 1100 : mix(cx()-(water ? 500 : 346),route().doorway-860,look);
+    const left=["warning","recall"].includes(s.phase) ? 1100 : mix(cx()-(water ? 500 : 346),route().doorway-860,look);
     const top=water ? feet()-370 : restHeight()-505;
     const toX=clamp(left,0,collision.width-VIEW_W);
     const toY=clamp(top,0,collision.height-VIEW_H);
@@ -455,6 +457,11 @@ const Jungle = (() => {
     ctx.save();
     ctx.translate(x,y); ctx.scale(scale,scale);
     ctx.lineCap="round";
+    if(!shared.crown.lower) {
+      light(0,0,56,lilac,.57);
+      for(let i=0;i<3;i++) Crown.prism(ctx,(i-1)*14,i===1?-5:5,i===1?17:12,(i-1)*.72,i!==1 || i>=count);
+      ctx.restore();return;
+    }
     light(0,0,56,gold,.45);
     path("#ffe799",2,[0,19,0,-1]);
     for (let i=0;i<3;i++) {
@@ -735,7 +742,7 @@ const Jungle = (() => {
       const leave=greet ? ease((t-35)/48) : s.greeted ? 1 : 0;
       if (warn) intruder(t);
       if (warn && t>92 && t<154) callWave(1820-9*(t-92),y,1-ease((t-120)/34));
-      const pose=lunge>0 || leave>0 ? 2 : greet || warn && t>180 ? 1 : 0;
+      const pose=lunge>0 || leave>0 ? 2 : greet || warn && t>180 || s.phase==="recall" && t>110 || s.bow>15 ? 1 : 0;
       spirit(2020-112*lunge+251*leave,y-75*lunge-225*leave,222,pose,leave>0,1-leave);
       if (s.phase==="walk" && s.leaves===3 || greet) blossom(r.greeting,y,s.bow/46,s.greeted || greet);
     }
@@ -847,7 +854,7 @@ const Jungle = (() => {
       const py=y+sin(a)*(196+sin(i*58)*14);
       star(px,py,2+i%6,"#ffd9fe",.58+.4*sin(i+t*.076));
     }
-    const older=second ? s.art.mum : s.art.ancestor;
+    const older=s.art.mum;
     const p=ease((t-28)/70);
     const shift=sin(t*.032)*6;
     ctx.save();
@@ -856,7 +863,9 @@ const Jungle = (() => {
       ctx.translate(x-186,y-54+shift);
       ctx.scale(-1,1);
       ctx.drawImage(older,89,0,482,612,-103,-127,201,255);
-    } else ctx.drawImage(older,x-318,y-168+shift,237,251);
+    } else {
+      Constellation.zebra(x-193,y+99+shift,231,{bow:.63*sin(PI*ease((t-67)/102))});
+    }
     ctx.restore();
     // In the old promise the foal takes a ride. In Momo's own memory the
     // guardian is still a cub, wearing the same mark as the giant ahead.
@@ -868,7 +877,18 @@ const Jungle = (() => {
     const babyY=mix(y+43+shift,catY-145,ride)-60*sin(PI*ride);
     spirit(catX,catY,second ? 158 : 224,ride===1 ? 2 : p>.78 ? 1 : 3,false,fade);
     light(babyX,babyY,120,lilac,fade*p);
-    visionZebra(babyX,babyY,1.02-.29*ride,ride>.5,p);
+    if(second) {
+      // An actual memory here at home. The same child stands up to be seen.
+      const down=t<106, w=down?144:107;
+      const box=down?[41,797,547,262]:[104,114,416,436];
+      const h=w*box[3]/box[2];
+      sprite(s.art.skimmer,box,babyX,babyY+51-h/2,w,h);
+      if(t>108) PictureCue.heart(babyX+62,babyY-65,14,ease((t-108)/24));
+    } else {
+      const spring=ease((t-160)/61);
+      Constellation.zebra(babyX+183*spring,babyY+48-104*sin(spring*PI),123-18*ride,
+        {young:true,leap:sin(PI*ride)+sin(PI*spring),alpha:p});
+    }
     const thread=ease((t-87)/69);
     if (thread>0) {
       path("#ffeec9",2.6,[x-196,y+75,x-64,y+189,x+7,y+20,x+128,y+70]);
@@ -882,44 +902,36 @@ const Jungle = (() => {
     ctx.restore();
   }
 
-  // The tiger acts out the bow and the visions tell their own stories.
-  // Keep help near its target. A second tap matters only after a memory.
-  function cues() {
-    const s=state(), r=route(), x=cx();
-    if (tickCount<123) {
-      ctx.save();
-      ctx.globalAlpha=ease(tickCount/24)*(1-ease((tickCount-90)/33));
-      ctx.font="bold 45px Georgia"; ctx.textAlign="center";
-      ctx.shadowColor="#061338"; ctx.shadowOffsetY=3; ctx.shadowBlur=9;
-      ctx.fillStyle="#fff6d4"; ctx.fillText(level.name,540,105);
-      ctx.restore();
-    }
-    const coach=(action,progress=0,at=540)=>PictureCue.show(action,{x:at,y:615,progress});
-    if (s.phase==="swim" && tickCount>125) {
-      const target=s.leaves===2 ? r.lotus : opening(r.currents[s.leaves]);
-      if (Math.abs(target-x)<95) coach("swim");
-      else coach(target<x?"left":"run");
-    } else if (s.phase==="known" && s.age>80) {
-      // The gesture reverses here. Let go and let her stripes show.
-      if(keys.down || !still()) coach("release");
-    } else if (s.phase==="walk") {
-      const bow=(at,duration)=>{
-        const near=Math.abs(x-at)<86;
-        coach(near?"hide":x<at?"run":"left",s.bow/duration,clamp(at-s.x,119,961));
-      };
-      if (!s.greeted) bow(r.greeting,46);
-      else if (!s.guardPassed) {
-        if (s.slipped || !s.pulse) coach("run");
-        else if (waveX()-x<352 || player.hidden) coach("hide");
-      } else if (s.memories<2 && s.rest===r.memories[s.memories]) {
-        bow(boughX(s.rest),31);
-      } else if (x>=r.shrine) {
-        if (!s.revealed) bow(r.altar,50);
-        else if (x<r.doorway) coach("run");
-      } else if (s.age<s.remind || (s.memories===2 && !s.path && x>boughX(r.memories[1]))) {
-        coach(s.memories?"double":"leap");
+  // This time Momo already knows. The first image is a true memory,
+  // and the living tiger echoes its last pose before control returns.
+  function recall(s) {
+    Meadow.revelations.thought(s,(_,t)=>{
+      const bow=ease((t-42)/34), answer=ease((t-83)/32);
+      const low=bow>.74;
+      const w=low?222:175,box=low?[625,866,621,287]:[706,50,504,563];
+      const h=w*box[3]/box[2];
+      sprite(s.art.mum,box,-132,108-h/2,w,h,true,low?0:.14*bow);
+      spirit(137,115,207,answer>.5?1:0);
+      if(answer>0) {
+        light(0,-10,69,teal,.59*answer);
+        PictureCue.heart(0,-13-43*answer,17,answer);
       }
-    }
+    },13,162,{kind:"memory",x:VIEW_W/2,y:243,tail:365,size:1.04,
+      backdrop:()=>{
+        ctx.save();ctx.globalAlpha*=.54;
+        ctx.drawImage(s.art.dawn,-385,-211,768,412);
+        ctx.restore();
+        oval(0,110,309,18,"#1d456390","#89fff6",2);
+      }});
+  }
+  function openingTitle() {
+    if(tickCount>=123) return;
+    ctx.save();
+    ctx.globalAlpha=ease(tickCount/24)*(1-ease((tickCount-90)/33));
+    ctx.font="bold 45px Georgia";ctx.textAlign="center";
+    ctx.shadowColor="#061338"; ctx.shadowOffsetY=3; ctx.shadowBlur=9;
+    ctx.fillStyle="#fff6d4";ctx.fillText(level.name,VIEW_W/2,105);
+    ctx.restore();
   }
 
   function draw() {
@@ -962,11 +974,21 @@ const Jungle = (() => {
       Crown.painted("airborne",flat?2:s.leaves?1:0,x,y,w,h,angle);
     } else drawMomo(v);
     if (s.phase==="vision") vision();
+    if (s.phase==="recall") recall(s);
+    if (s.phase==="known" && s.age>65 && player.hidden) {
+      // The giant waits for her to rise. Her upright reflection already
+      // reaches the mark, then dissolves when the real Momo stands.
+      ctx.save();
+      ctx.globalAlpha=.47*ease((s.age-65)/37);
+      ctx.globalCompositeOperation="lighter";
+      PictureCue.actor("stand",0,cx()-v.x,feet()-v.y,131,player.facing);
+      ctx.restore();
+    }
     if (s.phase==="home") {
       ctx.fillStyle="rgba(255,249,199,"+ease(s.age/92)+")";
       ctx.fillRect(0,0,VIEW_W,VIEW_H);
     }
-    cues();
+    openingTitle();
     ctx.restore();
   }
   return {load,begin,tick,draw,floor};

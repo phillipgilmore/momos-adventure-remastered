@@ -28,19 +28,23 @@ On the downhill run, clear one more rake, tuck in for the scanner, then jump to 
 
 | The carved pair | The lost foal |
 | --- | --- |
-| ![Gold light connects the mother and foal to Momo](ancestor.webp) | ![Momo turns back for the little echo](echo.webp) |
+| ![Starlight connects the ancestral pair to Momo](ancestor.webp) | ![Momo turns back for the little echo](echo.webp) |
 
-Three memories cross the bridge. Get low with the little foal, leap with her, then turn back and lie beside her when she’s frightened. You can also stop to comfort her the first time you see her curled up. Watch who carries her to safety.
+Three prisms block the bridge. The foal in the crystal shows what she needs. Get low with the little foal, leap with her, then turn back and lie beside her when she’s frightened. You can also stop to comfort her the first time you see her curled up. Watch who carries her to safety.
 
-The foal will follow Momo and turn aside a Warden or an incoming shot. The gold leaf on the loose ruby marks a chance to bring her back.
+As the constellations show the tiger accepting the foal, a ruby leaf settles into Momo’s crystal crown. This belongs to Momo’s own journey and follows her through either portal. The three silver fragments from the optional passages unlock a separate gift.
+
+![The crystal zebra and tiger share a crest above the geode](promise.webp)
+
+The foal follows Momo and can turn aside a Warden or an incoming shot. The crystal above the loose ruby marks a chance to bring her back.
 
 ## Two ways home
 
 ![The sun and waves at the end of the catwalk](fork.webp)
 
-- Walk onto the disc at the end of the catwalk. It descends toward the waves and the **Earth** gate. Stay flat in the moving light until it turns green. Take the lower passage to the Beach.
+- Walk onto the disc at the end of the catwalk. It descends toward the waves and the **Earth** gate. Stay flat in the moving light until it turns green. Take the lower passage and jump over the Earth Warden during his low pass. Touching him even while his pack recharges can still cost Momo her shield or end the run. The gate opens onto the Beach.
 - Jump across the disc toward the **Sun** symbol. Use the loose ruby to cross the gap. Rest on it to call the foal back, then time the last jumps between the Warden’s shots and the cycling beams.
 
 ## Verification
 
-Run `node tools/check_ruby.cjs` with the remaster served at `http://127.0.0.1:8765/remaster/` or pass the URL as the first argument. Set `CHROMIUM_PATH` to use a system Chromium. The test drives normal controls through both exits. It also checks the unstable gems, live curtain, rake, full crane swing, scanner, basket gap, drill strike and retry, memories, backtracking at the fork and shield recharge.
+Run `node tools/check_ruby.cjs` with the remaster served at `http://127.0.0.1:8765/remaster/` or pass the URL as the first argument. Set `CHROMIUM_PATH` to use a system Chromium. The test drives normal controls through both exits. It also checks the unstable gems, live curtain, rake, full crane swing, scanner, basket gap, drill strike and retry, the crystal crown, backtracking at the fork and shield recharge.

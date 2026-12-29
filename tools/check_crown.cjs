@@ -67,7 +67,7 @@ async function check() {
         Object.assign(shared.home,{film:970,launch:{camera:0,x:7000,y:470}});
         advance(110);
         expect(Crown.count()===leaves,"Changed before the embrace");
-        advance(210);
+        advance(210+Procession.length);
         expect(endState==="win","Missing ending");
       }
       await startLevel("volcano");
@@ -146,7 +146,7 @@ async function check() {
       reunion(8);
       expect(Crown.count()===9,"Missing last leaf");
       document.getElementById("ending-replay").click();
-      advance(1290);
+      advance(1290+Procession.length);
       expect(Crown.count()===9 && endState==="win","Replaying changed the crown");
 
       // Skip the upper levels' platforming but exercise every transition,
@@ -156,19 +156,25 @@ async function check() {
         await startLevel("ice");
         for(const id of ["moon","moonBase","ruby",...(sky ? ["sun","cloud","falling"] : ["beach","sea"]),"jungle"]) {
           const exit=sky && id==="sun" ? "blue" : "win";
+          if(levelId==="ruby") {
+            Object.assign(shared.geode,{scene:"promise",age:202});
+            advance(4);
+            expect(shared.crown.ruby,"No crystal at the shrine");
+          }
           finish(exit);
           await next(id,2,exit);
           expect(!Crown.eligible(),"Upper route resumed collecting");
+          expect(shared.crown.ruby===!["moon","moonBase","ruby"].includes(id),"Unexpected crystal status");
         }
         approachGate();
         await next("home",2);
         reunion(2);
-        expect(Crown.count()===2,"Moon trip changed in the finale");
+        expect(Crown.count()===2 && shared.crown.ruby && !shared.crown.lower,"Moon trip changed in the finale");
       }
       showTitle();
       await startLevel("meadow");
       expect(!Crown.count(),"A new game inherited the old crown");
-      return "Nine leaves, retry and reunion replay passed. Both Moon routes kept two leaves.";
+      return "Nine leaves, retry and reunion replay passed. Both Moon routes kept the ruby to the portrait.";
     }));
     if(errors.length) throw Error(errors.join("\n"));
   } finally {await browser.close();}

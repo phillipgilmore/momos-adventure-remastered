@@ -1104,22 +1104,31 @@ function tickMineWarden(e) {
 // A pack has a vertical beat of its own. In the vault the gravity lane also
 // nudges the Warden's patrol toward the ceiling or floor.
 function flyGateWarden(e, x, y, unstable = false) {
-  const pace = unstable ? 4.2 : e.galleryPursuer ? 3.4 : 2.25;
+  const pace = unstable ? 4.2 : e.galleryPursuer ? 3.7 : 2.9;
   const nextX = e.x + clamp(x - e.x, -pace, pace);
   const climb = unstable ? 3.4 : e.solar ? 2.1 : 1.45;
   const nextY = e.y + clamp(y - e.y, -climb, climb);
   const clear = function (px, py) {
-    return !solidAt(px + 5, py + 3) && !solidAt(px + e.w - 5, py + 3) &&
-      !solidAt(px + 5, py + e.h - 1) && !solidAt(px + e.w - 5, py + e.h - 1);
+    const top=py-e.pad.top+9, soles=py+e.h+e.pad.bottom-1;
+    for(const foot of [px+5,px+e.w-5]) {
+      if(solidAt(foot,top) || solidAt(foot,py+e.h/2) || solidAt(foot,soles)) return false;
+    }
+    return true;
   };
   if (clear(nextX, e.y)) e.x = nextX;
+  else if (nextX!==e.x && clear(e.x,e.y-climb) && solidAt(nextX+(nextX>e.x?e.w-5:5),e.y+e.h+e.pad.bottom-1)) {
+    // Raise the pack above the next tread instead of pressing into its riser.
+    e.y-=climb;
+    e.thrusting=true;
+    return;
+  }
   if (clear(e.x, nextY)) e.y = nextY;
   e.thrusting = true;
 }
 
 function tickWardenBurnout(e) {
   if (!e.burnout) {
-    if (e.solar ? e.laserShots < 2 : e.packHeat < 246) return false;
+    if (e.solar ? e.laserShots < 3 : e.packHeat < 405) return false;
     e.burnout = e.solar ? 106 : 121;
     e.windup = 0;
     e.recover = 0;
@@ -1142,8 +1151,14 @@ function tickWardenBurnout(e) {
   } else {
     e.thrusting = false;
     e.pose = 4;
-    walk(e);
-    if (e.downwardForce === 0 && onGround(e)) e.burnout -= 1;
+    // The harness is the flight pivot. Settle on the painted boots
+    // during a recharge and keep the body dangerous on the ground.
+    const soles=e.y+e.h+e.pad.bottom;
+    const feet=footXs(e);
+    let floor=Math.floor(soles);
+    while(floor<soles+5 && !feet.some(x=>solidAt(x,floor))) floor++;
+    e.y=floor-e.h-e.pad.bottom;
+    if(feet.some(x=>solidAt(x,floor))) e.burnout--;
   }
   if (e.burnout === 0) {
     e.packHeat = 0;
@@ -1161,14 +1176,23 @@ function tickGateWarden(e) {
     e.windup = 0;
   }
   if (e.net) tickGuardNet(e);
-  if (endState || e.gone || tickWardenBurnout(e)) return;
+  if (endState || e.gone) return;
+  if (tickWardenBurnout(e)) {
+    if (!restricted) catchMomo(e);
+    return;
+  }
   const dx = player.x + player.w / 2 - (e.x + e.w / 2);
   const dy = player.y + player.h / 2 - (e.y + e.h / 2);
   const alerted = galleryGuard && shared.galleryAlarm;
-  const sight = alerted ? 460 : e.solar ? 345 : 310;
+  const sight = alerted ? 525 : e.solar ? 395 : 370;
   const sees = !restricted && clearGrabwellSight(e, dx, dy, sight, e.solar ? 210 : 170);
   const rally = grabwellRally(e, 190);
-  if (!e.solar && e.thrusting) e.packHeat += 1;
+  // A distant patrol was exhausting its pack while Momo was still
+  // solving prisms. Only a pursuit or a committed attack costs charge.
+  if (!e.solar && e.thrusting) {
+    if (sees || e.windup || e.recover) e.packHeat++;
+    else e.packHeat=Math.max(0,e.packHeat-2);
+  }
   const previousX = e.x;
   e.speed = 0;
   e.pose = 0;
@@ -1189,9 +1213,9 @@ function tickGateWarden(e) {
       const laneBias = span > 140 ? Math.sign(field) * span * 0.12 : 0;
       const patrolY = (e.airTop + e.airBottom) / 2 + Math.sin(tickCount / 60 + e.homeX / 113) * span * 0.43 + laneBias;
       const targetY = sees || e.galleryPursuer ? player.y - (e.solar ? 32 : 52) : patrolY;
-      const pace = sees ? (e.solar ? 2.25 : 1.8) : galleryGuard ? 1.3 : 0.95;
-      // Keep a firing gap. Close targets prompt a retreat instead of a dive into Momo.
-      const direction = !sees || Math.abs(dx) > 175 ? e.facing : Math.abs(dx) < 80 ? -e.facing : 0;
+      const pace = sees ? (e.solar ? 2.9 : 2.65) : galleryGuard ? 1.3 : 0.95;
+      // Close to firing range, then hold position for the cast.
+      const direction = !sees || Math.abs(dx) > 75 ? e.facing : 0;
       const targetX = e.galleryPursuer && !sees
         ? player.x - 125 : !sees && rally ? grabwellSearchX(e, rally) : e.x + direction * pace;
       flyGateWarden(e, clamp(targetX, e.postLeft, e.postRight), clamp(targetY, e.airTop, e.airBottom));
@@ -1214,7 +1238,7 @@ function tickGateWarden(e) {
       launchGuardNet(e);
       if (e.solar) e.laserShots += 1;
       else e.packHeat += 18;
-      e.netCooldown = e.solar ? 82 : 122;
+      e.netCooldown = e.solar ? 75 : 98;
       e.recover = e.solar ? 18 : 48;
       e.pose = 4;
     }
@@ -1524,7 +1548,7 @@ const ENEMIES = {
         ctx.restore();
       }
       if (e.burnout) {
-        const x=e.x+e.w/2-view.x, y=e.y-view.y-22;
+        const x=e.x+e.w/2-view.x, y=e.y-view.y-e.pad.top-22;
         ctx.save();
         ctx.fillStyle="#292036";ctx.fillRect(x-17,y-9,34,18);
         ctx.fillStyle="#ffdd9e";ctx.fillRect(x+17,y-4,4,8);
@@ -1533,7 +1557,7 @@ const ENEMIES = {
         ctx.fillRect(x-14,y-6,28*charge,12);
         ctx.restore();
       } else if (e.windup > 0) {
-        const x=e.x+e.w/2-view.x, y=e.y-view.y-21;
+        const x=e.x+e.w/2-view.x, y=e.y-view.y-e.pad.top-21;
         PictureCue.rays(x,y,-Math.PI/2,.77);
         drawGrabwellCall("!",e,view);
       }
@@ -2084,7 +2108,7 @@ function drawMomo(view, sheet = momoSheet) {
 // ---------------------------------------------------------------- screens
 
 function hideScreens() {
-  ["title", "modal", "banner", "soundtrack", "levels", "ending"].forEach(function (id) {
+  ["title", "modal", "banner", "soundtrack", "levels", "ending", "parade-skip"].forEach(function (id) {
     document.getElementById(id).classList.add("hidden");
   });
 }
@@ -3174,28 +3198,6 @@ function drawMineLiftDeck(x, y, width, height, distant = false) {
   ctx.restore();
 }
 
-function visionZebra(x, y, scale, mirror, opacity) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(mirror ? -scale : scale, scale);
-  ctx.globalAlpha *= opacity;
-  ctx.lineJoin = "round";
-  paintMineFacet([[-60, 38], [-52, 1], [-30, -6], [6, -3], [20, -27], [19, -47],
-    [26, -62], [31, -48], [41, -60], [42, -43], [58, -31], [68, -20], [62, -10],
-    [42, -12], [31, 7], [38, 46], [27, 46], [20, 27], [-20, 28], [-24, 48],
-    [-36, 48], [-31, 26], [-46, 24], [-48, 45], [-59, 45]], "#c4a4de", "#f8ddff", 1.5);
-  for (const stripe of [
-    [[-49, 0], [-40, -4], [-34, 21], [-43, 18]],
-    [[-25, -5], [-14, -4], [-10, 26], [-19, 27]],
-    [[1, -3], [12, -9], [16, 21], [7, 25]],
-    [[18, -22], [25, -36], [35, -30], [27, -16]],
-    [[31, -46], [43, -42], [48, -36], [37, -38]],
-    [[37, -18], [55, -20], [59, -15], [42, -13]]
-  ]) paintMineFacet(stripe, "#604b83");
-  disc(48, -32, 2.2, "#352444", ctx.globalAlpha);
-  ctx.restore();
-}
-
 function rubyFallY(b, st) {
   return b[1] + 0.45 * (tickCount - st.fallenAt) ** 2;
 }
@@ -3979,7 +3981,7 @@ function tickGalleryChase() {
       if (enemy.homeX < chase.gate) return false;
       const dx = player.x + player.w / 2 - (enemy.x + enemy.w / 2);
       const dy = player.y + player.h / 2 - (enemy.y + enemy.h / 2);
-      const range = player.hidden ? 105 : Math.sign(dx) === enemy.facing ? 500 : 260;
+      const range = player.hidden ? 250 : Math.sign(dx) === enemy.facing ? 520 : 350;
       return clearGrabwellSight(enemy, dx, dy, range, 190);
     });
     if (!observer) return;
@@ -3988,13 +3990,13 @@ function tickGalleryChase() {
     shared.galleryAlarm = { since: tickCount };
   }
   const alarm = shared.galleryAlarm;
-  if (!alarm.pursuer && tickCount - alarm.since >= 155 && player.x >= chase.gate + 135) {
+  if (!alarm.pursuer && tickCount - alarm.since >= 115 && player.x >= chase.gate + 135) {
     const x = chase.gate + 36;
     let floor = player.y + player.h < chase.high + 100 ? chase.high : chase.low;
     while (floor > 0 && solidAt(x, floor - 1)) floor -= 1;
     while (floor < collision.height && !solidAt(x + 16, floor)) floor += 1;
     if (floor >= collision.height) return;
-    const pursuer = makeEnemy(["gateWarden", x, floor - 52, chase.gate + 22,
+    const pursuer = makeEnemy(["gateWarden", x, floor - 82, chase.gate + 22,
       x + 1360, "earth", chase.high - 150, chase.low - 45]);
     pursuer.galleryPursuer = true;
     enemies.push(pursuer);
@@ -4484,26 +4486,13 @@ function paintWorld() {
   if (level.lights) drawLights(view);
   drawScenery(view, true);
   ctx.restore();
-  if (level.rubyPortals) Ruby.vision();
+  if (level.rubyPortals) Ruby.vision(view,zoom);
   if (level.beachIntro) Beach.cues();
   else if (level.rescue) Sea.cues();
   else if (level.caldera) Volcano.revelation(view);
   else if (level.glacier) IceWorld.cues(view);
   else if (level.cavern) Cavern.revelation(view);
-  else if (shuttle) {
-    const x=player.x+player.w/2;
-    // The rake's amber arrow marks the instant to jump. Stay tucked
-    // through a scanner or a lookout's inspection, even if the cart stops.
-    if (shuttle.basketDock && shuttle.right-shuttle.x<22) PictureCue.show("leap");
-    else if (shuttle.transfer && shuttle.right-shuttle.x<100) PictureCue.show("jump");
-    else if (shuttle.speed>0 && level.oreSorters.some(rake=>rake.x-x<=137 && rake.x-x>20))
-      PictureCue.show("jump");
-    else if (level.mineScanners.some(lamp=>lamp.x>x-player.w/2 && lamp.x-x<282) ||
-      shared.mineInspections.some(i=>i.cart===shuttle && i.x-x<185 && i.x-x>-64))
-      PictureCue.show("hide");
-  }
-  else if (shared.geode) Ruby.cues();
-  else if (tickCount<110) drawLabel(level.name);
+  else if (!shared.geode && tickCount<110) drawLabel(level.name);
 }
 
 function drawLabel(text) {
@@ -4652,7 +4641,7 @@ window.addEventListener("keydown", function (event) {
     startLevel(LEVEL_ORDER[(at + step + LEVEL_ORDER.length) % LEVEL_ORDER.length]);
     return;
   }
-  if (endState && event.target instanceof HTMLButtonElement) return;
+  if ((endState || event.target.id==="parade-skip") && event.target instanceof HTMLButtonElement) return;
   const name = keyMap[event.code];
   if (!name) return;
   keys[name] = true;

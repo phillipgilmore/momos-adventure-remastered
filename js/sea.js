@@ -728,7 +728,7 @@ const Sea = (() => {
   }
 
   function cues() {
-    const s=shared.sea, w=active(), x=xMid();
+    const s=shared.sea;
     if (s.scene) {
       const h=26*ease(s.age/18);
       ctx.fillStyle="#101a32";
@@ -743,23 +743,6 @@ const Sea = (() => {
       ctx.font="bold 40px Georgia";ctx.fillStyle="#fff9df";
       ctx.fillText(level.name,VIEW_W/2,93);
       ctx.restore();
-    } else if (!s.captured && x<525) PictureCue.show("swim");
-    else if (!s.captured && x<948 && !s.cover) PictureCue.show("dive");
-    else if (w && x>w.kelp-380) {
-      // The brass ring itself brightens once the hatchling is through.
-      if (s.pipe===1) {
-        const dx=w.x-x, dy=ringY(w)-yMid();
-        if (Math.hypot(dx,dy)>=ringRadius) {
-          if (Math.abs(dx)>30) PictureCue.show(dx>0?"run":"left");
-          else PictureCue.show(dy<0?"swim":"dive");
-        }
-      } else if (x>w.kelp+85) PictureCue.show("left");
-      else if (x>=w.kelp-85) PictureCue.show(s.cover===w.kelp?"hide":"dive",{progress:s.pipe});
-    } else if ((x>2210 && x<2810 || x>4430 && x<5000) && yMid()<350) PictureCue.show("dive");
-    else if (s.freed===2 && x>9020) PictureCue.show("swim",{y:615});
-    else if (s.freed===2 && !s.riding) {
-      const gap=yMid()-wake(x);
-      PictureCue.show(Math.abs(gap)<96?"wake":gap>0?"swim":"dive");
     }
   }
   return {load,begin,creatures,swim,story,step,landscape,foreground,cues};

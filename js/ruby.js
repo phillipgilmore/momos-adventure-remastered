@@ -12,7 +12,7 @@ const Ruby = (() => {
   const stations=[
     {x:8970,steps:["hide"],light:rose},
     {x:9530,steps:["jump"],light:mint},
-    {x:10115,steps:["left","hide"],light:gold}
+    {x:10115,steps:["left","hide"],light:violet}
   ];
   const fence=1110, chargeTime=18;
   const files={
@@ -22,8 +22,8 @@ const Ruby = (() => {
     drill:"ruby_mine/breach.webp", ruby:"ruby_mine/ruby.png", cart:"ruby_mine/ore-cart.png",
     motor:"ruby_mine/borer.webp", skip:"ruby_mine/skip.webp",
     sun:"cloud/sunset.webp", earth:"beach/lagoon.webp",
-    cub:"jungle/tiger.webp", child:"fall/momo.webp",
-    family:"leaf/reunion.webp", gear:"lunar/gear.webp"
+    cub:"jungle/tiger.webp",
+    gear:"lunar/gear.webp"
   };
   async function load() {
     const art={};
@@ -71,7 +71,11 @@ const Ruby = (() => {
       if(t>=122) s.scene=null;
     } else if(s.scene==="promise") {
       if(t===1) sound("lunar/reveal");
-      if(t===117) sound("meadow/answer");
+      if(t===117) sound("lunar/echo");
+      if(t===205) {
+        shared.crown.ruby=true;
+        sound("cave/chime");
+      }
       if(t>=224) s.scene=null;
     } else if(s.scene==="gate") {
       if(t===1) sound("lunar/echo");
@@ -251,8 +255,8 @@ const Ruby = (() => {
     }
     if(!rubyStorySeen.arrival || s.songs===stations.length) return;
     const next=stations[s.songs], dx=next.x-center();
-    // In the last memory the smaller foal gets left behind. Go back for
-    // her and flatten beside her, just as Mum did for Momo.
+    // In the last prism the smaller foal gets left behind. Go back for
+    // her and flatten beside her to complete the chord.
     const lost=s.songs===2;
     if(lost && Math.abs(dx-210)<39 && player.hidden) {
       // A player who notices her straight away needn't walk past first.
@@ -293,14 +297,13 @@ const Ruby = (() => {
     return false;
   }
 
-  // The foal takes the first net for Momo. It melts into the same gold
-  // leaf the player saw in the village, then the Wardens are live again.
+  // One pulse of the foal’s shield. A quiet ruby can restore it.
   function deflect(e) {
     const s=state();
     if(!rubyStorySeen.promise || e.homeX<level.galleryChase.gate || (s.spent && !s.ward)) return false;
     if(!s.spent) {
       s.spent=true;s.ward=98;
-      spray(center(),feet()-23,"#ffe079");
+      spray(center(),feet()-23,"#ff82bb");
       sound("lunar/echo");
     }
     e.net=null;
@@ -317,6 +320,7 @@ const Ruby = (() => {
   }
   function zoom() {
     const s=state();
+    if(s.scene==="promise") return 1+.28*ease((s.age-145)/50)*(1-ease((s.age-201)/23));
     if(s.scene==="gate") return 1+.52*ease((s.age-10)/103);
     if(s.scene==="freight") return 1+.23*(1-ease((s.age-60)/62));
     return 1-.16*reveal()-.24*atFork();
@@ -342,7 +346,7 @@ const Ruby = (() => {
       view.y=mix(view.y,s.gate.y-view.h/2,p);
     }
     const dt=tickCount-s.lastDraw;
-    s.camera=s.camera==null ? view.y : mix(s.camera,view.y,1-.885**dt);
+    s.camera=s.camera==null || s.scene==="promise" ? view.y : mix(s.camera,view.y,1-.885**dt);
     s.lastDraw=tickCount;
     view.y=clamp(s.camera,-195,collision.height-view.h);
     if(s.impact!==null && center()<8300) {
@@ -381,10 +385,7 @@ const Ruby = (() => {
     ctx.restore();
   }
   function leaf(x,y,size,angle) {
-    ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(size,size);
-    ctx.beginPath();ctx.moveTo(-13,0);ctx.quadraticCurveTo(-4,-13,14,-2);
-    ctx.quadraticCurveTo(2,11,-13,0);ctx.fillStyle="#ffe38b";ctx.fill();
-    stroke(-15,2,9,-2,1.6,"#c87230");ctx.restore();
+    Crown.prism(ctx,x,y,15*size,angle);
   }
   function shimmer(x,y,r,c,t=tickCount) {
     light(x,y,r,c,.52+.08*sin(t/12));
@@ -775,7 +776,7 @@ const Ruby = (() => {
         cord(kiss,brow,center()-view.x,feet()-view.y-33,f);
         const u=mix(kiss,center()-view.x,f);
         const v=mix(brow,feet()-view.y-33,f)+36*sin(f*PI);
-        light(u,v,63,gold,.74);leaf(u,v,1.2,-f*7);
+        light(u,v,63,rose,.74*ctx.globalAlpha);leaf(u,v,1.2,-f*7);
         ctx.restore();
       }
     }
@@ -1051,18 +1052,11 @@ const Ruby = (() => {
   }
 
 
-  // The young echo is drawn from Momo's own poses, through a blue crystal
-  // silhouette. The leaf on its forehead survives the change of shape.
+  // The companion is the same crystal foal from the pact. Its posture
+  // shows what it needs here, even on the first trip to the mine.
   function foal(x,y,w,pose,dir=-1,alpha=.88) {
-    const frameBox=[[104,114,416,436],[682,111,486,454],[41,797,547,262]][pose];
-    const h=w*frameBox[3]/frameBox[2];
-    ctx.save();ctx.globalAlpha=alpha;
-    light(x,y-h*.43,w,mint,.54*alpha);
-    ctx.globalCompositeOperation="source-over";
-    frame(state().art.child,frameBox,x,y,w,dir);
-    light(x,y-h*.4,w*.6,mint,.22*alpha);
-    leaf(x+dir*w*.16,y-h*.84,w/222,-dir*.65);
-    ctx.restore();
+    light(x,y-w*.36,w,mint,.54*alpha);
+    Constellation.zebra(x,y,w,{young:true,dir,alpha,pillow:pose===2,leap:pose===1?.85:0});
   }
   function runes(x,y,size,color,p) {
     ctx.save();ctx.translate(x,y);ctx.scale(size,size);ctx.rotate(tickCount*.004);
@@ -1103,13 +1097,13 @@ const Ruby = (() => {
       if(open) {
         leaf(x,y-31+4*sin(t/12),1.23,-.58);
         if(i===s.songs-1 && i<2 && t-s.rang<107) {
-          // Mum demonstrates the same lesson in a brief living memory.
+          // The constellation answers with the gesture the player just made.
           const f=(t-s.rang)/107,a=ease(f*6)*ease((1-f)*4);
-          const u=x+62+f*195,v=y-142-29*f;
+          const u=x+62+f*195,v=y-43-93*sin(f*PI)*i;
           ctx.save();ctx.globalAlpha=a;
-          light(u,v-66,140,gold,.7);
-          frame(s.art.family,i===0?[15,145,611,382]:[639,28,615,521],u,v,178);
-          PictureCue.heart(u,v-127-f*28,13,a);
+          light(u,v-76,146,violet,.6*a);
+          Constellation.zebra(u,v,161,{bow:i?0:sin(f*PI),leap:i?sin(f*PI):0});
+          Constellation.stars([[-63,-144],[-17,-161],[11,-140],[55,-170]].map(([dx,dy])=>[u+dx,v+dy]),f*5);
           ctx.restore();
         }
         continue;
@@ -1131,23 +1125,14 @@ const Ruby = (() => {
         foal(u+fret,y-3,73,2,1);
         if(s.waiting) {
           const h=1-s.held/20;
-          light(u,y-23,66,gold,.38);
+          light(u,y-23,66,rose,.38);
           for(const d of [-1,1]) stroke(u+24*d,y-44,u+33*d,y-53-3*sin(t*.3),2,"#fff4a4");
           PictureCue.heart(u,y-64-19*(1-h),11,1-h);
         }
-      } else foal(x+47,y-11-107*leap,flat?92:69,flat?2:leap>0?1:0);
-      for(let j=0;j<b.steps.length;j++) {
-        const xx=x+(j-(b.steps.length-1)/2)*33, yy=y-135;
-        dot(xx,yy,15,"#2c143b");loop(xx,yy,15,15,"#ffe198",2);
-        if(j<s.phrase) leaf(xx,yy,.73,-.64);
-        else {
-          const dy=b.steps[j]==="jump"?-6:6;
-          const color=j===s.phrase?"#fffcd8":"#b88fa6";
-          for(const d of [-1,1]) {
-            if(b.steps[j]==="left") stroke(xx-6,yy,xx+6,yy+d*7,3,color);
-            else stroke(xx,yy+dy,xx+d*7,yy-dy,3,color);
-          }
-        }
+      } else foal(x+47,y-2-107*leap,flat?92:69,flat?2:leap>0?1:0);
+      if(s.held) {
+        const p=s.held/20;
+        loop(i===2?x-210:center(),y-1,55-22*p,11-4*p,"#fff2fe",2);
       }
     }
   }
@@ -1242,97 +1227,86 @@ const Ruby = (() => {
       const [left,top,right]=level.rubies[i].box;
       if(!shared.ruby[i].fallenAt) {
         const x=(left+right)/2,y=top-33+sin(t/12)*5;
-        light(x,y,53,gold,.63);
+        light(x,y,53,rose,.63);
         leaf(x,y,1.25,-.66+.21*sin(t/13));
-        loop(x,top,48,10,"#ffdd85",1.7);
+        loop(x,top,48,10,"#ffaecf",1.7);
       }
     }
     if(rubyStorySeen.promise && !s.scene && (!s.spent || s.ward)) {
       const x=center()-66*player.facing,y=feet()-13+6*sin(t/13);
       foal(x,y,53,1,player.facing,s.ward?s.ward/98:.9);
       if(s.ward) {
-        light(center(),feet()-20,107,gold,.7);
-        runes(center(),feet()-20,.58,gold,s.ward/98);
+        light(center(),feet()-20,107,rose,.7);
+        runes(center(),feet()-20,.58,rose,s.ward/98);
       }
     }
     ctx.restore();
   }
-  function cues() {
-    const s=state(), b=stations[s.songs];
-    if(scripted()) return;
-    if(center()>level.bore.x-168 && center()<level.bore.x-71 && onGround(player) && drillStroke().open) PictureCue.show("leap");
-    else if(s.opened===null && atRelay()) PictureCue.show("hide",{progress:s.charge/chargeTime});
-    else if(s.spent && !s.ward && shared.ruby.at(-1).stood) PictureCue.show("hide");
-    else if(s.waiting) {
-      const dx=b.x-210-center();
-      PictureCue.show(!s.phrase || dx < -75?"left":dx>75?"run":"hide",{progress:s.held/20});
-    }
-    else if(b && s.songs<2 && center()>=b.x-178) PictureCue.show(b.steps[s.phrase],{progress:s.held/20});
-    else if(feet()>lamp.y+40 && Math.abs(center()-lamp.x)<222 && s.quiet<12) PictureCue.show("hide",{progress:s.quiet/12});
-    else if(center()<2300 && shared.ruby.some(a=>a.stood>14)) PictureCue.show("hide");
-  }
-
-
   function cord(x,y,u,v,p) {
     const t=tickCount*.04;
     for(let j=0;j<45;j++) {
       const f=(j/45+t*.053)%1;
       if(f>p) continue;
       const a=mix(x,u,f),b=mix(y,v,f)+sin(f*PI)*(36+11*sin(f*tau+t));
-      light(a,b,15,gold,.39);
-      star(a,b,3+j%5,"#fff7c9",.85);
+      light(a,b,15,rose,.39*ctx.globalAlpha);
+      star(a,b,3+j%5,"#fff7c9",.85*ctx.globalAlpha);
     }
   }
-  // The lab saw two matching signatures. In the geode the same two
-  // silhouettes resolve into family, and the cub accepts the little one.
-  function vision() {
-    const s=state(),a=s.art;
-    const t=s.age;
+  // The two signatures are an ancient bond. The foal and guardian
+  // reenact the pact. Their shared crest condenses into a physical gem.
+  function vision(view,zoom) {
+    const s=state(), t=s.age, x=VIEW_W/2, y=323+sin(t/24)*6;
     const f=(start,duration)=>ease((t-start)/duration);
     if(s.scene==="gate") {
+      ctx.save();ctx.globalAlpha=f(100,40);
       ctx.fillStyle=s.result==="blue"?"#fff6b8":"#bcfff5";
-      ctx.save();ctx.globalAlpha=f(100,40);ctx.fillRect(0,0,VIEW_W,675);ctx.restore();
+      ctx.fillRect(0,0,VIEW_W,675);ctx.restore();
       return;
     }
     if(s.scene!=="promise") return;
-    const alpha=f(0,26)*(1-f(185,39));
-    const y=323+sin(t/24)*6;
+    const alpha=f(0,26)*(1-f(158,45));
     ctx.save();
     ctx.fillStyle="rgba(13,6,42,"+alpha*.88+")";ctx.fillRect(0,0,VIEW_W,675);
-    light(540,y,465,gold,.39*alpha);
-    runes(540,y,2.39,gold,.6*alpha);
+    light(x,y,465,violet,.55*alpha);
+    runes(x,y,2.39,rose,.6*alpha);
     for(let i=0;i<76;i++) {
       const theta=i*2.4+t*.006;
       const radius=1+.13*cos(i*77);
-      star(540+345*radius*cos(theta),y+208*radius*sin(theta),2+i%6,"#fff8d4",alpha*(.6+.36*sin(t/12+i)));
+      star(x+345*radius*cos(theta),y+208*radius*sin(theta),2+i%6,"#d4ffff",alpha*(.6+.36*sin(t/12+i)));
     }
-    // The foal remembers being held and carried to safety. The guardian
-    // recognises the family, and takes the same leaf into Hidden Jungle.
-    const memory=f(45,35);
-    if(memory<1) {
-      ctx.save();ctx.globalAlpha=alpha*(1-memory);
-      frame(a.family,[638,637,610,595],540,y+187,386);
-      ctx.restore();
-    }
-    if(memory>0) {
-      ctx.globalAlpha=memory;
-      const kneel=f(77,25),ride=f(102,51),run=f(154,59);
-      const tiger=740-87*kneel-269*run;
-      const child=mix(468,tiger+19,ride);
-      ctx.globalAlpha=memory*alpha*.89;
-      frame(a.family,[639,28,615,521],335,y+136,243);
-      ctx.globalAlpha=memory*alpha;
-      const pose=run>0?[4,700,616,410]:kneel>.3?[632,30,611,532]:[30,56,556,500];
-      light(tiger,y+27,229,mint,.46*alpha);
-      frame(a.cub,pose,tiger,y+143-52*run,253);
-      ctx.globalAlpha=1;
-      foal(child,y+130-134*ride-88*sin(PI*ride)-49*run,91,ride>0&&ride<1?1:0,ride>.65?-1:1,alpha*memory);
-      cord(342,y-14,tiger,y+36,f(66,47));
-      if(t>88) {
-        const q=f(112,88);
-        const u=mix(559,376,q),v=mix(y-99,434,q);
-        light(u,v,72,gold,.74*alpha);
-        leaf(u,v,2.2-q,t*.03);
+    const kneel=f(49,27), ride=f(83,52), run=f(136,58);
+    const tiger=x+236-64*kneel-153*run;
+    const child=mix(x-39,tiger+19,ride);
+    const pose=run>0?[4,700,616,410]:kneel>.3?[632,30,611,532]:[30,56,556,500];
+    ctx.globalAlpha=alpha;
+    Constellation.zebra(x-175,y+138,226,{bow:.79*kneel*(1-ride)});
+    const appear=f(13,38);
+    ctx.globalAlpha=alpha*appear;
+    light(tiger,y+27,229,mint,.46*alpha*appear);
+    frame(s.art.cub,pose,tiger,y+143-52*run,253);
+    ctx.globalAlpha=alpha;
+    Constellation.zebra(child,y+146-90*ride-88*sin(PI*ride)-56*run,101,
+      {young:true,dir:ride>.65?-1:1,leap:sin(PI*ride),bow:kneel*(1-ride)});
+    cord(x-176,y-24,tiger,y+36,f(37,47));
+    const traces=[[x-206,y-124],[x-94,y-165],[x,y-126],[x+84,y-176],[x+210,y-120]];
+    Constellation.stars(traces,t*.06);
+    // The foal is behind the last prism. Momo will usually be facing
+    // left when the leaf flies to the crest on her helmet.
+    const crownX=(center()-view.x+10*player.facing)*zoom;
+    const crownY=(feet()-view.y-57)*zoom;
+    if(t>83 && t<205) {
+      const q=f(148,57),u=mix(x,crownX,q);
+      const v=mix(y-126,crownY,q)-76*sin(q*PI);
+      ctx.globalAlpha=f(83,32);
+      light(u,v,94,rose,.77);
+      Crown.prism(ctx,u,v,mix(48,10,q),sin(t*.08)*.15+q*tau);
+      star(u-7,v-22,12,"#fff2fc",.9);
+    } else if(t>=205) {
+      const burst=f(205,19);
+      light(crownX,crownY,84,rose,.74*(1-burst));
+      for(let i=0;i<9;i++) {
+        const a=i*tau/9, r=14+57*burst;
+        star(crownX+r*cos(a),crownY+r*sin(a),4+i%5,"#e0ffff",1-burst);
       }
     }
     ctx.restore();
@@ -1359,5 +1333,5 @@ const Ruby = (() => {
   }
   return {begin,load,portal,scripted,film,takeoff,vault,ring,drive,settle,deflect,camera,zoom,
     sling,carryCargo,crane,drillStroke,portalLift,
-    landscape,basket,windows,crystal,wagon,foreground,cues,vision,depart};
+    landscape,basket,windows,crystal,wagon,foreground,vision,depart};
 })();

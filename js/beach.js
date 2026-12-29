@@ -53,15 +53,14 @@ const Beach = (() => {
   }
   function begin(art, retry) {
     shared.beach = { art, retry, age: 0, arc: null, shade: 0, dive: 0, seen: false,
-      cue: "", until: 0, taught: false };
+      cue: "", until: 0 };
     shared.heat = 0;
     shared.beachFloating = false;
   }
 
-  function hint(action, frames, low = false) {
+  function hint(action, frames) {
     const b = shared.beach;
     b.cue = action;
-    b.lowHint = low;
     b.until = tickCount+frames;
   }
 
@@ -127,24 +126,14 @@ const Beach = (() => {
     b.age++;
     b.shade = ease((sin((tickCount-312)*0.011)-0.66)*3);
     floatOnTide();
-    if (!b.taught && x > 404 && x < 685) {
-      b.taught = true;
-      hint("hide",165);
-    }
-    if (player.hidden && x < 685) b.until = tickCount;
-    if (b.taught && x > 680 && x < 720) b.until = tickCount;
     if (!b.castle && x >= level.beachPhases.castle && x < 1770) {
       b.castle = true;
       hint("bridge",136);
     }
-    const [firstPool, secondPool] = level.tide.pools;
+    const [firstPool] = level.tide.pools;
     if (!b.reef && x >= level.beachPhases.tide && x < firstPool[0]+230) {
       b.reef = true;
       hint("tide",180);
-    }
-    if (!b.dip && x >= firstPool[1]-40 && x < secondPool[0]+270) {
-      b.dip = true;
-      hint("hide",170);
     }
     if (x >= level.cliff.edge-200 && onGround(player) && !b.seen) {
       b.seen = true;
@@ -172,7 +161,6 @@ const Beach = (() => {
     if (b.arc >= 152) {
       b.arc = null;
       b.depart = tickCount;
-      hint("leap",165);
       jumpHeld = false;
     }
     return true;
@@ -326,7 +314,6 @@ const Beach = (() => {
     if (!near(e,1.2)) return;
     if (e.phase === "sleep") {
       if (center() < e.wake || center() > e.max+e.w) return;
-      hint(e.leaps ? "run" : "leap", 112, true);
       for (let i=-3; i<=3; i++) addEffect("grit", e.x+e.w/2+i*9, e.floor, i*.64, -2-i%2, 4, "#ffcc6a");
       e.phase = "warn";
     }
@@ -794,8 +781,7 @@ const Beach = (() => {
       const tideCue=b.cue==="tide", bridge=b.cue==="bridge";
       if (bridge || tideCue) {
         const safe=bridge ? bridgeDown() : tide()>=.6;
-        if (safe) PictureCue.show("run");
-        else {
+        if (!safe) {
           // The rising water and a filling ring show when the way opens.
           const d=level.drawbridge;
           const progress=bridge ? (bridgeCycle()-d.down)/(d.raised+2*d.swing) : tide()/.6;
@@ -806,7 +792,7 @@ const Beach = (() => {
           ctx.fillStyle="#fff3ac";
           for(const x of [530,544]) ctx.fillRect(x,43,6,20);
         }
-      } else PictureCue.show(b.cue,{y:b.lowHint?619:52});
+      }
     }
     ctx.restore();
   }

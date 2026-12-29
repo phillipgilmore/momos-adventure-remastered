@@ -1,5 +1,5 @@
-// Check the clues themselves. Start beside each pipe, then give Momo
-// only the input shown on screen until she reaches the release ring.
+// Navigate by the actual pipe and moving ring. Later levels should never
+// need to draw an input prompt, even during a first visit or a retry.
 const {chromium}=require("playwright");
 
 async function check(){
@@ -13,9 +13,7 @@ async function check(){
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/remaster/");
     await page.evaluate(async()=>{
       const show=PictureCue.show;
-      let cue;
-      PictureCue.show=(action,opts)=>{cue=action;show(action,opts);};
-      const inputs={swim:"up",dive:"down",run:"right",left:"left",hide:"down"};
+      PictureCue.show=()=>{throw Error("Late-game tutorial in "+levelId);};
       await startLevel("sea");
       const s=shared.sea;
       for(const [index,w] of level.rescue.winches.entries()){
@@ -29,12 +27,12 @@ async function check(){
         s.child.y=437;
         let previous;
         for(let i=0;i<520 && !s.scene && !endState;i++){
-          cue=undefined;
-          Sea.cues();
-          if(previous!==cue) draw();
-          if(!inputs[cue]) throw Error("Missing cue at winch "+index+" tick "+tickCount);
-          previous=cue;
-          for(const key of Object.keys(keys)) keys[key]=inputs[cue]===key;
+          const dx=w.x-(player.x+player.w/2);
+          const dy=w.ringY+(w.travel||0)*Math.sin(tickCount*.032)-(player.y+player.h/2);
+          const press=s.pipe<1?"down":Math.abs(dx)>30?(dx>0?"right":"left"):(dy<0?"up":"down");
+          if(previous!==press) draw();
+          previous=press;
+          for(const key in keys) keys[key]=press===key;
           tick();
         }
         if(s.freed!==index+1) throw Error("Missed ring at winch "+index);
@@ -42,27 +40,38 @@ async function check(){
       if(s.scene!=="hug") throw Error("No turtle reunion");
 
       await startLevel("ruby");
-      function ride(track,x,expected){
+      function ride(track,x){
         const cart=shared.mineCarts[track];
         cart.x=x;
         player.x=x+CART_WIDTH/2-player.w/2;
         player.y=cart.floor-CART_HEIGHT-player.h;
         player.downwardForce=0;
-        cue=undefined;
         draw();
-        if(cue!==expected) throw Error("Wrong cue at cart "+track);
       }
-      ride(0,level.oreSorters[0].x-CART_WIDTH/2-75,"jump");
-      ride(1,shared.mineInspections[0].stop,"hide");
+      ride(0,level.oreSorters[0].x-CART_WIDTH/2-75);
+      ride(1,shared.mineInspections[0].stop);
       PictureCue.show=show;
-      finish("scanned");
+      // Isolate the final Earth patrol with the shrine shield already spent.
+      Object.assign(shared.geode,{scene:null,spent:true});
+      const guard=enemies.findLast(e=>e.kind.sprite==="gateWarden" && !e.solar);
+      Object.assign(guard,{x:12660,y:2706,netCooldown:0,packHeat:246,thrusting:true});
+      Object.assign(player,{x:12560,y:2758});
+      tickGateWarden(guard);
+      if(guard.burnout || !guard.windup) throw Error("Early recharge or missed approach");
+      guard.packHeat=405;
+      for(let t=0;t<18;t++) tickGateWarden(guard);
+      if(!guard.burnout || Math.abs(guard.y+guard.h+guard.pad.bottom-2798)>1)
+        throw Error("Boots missed the stone floor");
+      player.x=guard.x;
+      tickGateWarden(guard);
+      if(endState!=="caught") throw Error("Walked through the charging Warden");
       if(getComputedStyle(modalEl.querySelector(".retry")).display==="none")
         throw Error("No retry icon");
     });
     await page.locator("#modal-button").press("Enter");
     await page.waitForFunction(()=>running && levelId==="ruby",null,{polling:50});
     if(errors.length) throw Error(errors.join("\n"));
-    console.log("Both winches, the ore rake, the lookout and retry passed.");
+    console.log("Both winches, the ore rake, the lookout, Earth Warden and retry passed.");
   } finally {await browser.close();}
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});

@@ -20,6 +20,8 @@ async function check() {
       }
       async function enter() {
         await startLevel("ruby");
+        expect(!shared.crown.lower && !shared.crown.ruby,"premature crystal");
+        PictureCue.show=()=>{throw Error("Button tutorial in Ruby Mine");};
         await Promise.all(enemies.flatMap(e=>e.right.map(pic=>pic.decode())));
         expect(!shared.geode.songs && !rubyStorySeen.arrival,"uncleared echoes");
       }
@@ -122,7 +124,7 @@ async function check() {
             draw();
             return;
           }
-          else if(!sun && ground && px>=12530 && px<12550) input="rightup";
+          else if(!sun && ground && px>=12610 && px<12628) input="rightup";
           else if(!sun && px>11280 && px<11450 && s.quiet<12) input="down";
           else if(sun && px>=11970 && px<11995 && s.spent) input="down";
           else if(sun && ground) {
@@ -135,7 +137,11 @@ async function check() {
             else hops++;
           }
           if(s.ward===98) shields++;
-          if(shared.rubyStory) scenes.add("discovery");
+          if(shared.rubyStory) {
+            scenes.add("discovery");
+            const guards=enemies.filter(e=>e.kind.sprite==="gateWarden" && !e.solar && e.homeX>=level.galleryChase.gate);
+            expect(guards.length && guards.every(e=>!e.packHeat && !e.burnout),"Earth pack drained before pursuit");
+          }
           if(s.scene) scenes.add(s.scene);
           if(t%233===0 || s.scene==="gate" && s.age===51 || s.scene==="promise" && s.age===145) draw();
         }
@@ -165,7 +171,9 @@ async function check() {
         expect(["freight","discovery","promise","gate"].every(name=>scenes.has(name)),"missing film");
         expect(sun?shields===2:s.quiet===12,"missed the foal recharge or the lower scanner");
         const ticks=tickCount;
+        expect(shared.crown.ruby && !shared.crown.lower,"missing crystal leaf");
         await proceed(sun?"sun":"beach");
+        expect(shared.crown.ruby && !shared.crown.lower,"lost crystal at portal");
         draw();
         return {destination:levelId,ticks,transfers,hops,cranes:slings.size,baskets:baskets.size,songs:s.songs,shields};
       }

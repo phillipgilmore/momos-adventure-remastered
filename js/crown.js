@@ -18,7 +18,9 @@ const Crown=(()=>{
     if(id==="meadow") leaves.clear();
     const lower=index>=0 && (!previous || previous.lower);
     const trails=new Set(previous?.trails);
-    return {id,lower,leaves,trails,pickedAt:null,revisiting:previous?.id===id};
+    // Remember the early gifts without drawing a trail Mom never took.
+    const ruby=previous ? previous.ruby : ["sun","cloud","falling","beach"].includes(id);
+    return {id,lower,leaves,trails,ruby,pickedAt:null};
   }
   function eligible() {
     return state().lower && !state().leaves.has(levelId);
@@ -123,15 +125,40 @@ const Crown=(()=>{
     bead(g,0,0,10,"#5c1932");bead(g,0,0,8.4,"#ffda4c");
     bead(g,0,0,6.6,"#b61540");bead(g,0,-1,5.2,"#fd4053");bead(g,-2,-3,2.5,"#fff9c2");
   }
+  // The mine, the two skies and the final portrait use the same cut gem.
+  function prism(g,x,y,r,angle=0,icy=false) {
+    g.save();g.translate(x,y);g.rotate(angle);g.scale(r/20,r/20);
+    g.lineJoin="round";
+    const outline="M0 -20 L10 -4 L8 9 L0 20 L-9 10 L-11 -3Z";
+    shape(g,outline,icy?"#356bdf":"#ba164b","#291549",4.7);
+    shape(g,"M0 -20 L-11 -3 L-4 3 L2 -9Z",icy?"#baffff":"#ffaae0");
+    shape(g,"M0 -20 L10 -4 L2 -9Z","#fcf6ff");
+    shape(g,"M2 -9 L10 -4 L8 9 L0 16 L-4 3Z",icy?"#72ddff":"#ff2863");
+    shape(g,"M-11 -3 L-4 3 L0 20 L-9 10Z",icy?"#543cb7":"#720d56");
+    shape(g,"M10 -4 L-4 3 L8 9Z",icy?"#e0ffff":"#ff7985");
+    shape(g,outline,null,icy?"#8cffff":"#ffb6cf",1.6);
+    shape(g,"M0 -18 L-4 3 L0 18 M-10 -3 L-4 3 L9 -4",null,"#fff6fe",1.25);
+    if(!icy) shape(g,"M-3 8L-8 2 M-3 9L7 3 M-3 2L5 -6",null,"#fff2df",1.45);
+    g.restore();
+  }
   function art(n) {
-    if(cache.has(n)) return cache.get(n);
+    const upper=!state().lower, ruby=state().ruby;
+    const key=upper ? (ruby?"ruby":"sky") : n;
+    if(cache.has(key)) return cache.get(key);
     const pic=document.createElement("canvas");
     pic.width=384;pic.height=258;
     const g=pic.getContext("2d");
     g.scale(3,3);g.translate(64,60);g.lineCap="round";g.lineJoin="round";
-    for(let i=n-1;i>=0;i--) blade(g,slot(i,n));
+    if(upper) {
+      // Blue crystals at the fork, then one ruby leaf from the geode.
+      for(const d of [-1,1]) {
+        prism(g,d*28,-10,16,d*1.1,true);
+        prism(g,d*18,-20,21,d*.57,true);
+      }
+      if(ruby) prism(g,0,-29,27);
+    } else for(let i=n-1;i>=0;i--) blade(g,slot(i,n));
     band(g);
-    cache.set(n,pic);
+    cache.set(key,pic);
     return pic;
   }
 
@@ -145,7 +172,7 @@ const Crown=(()=>{
     if(!n) return;
     g.save();
     for(let i=0;i<n;i++) {
-      const u=[0,-29,29][i],v=i?-9:-19;
+      const u=[0,-36,36][i],v=i?4:-2;
       g.save();g.translate(u,v);g.rotate(i===1?-.32:i===2?.32:0);
       const gem=new Path2D("M0 -19 Q6 -6 13 0 Q6 5 0 14 Q-7 5 -13 0 Q-6 -6 0 -19");
       g.lineWidth=6;g.strokeStyle="#2a2658";g.stroke(gem);
@@ -156,7 +183,7 @@ const Crown=(()=>{
     }
     if(n===3) {
       g.fillStyle="#f2ffff";g.strokeStyle="#25317b";g.lineWidth=2;
-      const crescent=new Path2D("M-15 -42 Q0 -26 15 -42 Q1 -12 -15 -42");
+      const crescent=new Path2D("M-16 -24 Q0 -13 16 -24 Q1 -1 -16 -24");
       g.stroke(crescent);g.fill(crescent);
     }
     g.restore();
@@ -364,5 +391,5 @@ const Crown=(()=>{
     glint(r*.48,-r*.93,2+5*(1-pulse),"#ffea83",1-pulse);
     ctx.restore();
   }
-  return {begin,finish,count,moons,eligible,collect,touch,award,tick,at,frame,sprite,painted,portrait,resting,marker,loose};
+  return {begin,finish,prism,count,moons,eligible,collect,touch,award,tick,at,frame,sprite,painted,portrait,resting,marker,loose};
 })();

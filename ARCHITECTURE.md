@@ -30,9 +30,9 @@ Run `node tools/check_strides.cjs` to verify foot contact in both directions on 
 ## Telling the story without reading
 
 - A child should be able to follow the story and finish the game without knowing English. Show what a character wants through poses, glances, objects and reactions. The golden leaf and the family portrait connect the opening with the reunion.
-- Give the player a chance to see the action before adding a cue. When a control needs explaining, `PictureCue.show` animates the arrow keys and a miniature Momo in her current outfit together. Keep the cue clear of the characters and remove it once the action succeeds.
+- Only Meadow's first log uses an animated button prompt. It appears if the player stalls. Later encounters rely on the characters' actions, Momo's memories where they belong, or the environment.
 - Keep the faces and brief encouragement on the result cards. Use icons for actions and give each button an accessible name.
-- Run `node tools/check_cues.cjs` to follow the picture cues through both turtle winches and check the cart, lookout and retry button.
+- Run `node tools/check_cues.cjs` to reach both winch rings without prompts, check the carts and test the Earth Warden's recharge, contact and retry.
 
 ## Style
 
@@ -87,7 +87,7 @@ Between Tyla's capture and release Momo uses the concerned poses in `expressions
 
 Tyla gives Momo the leaf when she frees him. In `directions`, her remembered clearing gives way to the mine. Tyla suggests his mother, flies ahead and repeats Momo's picture of home at the nest. The Rookie after the piers stops at the same bank edge used for collision. Both levels draw the drifting ash with `Volcano.plume`. The leaf sits above the berry on Momo’s crown through takeoff, the flight into Volcano and Volcano retries.
 
-`shared.crown` carries the set of earned leaves through checkpoints and win cards. Tyla gives the first leaf and the long-neck ride adds the second. The secret slide in Ice continues the trail through Lava Cave, Lava Run, Deep Sea, Under the Sea and Hidden Jungle. The ninth settles into place in Mom’s arms on Leaf Day. Taking the rocket pauses growth for the rest of the trip, even after the paths rejoin. Selecting a level directly previews the leaves from its preceding stages. Shared destinations preview the lower path.
+`shared.crown` carries the set of earned leaves through checkpoints and win cards. Tyla gives the first leaf and the long-neck ride adds the second. The secret slide in Ice continues the trail through Lava Cave, Lava Run, Deep Sea, Under the Sea and Hidden Jungle. The ninth settles into place in Mom’s arms on Leaf Day. Taking the rocket preserves the first two gifts in the ledger and replaces the visible leaves with blue crystals. The geode adds the central ruby leaf (`shared.crown.ruby`) when the tiger accepts the foal. That crown follows either portal all the way to the family portrait. Selecting a level directly previews the crown from its preceding stages. Shared destinations preview the lower path.
 
 `Crown.resting` draws a leaf on each exit landmark, from the long-neck’s sloping neck to the village threshold. The turtles carry theirs in a bubble. Each exit checks for contact with `Crown.touch` or, on the one-way slides, calls `Crown.collect` when Momo crosses the stem. The win portrait replays the new leaf settling into the same slot on the crown. It runs on the browser’s animation clock while the game clock is stopped. Players can continue immediately. Leaf Day brings the camera closer during the hug instead. Reduced motion skips the added camera moves. Run `node tools/check_crown.cjs` to check both forks, the portrait zoom, early dismissal, retries, replay and a fresh start.
 
@@ -121,7 +121,9 @@ Run `node tools/check_lunar.cjs` against the preview to play both stages through
 
 `deepRubyMine` in `js/levels.js` places the tracks, cranes, baskets, drill and exits in world space. `js/game.js` handles carts, guards, checkpoints and lift movement. `liftFloor` samples the same arc for each crane’s hook, landing surface and rider. Basket pairs share the lift clock with a half-period offset. The drill breaks the crossing on first impact. The collision map and both banks read `shared.geode.broken` and the lamps and hazard use `Ruby.drillStroke()`.
 
-`js/ruby.js` handles the camera, ruby relay, boarding jumps, the machinery in the four panoramas, the shrine and both gate films. The discovery, promise and completed memories survive retries via `rubyStorySeen`. The current gesture resets on retry. The catwalk ends at `forkLift`. A solid wall closes off the space under the bridge. The tunnel through the Earth stairs beyond the lift uses `passage` for collision and clipping.
+`js/ruby.js` handles the camera, ruby relay, boarding jumps, the machinery in the four panoramas, the shrine and both gate films. The discovery, promise and completed gestures survive retries via `rubyStorySeen`. The figures in the mine are ancestral spirits. `js/constellation.js` draws the same pair for the shrine, the canopy and the parade. The current gesture resets on retry. The catwalk ends at `forkLift`. A solid wall closes off the space under the bridge. The tunnel through the Earth stairs beyond the lift uses `passage` for collision and clipping.
+
+Gate Wardens check the painted head and boots for clearance. Earth builds heat during pursuit and committed attacks, so waiting in the shrine cannot exhaust his pack. His boots settle on the stone during recharge and body contact still costs the player a shield or a life. Solar can fire three times before stalling.
 
 Run `node tools/check_ruby.cjs` to ride the four carts, cross the cranes and counterweighted baskets, clear the drill, answer the foal and take both gates. The [Ruby playtest notes](docs/ruby/README.md) describe the controls and the two routes.
 
@@ -155,7 +157,7 @@ Left and Right steer. Hold Down to flatten, slow down and escape a scout's aim. 
 
 Under the Sea uses `js/sea.js` and `LEVELS.sea.rescue`. Run `python3 tools/build_sea.py` to rebuild the seafloor and its collision map together. Hazards and winches are drawn and tested in world coordinates. The turtle and shell sprites come from Beach.
 
-Hidden Jungle uses `js/jungle.js` and `LEVELS.jungle.sanctuary`. The three panoramas and sprite sheets live in `art/jungle/`. Run `python3 tools/build_hidden_jungle.py` for the two solid banks and the village exit. The moving openings, one-way branches and hidden bough share their coordinates with the drawing code. Each landing records a safe return point. The old static jungle painting is unused.
+Hidden Jungle uses `js/jungle.js` and `LEVELS.jungle.sanctuary`. The three panoramas and sprite sheets live in `art/jungle/`. Run `python3 tools/build_hidden_jungle.py` for the two solid banks and the village exit. The moving openings, one-way branches and hidden bough share their coordinates with the drawing code. Each landing records a safe return point. After the first spirit repels a Catcher, `recall` shows Mum bowing in the faceted memory frame. Momo remembers correctly this time. The spirit mirrors her bow, and later her upright reflection invites her to stand before the guardian.
 
 With the game served and Playwright available, run `node tools/check_hidden_jungle.cjs http://127.0.0.1:8765/remaster/` to play both routes through to Home. Set `CHROMIUM_PATH` to use a system Chromium. The Falling route deliberately misses a bow, a wave and a jump to check recovery.
 
@@ -165,13 +167,15 @@ The [playtest guide](docs/trails/README.md) includes entrance locations, in-game
 
 `js/trails.js` handles the doorways, input, physics, rest points and return to play. `js/foothills.js`, `js/undercurrents.js` and `js/starbound.js` register the courses. Door coordinates are the centre of Momo's feet. Each course has its own camera and clock. Keep the main game clock paused while it runs so a patrol, lift or hazard cannot advance underneath the player.
 
-`shared.crown.trails` remembers the completed passages on this journey. The three silver fragments come from Moonrise, Moon Base and Ruby Mine. They unlock the star foal's rescues and a projection over Leaf Day. The ordinary win and retry paths carry the set forward. Level selection begins a fresh set. On the lunar route the control pictures in Moonrise, Ruby Mine, Sun and Falling wait for a retry.
+`shared.crown.trails` remembers the completed passages on this journey. The three silver fragments come from Moonrise, Moon Base and Ruby Mine. They unlock the star foal's rescues and a projection over Leaf Day. The ordinary win and retry paths carry the set forward. Level selection begins a fresh set. The optional fragments and the ruby earned in the shrine are independent rewards.
 
 ### Leaf Day
 
 `js/home.js` draws the rooftops, spring balloons and parade from the same coordinates it uses for landing. Jump near the gold lip of a roof and keep running to follow a chain. The neighbours carry Momo in pillow mode and toss her up if she misses. The last leaf balloon launches her into the reunion. The end card can replay that scene on the same game clock.
 
-`journey` records the levels completed on this trip until the player returns to the title or level picker. The eight memories depend on whether Momo came through Falling, Deep Sea or the turtle rescue. A direct start shows a mix. Only the memories she touched come back for the celebration. The village and Mum in `art/leaf/` also appear in the Jungle doorway and vision.
+After the reunion and any unlocked star projection, `js/procession.js` presents the other fifteen levels in a parade. Each float gets 134 ticks. The skip icon jumps to the family portrait, which stays on screen until the player chooses replay or home. Reduced motion keeps the floats centered.
+
+`journey` records the levels completed on this trip until the player returns to the title or level picker. The eight memories depend on whether Momo came through Falling, Deep Sea or the turtle rescue. A direct start shows a mix. Only the memories she touched come back during the reunion. The parade includes both routes. The village and Mum in `art/leaf/` also appear in the Jungle doorway and vision.
 
 Run `node tools/check_home.cjs` to check the three approaches, a perfect chain, crowd saves, the reunion, replay and return to title.
 

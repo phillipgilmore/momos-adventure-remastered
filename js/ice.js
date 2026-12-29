@@ -1727,6 +1727,11 @@ const IceWorld = (() => {
     g=ctx;
     penguin(x,y,-1,false,.33*sin(t*.11),joy,.53+.43*sin(t*.19));
   }
-  return {load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch,secretExit,zoom,passenger,chick,
+  function family(x,y,t) {
+    g=ctx;
+    penguin(x,y,1,true,.19*sin(t*.08),true,.6+.4*sin(t*.2));
+    chick(x+52,y-9*Math.max(0,sin(t*.12)),t,true);
+  }
+  return {family,load,begin,step,camera,headroom,landscape,splinters,cues,aperture,launch,secretExit,zoom,passenger,chick,
     story,reacting,reaction,onCrossing};
 })();

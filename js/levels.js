@@ -290,7 +290,7 @@ const LEVELS = {
       ["gateWarden", 8660, 512, 8520, 8875, "earth", 440, 544],
       ["gateWarden", 8950, 221, 8790, 9270, "solar", 154, 245],
       // The elite guards intercept at the stair approaches to the two gates.
-      ["gateWarden", 10570, 155, 10280, 10650, "solar", 65, 169],
+      ["gateWarden", 10570, 116, 10280, 10650, "solar", 65, 169],
       ["gateWarden", 10550, 474, 10360, 10760, "earth", 430, 507]
     ],
     netted: { ...MODALS.netted, action: "Try Again" },

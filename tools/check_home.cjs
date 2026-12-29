@@ -11,11 +11,12 @@ async function check(){
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/remaster/");
     console.log(await page.evaluate(async()=>{
       const card=document.getElementById("ending");
+      const skip=document.getElementById("parade-skip");
       function expect(ok,label){
         if(!ok)throw Error(label+" at "+[levelId,tickCount,player.x,player.y,endState]);
       }
       function step(input=""){
-        expect(!endState && tickCount<5600,"Lost or timed out");
+        expect(!endState && tickCount<5600+2*Procession.length,"Lost or timed out");
         for(const key of Object.keys(keys))keys[key]=input.includes(key);
         tick();
         if(tickCount%55===0)draw();
@@ -28,7 +29,13 @@ async function check(){
       }
       function reunion(s){
         const launch=tickCount;
-        const {fillText}=ctx;
+        const {fillText,drawImage}=ctx;
+        const worlds=new Set(Object.values(s.art.cast).filter(pic=>!Array.isArray(pic)));
+        expect(worlds.size===15,"Missing a float");
+        ctx.drawImage=function(pic,...args) {
+          worlds.delete(pic);
+          return drawImage.call(this,pic,...args);
+        };
         const captions=new Set();
         ctx.fillText=function(text,...args){
           captions.add(text);
@@ -37,9 +44,11 @@ async function check(){
         while(!endState) step("leftdownup");
         draw();
         ctx.fillText=fillText;
+        ctx.drawImage=drawImage;
+        expect(!worlds.size && skip.classList.contains("hidden"),"Incomplete parade");
         expect(captions.size===1 && captions.has("The End"),"Unexpected reunion captions");
         expect(card.querySelectorAll("button[aria-label] svg").length===2,"Missing ending icons");
-        expect(s.film===tickCount-launch && s.film>1000,"Interrupted reunion");
+        expect(s.film===tickCount-launch && s.film===s.parade+Procession.length,"Interrupted reunion");
         expect(endState==="win" && !running && !card.classList.contains("hidden"),"Missing end card");
       }
       await startLevel("falling");
@@ -82,7 +91,14 @@ async function check(){
       await win("home");
       const sea=shared.home;
       expect(sea.art.album.includes("turtles") && !sea.art.album.includes("whale"),"Wrong sea balloons");
+      Object.assign(sea,{film:sea.parade,launch:{camera:9000,x:9500,y:201}});
+      step();
       draw();
+      expect(!skip.classList.contains("hidden"),"No skip control");
+      skip.click();
+      for(let i=0;i<155 && !endState;i++) step();
+      draw();
+      expect(endState==="win" && !card.classList.contains("hidden") && skip.classList.contains("hidden"),"Skip missed the portrait");
       return {memories:sky.seen.size,saves:deep.saves,film:sky.film,routes:3};
     }));
     if(errors.length)throw Error(errors.join("\n"));

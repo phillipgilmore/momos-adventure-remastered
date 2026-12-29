@@ -68,7 +68,7 @@ const Home = (() => {
       cache[path] ||= loadImage("art/"+path);
       return [k,await cache[path]];
     }));
-    return {album,...Object.fromEntries(entries)};
+    return {album,cast:await Procession.load(crop),...Object.fromEntries(entries)};
   }
 
   function crop(img,x,y,w,h,max) {
@@ -121,6 +121,7 @@ const Home = (() => {
       x,y,type,w:springWidth[type],hit:-999,friend:type<3?art.album[n++]:null,note:n%7
     }));
     shared.home={
+      parade:end+(art.moonrise?370:0),carriage:Procession.carriage(art.float,crop),
       art,runners,audience,trees,silhouette,balloons,houses,mum,pair,faces,springs,film:-1,camera:0,
       grace:0,buffer:0,toss:0,saves:0,grounded:true,trail:0,seen:new Set()
     };
@@ -244,7 +245,7 @@ const Home = (() => {
       if(t===end+148) chime("join");
       if(t===end+238) chime("chorus");
     }
-    if (t===end+(s.art.moonrise?370:0)) finish("win");
+    if(t>=s.parade) Procession.tick(s,t-s.parade);
   }
   function replay() {
     const s=shared.home;
@@ -578,12 +579,6 @@ const Home = (() => {
         PictureCue.heart(x+4*sin(age/9),y-age*.43,r*(1+.1*sin(age/5)),a);
       }
     }
-    const titleAt=s.art.moonrise?end+319:cheer+78;
-    if(t>titleAt) {
-      ctx.save();ctx.globalAlpha=ease(t,titleAt,titleAt+49);
-      title("The End",VIEW_W/2,105,76);
-      ctx.restore();
-    }
   }
 
   function stage(s) {
@@ -726,6 +721,11 @@ const Home = (() => {
     if(t>=0) s.camera=mix(s.launch.camera,square-VIEW_W/2,ease(t,19,110));
     ctx.save();
     ctx.lineCap=ctx.lineJoin="round";
+    if(t>=s.parade) {
+      Procession.draw(s,t-s.parade,street,crowd,pennants,title);
+      ctx.restore();
+      return;
+    }
     sky(s);
     rockets(t);
     street(s);
@@ -759,6 +759,10 @@ const Home = (() => {
     } else {
       flight(s);
       reunion(s,t);
+      if(t>s.parade-30) {
+        ctx.fillStyle="rgba(255,244,203,"+ease(t,s.parade-30,s.parade)+")";
+        ctx.fillRect(0,0,VIEW_W,VIEW_H);
+      }
     }
     ctx.restore();
   }

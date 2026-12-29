@@ -1031,13 +1031,6 @@ const LunarArt = (() => {
     patrol(s);
     actors(s);
     ctx.restore();
-    if (!s.scene && !s.base) {
-      const px=player.x+28;
-      if (px>1090 && px<1780 && !s.fired) PictureCue.show("double");
-      const p=s.support;
-      if (p?.heights && !s.sled && !s.explorers[p.index].found && px>p.crest-145 && px<s.explorers[p.index].site+72)
-        PictureCue.show("slide");
-    }
     if (s.fade) rect(0,0,VIEW_W,675,"rgba(9,4,25,"+s.fade+")");
   }
   return {load,draw};

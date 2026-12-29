@@ -627,12 +627,6 @@ const Sun = (() => {
     magma(pan);ctx.restore();
     if(intro)wash("#fff2bf",1-ease(t,1,26));
     if(waking)wash("#fff1ad",ease(t,216,247));
-    if(s.scene==="garden") {
-      if(s.floor===1 || s.floor===6 || s.floor===9 && abs(x()-seal)<92)
-        PictureCue.show("hide",{progress:s.hold/(s.floor===9?30:26)});
-      else if(s.floor===0 && x()>315 && t>95) PictureCue.show("leap");
-      else if(s.floor===4 && b.u-x()>0 && b.u-x()<220 && !player.hidden) PictureCue.show("hide");
-    }
   }
 
 
@@ -782,8 +776,6 @@ const Sun = (() => {
     }
     drawEffects(origin);drawMomo(origin);
     if(!landing) {
-      if(d>330 && d<941 && !keys.down) PictureCue.show("hide",{x:220});
-      if(d>1100 && d<1610 && keys.down) PictureCue.show("release",{x:220});
       wash("#fff1ad",1-ease(t,0,23));
     }
   }
@@ -828,10 +820,6 @@ const Sun = (() => {
       light(cx-10,cy+30,137*q,gold,q*.52);
       star(cx-10,cy+30,52*q,cream,q);
       wash("#fffbdf",ease(t,111,165));
-    } else {
-      const nearby=nodes.some((a,i)=>!s.opened[i]&&abs(arc(s.angle-a))<.34);
-      if(nearby && grounded()) PictureCue.show("hide",{x:178,y:75,progress:s.hold/25});
-      else if(count===1 && abs(s.angle)<.72) PictureCue.show("leap",{x:178,y:75});
     }
   }
   function paintDawn(s) {
@@ -882,7 +870,6 @@ const Sun = (() => {
     if(s.scene==="sendoff")wash("#fff4c4",ease(t,169,198));
     else {
       wash("#fffbdf",1-ease(s.t,0,39));
-      if(!s.last && s.t>67 && grounded()) PictureCue.show("leap",{x:202});
     }
   }
   function draw() {

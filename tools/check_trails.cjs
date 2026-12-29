@@ -145,8 +145,8 @@ const {chromium}=require("playwright");
         const s=shared.home;
         if(!s.art.moonrise)throw Error("missing projection");
         Object.assign(s,{film:1235,launch:{camera:9100,x:9610,y:302}});
-        while(!endState && s.film<1700){tick();if(s.film%19===0)draw();}
-        if(endState!=="win"||s.film!==1650)throw Error("bad timing");
+        while(!endState && s.film<1700+Procession.length){tick();if(s.film%19===0)draw();}
+        if(endState!=="win"||s.film!==1650+Procession.length)throw Error("bad timing");
         Home.replay();
         if(!s.art.moonrise || s.film!==0)throw Error("missing replay");
       }).catch(e=>errors.push(e.message));
