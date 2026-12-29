@@ -30,7 +30,9 @@ The red drill lights fill before the bit comes down. Wait for it to retract, the
 | --- | --- |
 | ![Momo slipping through the clear service tube behind the cargo](inspection.webp) | ![Momo walking on the ceiling above a scientist and electrified floor](ceiling.webp) |
 
-Only searchlights fill the warning meter. Stay flat to let them sweep past. On both Moon stages, touching a rookie, Warden or scientist means instant capture, even in pillow mode. Use the crates and catwalks to get above a patrol. Hold Down to ride a belt through a gap or charge a marked pressure plate. Blue arrows show which way gravity pulls. Jump still pushes away from the surface under Momo’s hooves. Watch the little lamps on the timed beams for the switch from green to amber.
+Only searchlights fill the warning meter. Stay flat to let them sweep past. On both Moon stages, touching a rookie, Warden or scientist means instant capture, even in pillow mode. Use the crates and catwalks to get above a patrol. Hold Down to ride a belt through a gap or charge a marked pressure plate. Blue arrows show which way gravity pulls. Jump still pushes away from the surface under Momo’s hooves. The two ceiling beams in the first lab stay live. Jump away from the ceiling to clear them.
+
+The floor scientists wear magnetic boots. Watch the bars on the boots’ power rail and the overhead contacts fill from blue to amber. When the boots spark, the scientist gets a jolt and the bolts can shock Momo too. In the first lab she can wait on the ceiling between jumps. In the second lab the lightning reaches the belt itself. Time the ride before committing to the conveyor.
 
 | The crossover | An unexpected specimen |
 | --- | --- |
@@ -44,4 +46,4 @@ The last experiment is worth watching all the way through. It sets up the galler
 
 ## Playtest
 
-Run `node tools/check_lunar.cjs` against the remaster at `http://127.0.0.1:8765/remaster/` or pass the served URL as the first argument. Set `CHROMIUM_PATH` for a system browser. The test drives the regular inputs through both win cards, checks crater launches, cargo, retries, the shield, both pursuits, the sealed vat, the switching valve, scanner and laser failures, and verifies the lift arrives in Ruby Mine. Run `node tools/check_ice_world.cjs` for the incoming rocket route.
+Run `node tools/check_lunar.cjs` against the remaster at `http://127.0.0.1:8765/remaster/` or pass the served URL as the first argument. Set `CHROMIUM_PATH` for a system browser. The test drives the regular inputs through both win cards, checks crater launches, cargo, retries, the shield, both pursuits, the sealed vat, the switching valve, scanner and laser failures, and verifies the lift arrives in Ruby Mine. Run `node tools/check_ice_world.cjs` for the incoming rocket route. Run `node tools/check_cues.cjs` for the launch patrol silhouettes and both boot discharges.

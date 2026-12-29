@@ -284,37 +284,129 @@ const Starbound=(()=>{
       if(b.type==="spring"){burst(s,s.x,b.y-12,"#98ffff");playEffect("art/cloud/twinkle.mp3");}
     }
   });
+  // Only the level's flat beach strip is sampled. Its pebbles and
+  // strata wrap around each dune and disappear behind the moving tide.
+  const banks=[
+    {i:0,spawn:120,den:240,range:19,tree:144},
+    {i:3,spawn:1062,den:1204,range:26,tree:1045},
+    {i:8,spawn:2674,den:2826,range:37,tree:2924}
+  ];
+  const seaLine=(x,t)=>552+5*sin(x/75+t/25)+3*sin(x/27-t/19);
+  function dune(s,b,bank) {
+    const a=shared.beach.art,r=b.w/2,t=s.t;
+    const turn=.024*sin(t/41+b.i);
+    const palm=bank.tree;
+    // Anchor at the trunk, about a sixth of the way across the crop.
+    local(palm,b.y+8,()=>stamp(a.shore,[63,0,525,631],68,0,211),turn);
+    stamp(a.shore,[605,708,643,523],palm-29,b.y+10,83,61);
+    local(b.x,b.y,()=>{
+      const h=576-b.y;
+      const rim=new Path2D();
+      rim.moveTo(-r,12);
+      rim.quadraticCurveTo(-r,-2,-r+29,-2);
+      for(let u=-r+30;u<r-30;u+=9)rim.lineTo(u,-2+1.3*sin(u/9)+.8*sin(u/4));
+      rim.quadraticCurveTo(r,-3,r,11);
+      for(let v=15;v<=h;v+=5)rim.lineTo(r+v*.35+sin(v*.12)*3,v);
+      for(let v=h;v>12;v-=5)rim.lineTo(-r-v*.29+sin(v*.14)*4,v);
+      rim.closePath();
+      ctx.save();ctx.clip(rim);
+      const width=b.w+h*.93;
+      ctx.drawImage(artImage,54+b.i*69,560,width,115,-width/2,-5,width,h+10);
+      ctx.fillStyle=shade(0,h,"#fff7ae40","#ffab3d00","#81384269","#0091b08a");
+      ctx.fillRect(-width/2,-5,width,h+10);
+      for(let j=0;j<150;j++) {
+        const v=9+chance(j*5)*h;
+        oval((chance(j+71)-.5)*(b.w+v*.63),v,1+chance(j)*2,.9,j%3?"#fff5b181":"#9939404d");
+      }
+      ctx.restore();
+      ctx.strokeStyle="#fff6b4";ctx.lineWidth=2.5;ctx.stroke(rim);
+      oval(palm-b.x,5,47,6,"#98362b45");
+      for(let j=0;j<5;j++) {
+        const u=(j-2)*r*.39,v=31+chance(j+b.i*7)*h*.49;
+        const pic=j%2?[415,833,411,399]:[831,844,423,385];
+        oval(u,v,15,4,"#7d343956");
+        stamp(a.wildlife,pic,u,v+3,20+7*(j%3));
+      }
+    });
+  }
+  function tide(s) {
+    const t=s.t;
+    ctx.beginPath();
+    for(let u=-16;u<=VIEW_W+16;u+=6) {
+      const x=u+s.camera;
+      ctx.lineTo(x,seaLine(x,t));
+    }
+    ctx.lineTo(s.camera+VIEW_W+16,676);ctx.lineTo(s.camera-16,676);ctx.closePath();
+    ctx.fillStyle=shade(544,139,"#caffed","#24d6df","#1094da","#174eab");
+    ctx.fill();
+    for(let j=0;j<3;j++) {
+      const offset=j*39+11*sin(t/30+j);
+      for(let u=Math.floor(s.camera/8)*8-24;u<s.camera+VIEW_W+25;u+=8) {
+        const x=u+7*sin(t*.04+j),y=seaLine(x,t)+offset+(j?6*sin(x*.02+j):0);
+        if(j===0) oval(x,seaLine(x,t),9,4+2*sin(x/23+t*.06),"#f5ffef");
+        oval(x,y+6,8+6*sin(u/14),2,"#d3fff996");
+      }
+    }
+    for(let j=0;j<55;j++) {
+      const x=s.camera+frac(chance(j*3)-s.camera*.0006)*VIEW_W;
+      star(x,573+chance(j+123)*91,3+3*sin(t/16+j),"#eaffff");
+    }
+  }
+  function scuttle(s,c) {
+    const b=s.decks[c.i], a=s.t*.043+c.i;
+    c.x=c.den+c.range*sin(a);
+    c.claws=abs(s.x-c.x)<108 || sin(a*1.5)>.52;
+    c.y=b.y+3-abs(sin(a*4))*3;
+  }
   add("beach",{
     gate:[5160,560],ready:()=>!shared.beach.arc,
     decks:[[177,422,367,"rest"],[505,383,207,"lift",48,204],[841,419,193,"lift",55,182],
-      [1176,371,264,"rest"],[1512,333,175,"swing",34,166],[1850,401,199,"lift",49,170],
-      [2165,428,199,"swing",39,213],[2494,355,207,"lift",44,176],[2824,399,379,"rest"]],
-    limit:565,
+      [1176,371,370,"rest"],[1512,333,175,"swing",34,166],[1850,401,199,"lift",49,170],
+      [2165,428,199,"swing",39,213],[2494,355,207,"lift",44,176],[2864,399,510,"rest"]],
+    end:3010,limit:557,
+    start(s) {
+      s.crabs=banks.map(bank=>({...bank}));
+      for(const c of s.crabs) scuttle(s,c);
+    },
+    restore(s) {
+      // A safe patch on the arrival side of each patrol.
+      s.x=s.crabs.find(c=>c.i===s.last).spawn;
+    },
+    step(s) {
+      for(const c of s.crabs) {
+        scuttle(s,c);
+        const dx=abs(c.x-s.x),dy=s.y-c.y;
+        if(dx<49 && dy>-47 && dy<34) {
+          burst(s,c.x,c.y-35,"#ff9d51",12);
+          bump(s);
+          return;
+        }
+      }
+    },
     background(s) {
-      crop(shared.beach.art.lagoon,s.camera);wash("#ffbf5b22");
-      ctx.fillStyle=shade(541,134,"#49edeb","#129dd5","#164eb1");ctx.fillRect(0,552,VIEW_W,123);
-      for(let i=0;i<VIEW_W/35+4;i++) {
-        const x=i*35-18;
-        oval(x,558+4*sin(i+s.t/19),31,11,"#e2ffff");
-        star(x,601+31*sin(i*47+s.t/26),5,"#bcffff");
+      crop(shared.beach.art.lagoon,s.camera);wash("#ffbf5b16");
+      for(let i=0;i<78;i++) {
+        const x=frac(chance(i)-s.camera*.00035)*VIEW_W;
+        const y=391+chance(40+i)*142;
+        oval(x,y,9+6*sin(i+s.t/17),1.4,"#f3ffff9c");
       }
     },
     paint(s,b) {
-      const a=shared.beach.art;
       if(b.type==="rest") {
-        const r=b.w*.5;
-        local(b.x,b.y,()=>{
-          ctx.fillStyle=shade(0,198,"#fff1b4","#ffbd66","#c2644b");
-          ctx.fillRect(-r,0,b.w,265);
-          for(let i=0;i<8;i++) oval(-r+b.w*(i+.5)/8,2,b.w/14,6,"#ffedaf");
-        });
-        stamp(a.shore,[63,0,525,631],b.x-71,b.y+5,182);
-        stamp(a.wildlife,sin(s.t/14)>0?[421,460,427,330]:[0,506,419,280],b.x+32,b.y+4,75);
+        const c=s.crabs.find(c=>c.i===b.i);
+        dune(s,b,c);
+        const pinching=c.claws && (s.t%20)<14;
+        oval(c.x,b.y+2,35,5,"#64234063");
+        local(c.x,c.y,()=>stamp(shared.beach.art.wildlife,
+          pinching?[421,460,427,330]:[0,506,419,280],0,0,75),.05*sin(s.t*.21));
+        if(pinching && s.t%20<6) for(const d of [-1,1])star(c.x+33*d,c.y-52,7);
       } else {
-        stamp(a.turtles,[730,213,434,305],b.x,b.y+b.w*.55,b.w*1.08,b.w*.58);
+        oval(b.x,seaLine(b.x,s.t)+8,b.w*.51,8,"#03668751");
+        stamp(shared.beach.art.turtles,[730,213,434,305],b.x,b.y+b.w*.55,b.w*1.08,b.w*.58);
         if(s.floor===b) glow(b.x,b.y,b.w*.49,"255,233,103",.56);
       }
     },
+    world:tide,
     land(s,b) {
       if(b.type!=="rest") {burst(s,b.x,b.y,"#daffff");playEffect("art/cloud/bell"+b.i%7+".mp3");}
     }

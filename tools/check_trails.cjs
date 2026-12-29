@@ -34,8 +34,29 @@ const {chromium}=require("playwright");
         stages[id]?.();
         Object.assign(player,{x:u-player.w/2,y:v-player.h,speed:0,downwardForce:0,jumpHeight:0});
         expect(a.route.ready(),"not ready");
-        set("down");
-        for(let i=0;i<26;i++) tick();
+        if(id==="sea"){
+          const k=shared.sea.keeper;
+          expect(v===shared.sea.bed[u],"gate off the floor");
+          player.x=k.perch-player.w/2;
+          player.y=v-209;
+          set("downright");
+          for(let i=0;i<15;i++) tick();
+          expect(!k.bow && !k.age,"swimming triggered a bow");
+          set("down");
+          for(let i=0;i<12;i++)tick();
+          set("");tick();
+          expect(!k.bow && !k.age,"interrupted bow");
+          set("down");
+          for(let i=0;i<190 && !a.room;i++){
+            tick();
+            if(i%18===0)draw();
+            if(k.age<62)expect(!a.hold,"arch opened before the keeper moved");
+          }
+          expect(k.age && player.hidden,"missed the bow");
+        } else {
+          set("down");
+          for(let i=0;i<26;i++) tick();
+        }
         let s=a.room;
         expect(s,"gate at "+[u,v]+" held for "+a.hold+" ticks, player "+[player.x,player.y,endState]);
         if(id==="volcano"){
@@ -52,17 +73,28 @@ const {chromium}=require("playwright");
           for(let i=0;i<36;i++)tick();
           expect(s.floor===s.decks[0] && s.boost,"miss did not recharge boost");
         }
+        let pinched=false;
         const frozen=tickCount;
         const pos=[player.x,player.y];
-        let jump=0,aim=0,memories=0;
+        let jump=0,aim=0,aimX=null,memories=0;
         const wait=()=>s.scene||s.bump||s.won;
         function walk() {
           if(!s.floor){
+            if(aimX!==null)return s.x>=aimX?"":"right";
             const target=s.decks[aim];
             if(s.boost && s.t-jump===49)return "rightup";
             return target && s.x>target.x+14?"":"right";
           }
           const b=s.floor,next=s.decks[b.i+1];
+          aimX=null;
+          if(id==="beach" && b.type==="rest"){
+            const crab=s.crabs.find(c=>c.i===b.i);
+            if(!s.bumps || s.x<crab.den-116)return "right";
+            if(s.x<crab.den){
+              aimX=crab.den+(b.i?95:71);
+              return "rightup";
+            }
+          }
           if(!next)return "right";
           if(b.type==="bow"&&!s.marks.has(b.i))return "down";
           if((b.type==="rise"||id==="ruby")&&!s.marks.has(b.i))return "";
@@ -79,6 +111,7 @@ const {chromium}=require("playwright");
             if(next.type==="scan" && (pulse(s.t+54)>.54||pulse(s.t+35)>.54))return "down";
           }
           if(s.x<Math.min(next.base-width,b.x+b.w/2-18))return "right";
+          if(id==="beach" && next.type==="rest")aimX=s.crabs.find(c=>c.i===next.i).spawn-16;
           jump=s.t;aim=next.i;return "upright";
         }
         function swim() {
@@ -98,8 +131,14 @@ const {chromium}=require("playwright");
           set(wait()?"":s.r.swim?swim():walk());
           tick();
           if(i%143===0 || s.won && (s.t-s.won)%36===0)draw();
+          if(id==="beach" && s.bump && !pinched){
+            const c=s.crabs[0];
+            expect(s.last===0 && Math.abs(s.x-c.x)<49 && !endState,"missed the crab");
+            pinched=true;
+          }
           if(s.bumps>3)break;
         }
+        if(id==="beach")expect(pinched && s.bumps===1,"expected just the first pinch, got "+s.bumps);
         expect(s.won && !a.room && shared.crown.trails.has(id),"stalled at "+[s.t,s.x,s.y,s.floor?.i,s.last,s.bumps,...s.marks]);
         expect(tickCount===frozen && player.x===pos[0] && player.y===pos[1],"parent changed");
         if(["underwaterCave","sea","lavaCave"].includes(id)) expect(visits.has("wish")&&memories===1,"missing revelation");

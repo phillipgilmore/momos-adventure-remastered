@@ -907,6 +907,74 @@ const LunarArt = (() => {
     if (lift) light(x,678,238,"254,26,79",.85);
   }
 
+  // The same bulbs on the rail and the receivers fill in order. The
+  // gap stays dark until the coil actually connects.
+  function coils(e) {
+    const m=e.magnet;
+    const color=m.live?"#edffff":m.charge>.68?"#ff8245":"#61ffff";
+    const pulse=m.live?1:m.charge;
+    function terminal(u,v) {
+      light(u,v,43+30*pulse,m.live?"95,220,255":"255,151,27",.16+.56*pulse);
+      metal(u-30,v-7,60,14);
+      rect(u-26,v-4,52,8,"#16162b");
+      for(let i=0;i<5;i++) rect(u-24+10*i,v-3,8,6,
+        i+.1<5*pulse?color:"#4c4360");
+      for(const d of [-1,1]) {
+        line(u+29*d,v-3,u+29*d,v+3,7,"#d87537");
+        oval(u+29*d,v,2,2,"#ffed9e");
+      }
+    }
+    terminal(e.home,e.ground+12);
+    for(const [u,v] of m.tips) {
+      if(v>ceiling+20) {
+        for(const d of [-1,1])line(u+17*d,ceiling,u+17*d,v,3,"#303356");
+        for(let y=ceiling+10;y<v-10;y+=14) {
+          metal(u-21,y,42,9);
+          rect(u-11,y+4,22,3,color);
+        }
+      }
+      terminal(u,v);
+      if(m.charge>.5)star(u,v+6,4+6*m.charge,"#ffad48",.8);
+    }
+    if(m.live || m.charge>.15) {
+      const x=e.x-e.dir*17,t=m.age;
+      light(x,e.y-9,57,"90,220,255",.28+.48*pulse);
+      for(let i=0;i<9;i++) {
+        const p=((i*17+t)%23)/23;
+        star(x+(i%2?1:-1)*(12+p*46),e.y-3-p*(19+i*4),5*(1-p),"#fcfd9e",pulse);
+      }
+    }
+    for(const arc of m.arcs) {
+      ctx.beginPath();
+      for(const [u,v] of arc)ctx.lineTo(u,v);
+      ctx.lineJoin="round";
+      for(const [w,c] of [[26,"#7f69ff48"],[11,"#25ccffaf"],[4,"#faffff"]]) {
+        ctx.lineWidth=w;ctx.strokeStyle=c;ctx.stroke();
+      }
+    }
+  }
+  function jolt(e,h) {
+    const {age,live}=e.magnet;
+    if(!live && age>=63) return;
+    if(live) {
+      light(0,-h*.6,104,"96,236,255",.39);
+      for(let i=0;i<10;i++) {
+        const a=tau*i/10+.1*Math.sin(age);
+        const x=53*Math.cos(a),y=-h*.6+68*Math.sin(a);
+        const u=14*Math.cos(a),v=14*Math.sin(a);
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+u-v*.4,y+v+u*.4);
+        ctx.lineTo(x+u+v*.4,y+v-u*.4);ctx.lineTo(x+2*u,y+2*v);
+        ctx.lineWidth=3;ctx.strokeStyle=i%2?"#fff374":"#d6ffff";ctx.stroke();
+      }
+    } else {
+      const f=(age-27)/36;
+      for(let i=0;i<3;i++) {
+        const a=i*tau/3+age*.18;
+        star(30*Math.sin(a),-h-14+9*Math.cos(a),9,"#ffe558",1-f);
+        oval(-16+i*13+9*wave(8,i),-h-32*f-8*i,6+6*f,8+4*f,"rgba(214,206,231,"+(.45*(1-f))+")");
+      }
+    }
+  }
   function patrol(s) {
     for (const b of s.beams) {
       if (!visible(b.x,410)) continue;
@@ -927,8 +995,9 @@ const LunarArt = (() => {
     for (const e of s.staff) {
       if (!visible(e.x)) continue;
       if (e.role==="scientist" && e.ground<floor) metal(e.home-e.range-43,e.ground,2*e.range+86,11);
+      if(e.magnet) coils(e);
       const last=e.home===13310;
-      const startled=e.sees || (last && s.age>=77);
+      const startled=e.sees || e.magnet?.live || (last && s.age>=77);
       const frame=crew[e.role][Number(startled || e.pose)];
       const warden=e.role==="warden";
       const h=Lunar.uniforms[e.role].height;
@@ -949,14 +1018,15 @@ const LunarArt = (() => {
         oval(0,e.ground-y,37,5,"#09042473");
         if (!walking) ctx.rotate(.024*wave(5,e.x));
       }
-      if (walking) {
+      if (walking || e.magnet) {
         const rig=e.role==="rookie" ? (startled?"lunge":"lunar") : (startled?"alarm":"scientist");
-        Stride.draw(rig,s.art.crew,0,0,w,h,1,e.travel,startled,frame);
+        Stride.draw(rig,s.art.crew,0,0,w,h,1,e.travel,startled && !e.magnet,frame,ctx,e.magnet);
       } else ctx.drawImage(s.art.crew,...frame,-w/2,-h,w,h);
+      if(e.magnet) jolt(e,h);
       if (!startled && !warden) drawGrabwellPlate(e.role==="rookie"?-6:-19,-h*.38,.55);
       if (e.role==="scientist" && !startled) light(w*.39,-h*.6,24,"255,26,66",.54);
       ctx.restore();
-      if (startled) label(e.x,y-h-18,"!",25,"#ffbd4f");
+      if (startled && !e.magnet?.live) label(e.x,y-h-18,"!",25,"#ffbd4f");
     }
   }
 

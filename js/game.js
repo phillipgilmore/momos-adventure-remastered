@@ -490,16 +490,16 @@ function animate(b) {
 // by that much on each side, so that hats and tails can poke out of it.
 const NO_PAD = { side: 0, top: 0, bottom: 0 };
 
-function drawBody(b, view) {
+function drawBody(b, view, target=ctx) {
   const pad = b.pad || NO_PAD;
   const x = b.x - pad.side;
   const y = b.y - pad.top;
   const w = b.w + 2 * pad.side;
   const h = b.h + pad.top + pad.bottom;
   if (x + w < view.x || x > view.x + view.w || y + h < view.y || y > view.y + view.h) return;
-  if (Stride.guard(b,x+w/2-view.x,y+h-view.y,w,h)) return;
+  if (Stride.guard(b,x+w/2-view.x,y+h-view.y,w,h,target)) return;
   const sprite = picturesOf(b)[b.pose ?? b.shown];
-  if (sprite && sprite.naturalWidth) ctx.drawImage(sprite, Math.round(x - view.x), Math.round(y - view.y), w, h);
+  if (sprite && sprite.naturalWidth) target.drawImage(sprite, Math.round(x - view.x), Math.round(y - view.y), w, h);
 }
 
 function touchesKind(b, kind) {
@@ -2067,18 +2067,10 @@ function drawMomoFrame(sheet, sheetX, sheetY, size, scale) {
   ctx.drawImage(momoTint, -size / 2, -MOMO.ground * scale, size, size);
 }
 
-function drawMomo(view, sheet = momoSheet) {
-  const m = player;
-  const scale = m.h / MOMO.box;
-  const size = MOMO.frame * scale;
-  // Climbing into the rocket, she fades from sight as its hatch shuts on her.
-  const aboard = m.boarded === null ? 0 : (tickCount - m.boarded) / LAUNCH.shut;
-  if (aboard >= 1) return;
-  ctx.save();
-  ctx.globalAlpha = 1 - aboard;
+function poseMomo(ctx,m,view) {
   // In a lift beam she rolls over about her middle, to stand on the ceiling.
   ctx.translate(Math.round(m.x + m.w / 2 - view.x), Math.round(m.y + m.h / 2 - view.y));
-  ctx.rotate(m.roll * Math.PI);
+  ctx.rotate(m.roll * Math.PI + (level.rescue ? Sea.bowAngle() : 0));
   // Put the origin at her hooves, so turning around, squashing, and stretching all happen about that spot.
   ctx.translate(0, m.h / 2);
   if (m.action === "glide") {
@@ -2090,11 +2082,23 @@ function drawMomo(view, sheet = momoSheet) {
   }
   // The hatching blast sends her through full somersaults without mirroring.
   ctx.scale((m.roll > 0.5 && !level.lavaRun ? -1 : 1) * m.facing * (1 + 0.14 * m.squash), 1 - 0.14 * m.squash);
+}
+
+function drawMomo(view, sheet = momoSheet) {
+  const m = player;
+  const scale = m.h / MOMO.box;
+  const size = MOMO.frame * scale;
+  // Climbing into the rocket, she fades from sight as its hatch shuts on her.
+  const aboard = m.boarded === null ? 0 : (tickCount - m.boarded) / LAUNCH.shut;
+  if (aboard >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = 1 - aboard;
+  poseMomo(ctx,m,view);
   const row = (MOMO.rows[m.action] ?? MOMO.winterRows[m.action]) * MOMO.frame;
   // Show the flop before fading. Cover still takes effect on the first tick.
   const passenger = level.solar || (level.lunar && (shared.lunar.sled || shared.lunar.ride)) ||
     (level.caldera && (Volcano.carrying() || shared.volcano.wait)) || (level.cavern && shared.cavern.meeting) ||
-    (level.firstSteps && shared.meadow.scene === "flight");
+    (level.rescue && shared.sea.keeper.bowing) || (level.firstSteps && shared.meadow.scene === "flight");
   if (m.hidden && !passenger) ctx.globalAlpha = 1 - 0.46 * clamp((m.actionTicks - 9) / 12, 0, 1);
   drawMomoFrame(sheet, m.col * MOMO.frame, row, size, scale);
   if (m.hidden) {
@@ -4119,11 +4123,11 @@ function tick() {
     const guard = enemies[i];
     const before = guard.x;
     guard.kind.tick(guard);
-    if (level.glacier && IceRun.contact(guard)) finish("caught");
     if (level.galleryChase && guard.homeX >= level.galleryChase.gate) {
       guard.x = Math.max(guard.x, level.galleryChase.gate);
     }
     if (guard.kind.sprite) Stride.advance(guard,guard.x-before);
+    if (level.glacier && IceRun.contact(guard)) finish("caught");
     if (level.lifts && !enemies[i].thrusting) carryOnLifts(enemies[i]);
     if (!guard.kind.paint) animate(guard);
   }

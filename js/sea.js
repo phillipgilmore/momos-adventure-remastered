@@ -31,6 +31,9 @@ const Sea = (() => {
       pipe: saved?.ready ? 1 : 0, retry, scene: null, age: 0, exposure: 0,
       cover: null, riding: false, kelp: route.kelp.concat(route.winches.map(w=>w.kelp)),
       child: {x:xMid()+115, y:yMid()+28}, mom: {x:xMid()+272, y:yMid()-2},
+      // The guardian shares the arch's anchor. Only a completed visit
+      // persists across a respawn, like the trail's other decorations.
+      keeper: {x:route.grotto,perch:route.grotto-143,bowing:false,bow:0,age:shared.crown.trails.has("sea")?120:0},
       ship: route.capture+1045
     };
     const s=shared.sea;
@@ -67,6 +70,15 @@ const Sea = (() => {
       x<level.rescue.surface+150 && Math.abs(y-wake(x))<96;
     s.cover = dive && !s.riding ? s.kelp.find(k=>Math.abs(k-x)<85 && y>bedAt(k)-177) : null;
     const direction = Number(keys.right)-Number(keys.left);
+    // Keep diving through open water. A quiet bow at the grotto settles
+    // beside its guardian, then the same hold carries Momo to the door.
+    const k=s.keeper,dx=x-k.x;
+    k.bowing=s.captured && dive && !keys.left && !keys.right && !shared.crown.trails.has("sea") &&
+      dx>=-190 && dx<=88 && y>bedAt(k.x)-156;
+    if (k.bowing) {
+      s.cover=k.age>40 ? k.x : k.perch;
+      player.facing=1;
+    }
     player.speed = direction*(s.riding ? 5.7 : level.player.speed);
     if (s.cover) player.speed = clamp(s.cover-x,-4,4);
     if (direction) player.facing=direction;
@@ -75,6 +87,11 @@ const Sea = (() => {
     player.downwardForce = keys.up ? level.player.jump : 0;
     if (keys.up && !jumpHeld && level.jumpSound && stinger.paused) playEffect(level.jumpSound);
     jumpHeld=keys.up;
+  }
+
+  function bowAngle() {
+    const k=shared.sea.keeper;
+    return k.bowing ? .46*ease(k.bow/18)*(1-ease(k.age/15)) : 0;
   }
 
   function remember() {
@@ -166,7 +183,8 @@ const Sea = (() => {
       follow(s.child,mix(x+127,710,hide),mix(329+40*sin(x/132),524,hide),5.1);
       if (x>=level.rescue.capture) scene("grab");
     } else if (w) {
-      if (!s.freed) s.ship=toward(s.ship,Math.min(w.x+232,x+510),5.6);
+      // Even Grabwell keeps its propeller clear of the guardian.
+      if (!s.freed) s.ship=toward(s.ship,clamp(x+510,s.keeper.x+544,w.x+232),5.6);
       if (s.pipe>0 || x>w.kelp-420) {
         // Only the hatchling fits the clear tube under the grate.
         const advance=ease((s.pipe-.2)/.8);
@@ -180,7 +198,9 @@ const Sea = (() => {
       } else {
         const hiding=s.cover;
         const low=x>4520 && x<5820 ? 352 : 265;
-        follow(s.child,hiding ? s.cover+48 : x+121,hiding ? bedAt(s.cover)-95 : clamp(y-26,low,462),5);
+        if (s.keeper.bowing) {
+          follow(s.child,s.cover-59,bedAt(s.cover)-99,5);
+        } else follow(s.child,hiding ? s.cover+48 : x+121,hiding ? bedAt(s.cover)-95 : clamp(y-26,low,462),5);
       }
       if (s.pipe===1 && Math.hypot(x-w.x,y-ringY(w))<ringRadius) {
         burst(w.x,ringY(w));
@@ -218,6 +238,16 @@ const Sea = (() => {
     }
     player.hidden=!!s.cover || s.riding;
     if (s.riding && tickCount%4===0) addEffect("bubble",x-20,yMid()+5,-1,-1,4);
+    const k=s.keeper;
+    if (k.age) k.age++;
+    else {
+      k.bow=k.bowing && Math.abs(x-k.perch)<32 ? k.bow+1 : 0;
+      if (k.bow===23) {
+        k.age=1;
+        burst(k.x-62,bedAt(k.x)-92);
+        playEffect("art/cloud/twinkle.mp3");
+      }
+    }
     guide();
     remember();
     if (s.scene) return;
@@ -430,6 +460,10 @@ const Sea = (() => {
         const x=9430+sin(j*37)*156, y=415-wrap(tickCount*1.8+j*79,400);
         oval(x,y,2+j%5,2+j%5,"#e5ffff33","#ffffffa6");
       }
+    }
+    if (inView(s.keeper.x)) for (const d of [-1,1]) {
+      const x=s.keeper.x+d*93;
+      plant("kelp",x,bedAt(x)+14,d<0?132:164,d>0,.07*sin(tickCount*.046+d));
     }
     for (const k of s.kelp) {
       if (!inView(k)) continue;
@@ -745,5 +779,5 @@ const Sea = (() => {
       ctx.restore();
     }
   }
-  return {load,begin,creatures,swim,story,step,landscape,foreground,cues};
+  return {load,begin,creatures,swim,bowAngle,story,step,landscape,foreground,cues};
 })();

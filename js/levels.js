@@ -431,7 +431,7 @@ const LEVELS = {
     alive: ["plankton", "bubbles"],
     player: { x: 120, y: 175, outfit: "scuba", speed: 3.5, jump: -3.5, swim: true },
     rescue: {
-      capture: 1920, surface: 9230,
+      capture: 1920, grotto: 2310, surface: 9230,
       // The hatchling can reach the release through a pipe from the kelp.
       winches: [{ x: 4060, ringY: 326, kelp: 3790 }, { x: 7040, ringY: 264, travel: 68, kelp: 6770 }],
       kelp: [690, 1480, 2690, 3180, 4770, 5450, 6200, 7970, 8780],

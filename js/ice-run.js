@@ -370,6 +370,33 @@ const IceRun=(()=>{
     e.x=clamp(e.x+e.speed,lo,hi);
   }
 
+  // Only the three launch guards need this narrow check. Reuse the
+  // animated poses on a tiny canvas at world scale. Crown decorations,
+  // outline antialiasing and clear space around the net cannot catch her.
+  let mask;
+  function launchContact(e) {
+    if(!mask) {
+      const tile=document.createElement("canvas");
+      tile.width=tile.height=84;
+      mask=tile.getContext("2d",{willReadFrequently:true});
+    }
+    const view={x:Math.round(x())-42,y:Math.round(feet())-61,w:84,h:84};
+    mask.clearRect(0,0,84,84);
+    drawBody(e,view,mask);
+    const m=player, scale=m.h/MOMO.box, size=MOMO.frame*scale;
+    const row=MOMO.rows[m.action] ?? MOMO.winterRows[m.action];
+    mask.save();
+    poseMomo(mask,m,view);
+    mask.globalCompositeOperation="destination-in";
+    mask.drawImage(momoSheet,m.col*MOMO.frame,row*MOMO.frame,MOMO.frame,MOMO.frame,
+      -size/2,-MOMO.ground*scale,size,size);
+    mask.restore();
+    const pixels=mask.getImageData(0,0,84,84).data;
+    let overlap=0;
+    for(let i=3;i<pixels.length;i+=4) if(pixels[i]>150 && ++overlap>=6) return true;
+    return false;
+  }
+
   // Use the visible coat, cap, boots and net. A pillow hides her from
   // sight but cannot make her intangible. Ignore the transparent padding.
   function contact(e) {
@@ -381,8 +408,9 @@ const IceRun=(()=>{
     const flat=player.action==="hide";
     const reach=flat?30:26;
     if (dy < -h || dy > (flat?22:47)) return false;
-    return abs(dx)<reach+(e.asleep?29:23) ||
+    const close=abs(dx)<reach+(e.asleep?29:23) ||
       (!e.asleep && dx>0 && dx<reach+(warden?44:50) && dy>=-(warden?75:49) && dy<22);
+    return close && (!state().crew.includes(e) || launchContact(e));
   }
 
   return {begin,step,tick,floor,shelves,scout,patrol,contact,loop,push,limit,sprinting,blast,

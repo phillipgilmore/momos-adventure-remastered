@@ -10,7 +10,9 @@ These frames come from play in the browser. The first one shows a detour with Ty
 
 Look for a small arch with a winged light. Stop in front of it and hold **Down** alone for about half a second. Watch the light fold its wings. Momo can also swim into a doorway. A missed jump inside a passage costs a few steps. Reach the far arch to return to the same place on the main route. To leave early, walk back through the entrance or press **Escape**.
 
-The twelve passages are optional. Four levels grow along their main routes. Lava Run adds a shelf with successive high and low hazards, Cloud adds a second arc of seven feathers, Falling adds a flock and three moving thorn gaps, and Leaf Day adds four balloons before the launch into the square.
+The twelve passages are optional. Most add a little story or a challenge. The completed arch turns to stars. On Leaf Day the flower medallions on the balloons show up to ten stars for the passages you finished. The three blue passages have their own rewards, described below.
+
+Four levels grow along their main routes. Lava Run adds a shelf with successive high and low hazards, Cloud adds a second arc of seven feathers, Falling adds a flock and three moving thorn gaps, and Leaf Day adds four balloons before the launch into the square.
 
 For a discovery run, start at Moonrise or reach it by rocket. Continue through the win screens. The crown remembers discoveries on retries and across connected levels for this playthrough. Reloading the page or selecting a new level directly starts a fresh journey.
 
@@ -26,13 +28,13 @@ For a discovery run, start at Moonrise or reach it by rocket. Continue through t
 | Ice | The flat shelf after the first practice jump | A narrow crack spreads across a floe before it sinks. |
 | Lava Cave | The long ledge beyond the mushroom grove | A moth settles near the roost. |
 | Deep Sea | The first dark stretch beyond the early jellies | The light changes as Momo folds up. |
-| Under the Sea | After the mother turtle is caught, before the first winch | Watch the little turtle swim ahead to each opening. |
+| Under the Sea | After the mother turtle is caught, before the first net | Stop by the stern octopus on the seabed and hold **Down** to bow. Keep holding as it bows back and swims aside. |
 | Hidden Jungle | After the second tiger, just before the climb | Some spirits bow and others stand tall. |
 | Moonrise | Beyond the last crater, on the shelf before the floating rocks | The widest crossings take a second burst in midair. |
 | Moon Base | The raised ledge before the first ceiling switch | Watch the color of each scanner and how it reacts to a pillow. |
 | Ruby Mine | On the catwalk between the first two shrine encounters | Wait for the stone beneath Momo to answer her. |
 | Sun | The stone in the middle of the flower garden | The cool blossoms give the strongest lift. |
-| Beach | Under the last red umbrella | Turtle shells bob with the tide. |
+| Beach | Under the last red umbrella | Jump the patrolling crabs and ride the bobbing turtle shells. A pinch returns Momo to the safe side of the island. |
 
 </details>
 
@@ -66,4 +68,4 @@ After the hug, Momo projects the sky over the village. Look for the second, smal
 
 ## Replay checks
 
-Run `node tools/check_trails.cjs` against the local remaster, or pass its URL as the first argument. The check places Momo at each entrance, then uses the game inputs to enter, cross and leave. It also exercises early departure, a missed lunar jump, checkpoint retention, all four rescues and the reunion replay. The level-specific checks cover the original routes and the four longer main paths.
+Run `node tools/check_trails.cjs` against the local remaster, or pass its URL as the first argument. The check places Momo at each entrance, then uses the game inputs to enter, cross and leave. It also exercises the octopus bow, a crab pinch and retry, early departure, a missed lunar jump, checkpoint retention, all four rescues and the reunion replay. The level-specific checks cover the original routes and the four longer main paths.

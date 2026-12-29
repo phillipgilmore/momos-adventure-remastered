@@ -194,10 +194,86 @@
   function turtle(x,y,w,t){
     stamp(shared.sea.art.turtles,sin(t/11)>0?[676,700,560,445]:[33,696,573,390],x,y,w);
   }
+  // The arms stay planted through the bow. Then a single jet carries
+  // the keeper off the door, leaving a trail of little bubbles.
+  function guardian(x,y) {
+    const s=shared.sea,k=s.keeper,t=tickCount,a=k.age;
+    const slide=ease(a,26,61),jet=sin(PI*slide),bow=sin(PI*ease(a,0,31));
+    const dx=174*slide,dy=s.bed[k.x+Math.round(dx)]-s.bed[k.x];
+    const ink="#341844",deep="#662778",light="#ffe3a3",happy=a>0;
+    const arm=shade(-95,102,"#ffa97d","#f85879","#ad397e","#692b79");
+    const shell=shade(-154,121,"#ffcc8b","#ff7669","#eb4269","#9a2963");
+    const tilt=sin(t*.055)*.04-.28*bow+.18*jet;
+    const bob=3*sin(t*.076)+18*bow-6*ease(k.bow,0,23)*(1-ease(a,0,8));
+    local(x+dx,y+dy,()=>{
+      oval(0,-2,89-25*jet,11,"#53206055");
+      if(a>24 && a<96) for(let i=0;i<12;i++){
+        const f=ease(a,24+i*2,68+i*2);
+        const u=-dx+f*98+18*sin(i*72+t*.08),v=-23-f*117;
+        oval(u,v,3+i%5,3+i%5,"#78fffd88");oval(u-2,v-2,1.6,1.6,"#fff");
+      }
+      ctx.translate(0,-51*jet);
+      for(const side of [-1,1]) local(0,0,()=>{
+        ctx.scale(side,1);
+        // A raised curl, two side arms and a pair of little folded hands.
+        const lift=sin(t*.08+side)*5+jet*23-bow*19;
+        local(39,-51,()=>{
+          const curl="M-13 18 Q21 38 39 7 C58 -24 30 -45 51 -49 C67 -53 72 -27 58 -28 Q43 -29 53 -39 Q45 -36 48 -28 C57 -9 83 -23 74 -44 C61 -74 24 -66 24 -35 C28 5 7 3 -4 -4Z";
+          path(curl,shade(-60,95,"#ff997c","#ed4571",deep),ink,3);
+          path("M9 17Q38 13 34 -26Q32 -60 60 -55",null,"#ffb596",4);
+          for(let j=0;j<5;j++)oval(41-j*j*.74,-27+j*9,3,3.5,light);
+        },lift*.015);
+        path("M10 -54Q49 -51 77 -31Q97 -13 106 -29Q119 -51 120 -25Q112 15 62 -6L15 -24Z",arm,ink,3);
+        path("M78 -15Q104 1 115 -23",null,"#ffb793",5);
+        path("M10 -46C65 -54 55 -8 89 -16 Q102 -21 96 -9 C76 12 45 0 36 -10L9 -16Z",arm,ink,3);
+        for(let j=0;j<4;j++)oval(57+j*10,-9+3*sin(j),3,2,light);
+        local(18,-29,()=>{
+          path("M-24 -16 C25 -35 23 -1 43 17 Q30 35 6 24 Q-15 14 -20 -4Z",arm,ink,3);
+          path("M1 8Q17 31 37 19",null,"#ff9f93",4);
+          oval(16,0,4,3,light);
+        },.09*sin(t/10+side)-.25*jet);
+      });
+      local(-10*bow,bob,()=>{
+        path("M-56 -78 C-79 -177 63 -180 59 -97 C59 -74 48 -64 54 -43 Q40 -16 0 -23 Q-44 -18 -57 -47Q-51 -69 -56 -78Z",shell,ink,3.4);
+        path("M-49 -109 Q-37 -147 5 -143Q-21 -137 -30 -122T-49 -109","#ffefd3b3");
+        oval(-45,-100,3,5,"#fff8d4");
+        for(const d of [-1,1]) local(0,0,()=>{
+          ctx.scale(d,1);
+          for(let j=0;j<4;j++)oval(12+j*11,-108+sin(j*.99)*8,5-j*.75,5-j*.75,"#ffde8c");
+          oval(23,-64,24,26,deep);
+          oval(23,-66,22,24,"#fff6bf");
+          if(bow>.55 || t%189<5) {
+            path("M10 -62Q23 -78 36 -62",null,ink,5);
+          } else {
+            local(22-d*5,-64,()=>{
+              oval(0,0,15,20,ink);oval(0,1,13,17,happy?"#169694":"#de6e25");
+              oval(0,-2,11,15,"#251334");oval(-5*d,-10,5,5,"#fff");oval(5*d,5,2.6,2.6,"#fffcf1");
+            });
+          }
+          if(!happy) {
+            path("M-1 -92Q26 -92 44 -97L48 -87Q21 -71 -1 -66",shell);
+            path("M2 -67Q29 -74 43 -90",null,ink,6);
+          } else path("M11 -92Q25 -104 35 -92",null,ink,4);
+          oval(39,-42,9,4,happy?"#ffb999":"#ff8b81");
+        });
+        if(happy) {
+          path("M-13 -41 Q0 -37 13 -41 Q1 -15 -13 -41",ink,ink,2);
+          oval(0,-34,5,2.6,"#ff8297");
+        } else {
+          oval(0,-44,13,11,"#751f57");oval(0,-45,11,9,"#ff946b");
+          oval(0,-44,6,5,ink);oval(-4,-51,4,1.5,"#ffefbd");
+        }
+      },tilt);
+      if(happy) PictureCue.heart(-44,-165-jet*7,15,ease(a,1,12)*(1-ease(a,69,94)));
+    });
+  }
   const hoops=[[538,356,84],[989,195,91],[1435,427,81],[1830,244,108],[2278,392,116],[2750,288,125]];
   const ringY=([x,y,r],t)=>y+r*sin(t/63+x);
   add("sea",{
-    ...lesson,gate:[2310,425],ready:()=>!shared.sea.scene,swim,
+    ...lesson,swim,guardian,
+    get gate(){ const x=level.rescue.grotto;return [x,shared.sea.bed[x]]; },
+    ready:()=>shared.sea.captured && !shared.sea.scene,
+    open:()=>shared.sea.keeper.age>=62,
     files:{...family,coral:"sea/reef"},end:3130,exitY:383,background:benthos,
     step(s){
       for(const h of hoops){

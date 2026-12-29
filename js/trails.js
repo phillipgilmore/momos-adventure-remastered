@@ -95,11 +95,12 @@ const Trails=(()=>{
     const a=shared.trail;
     if(!a || !a.route.ready()) return;
     const [u,h]=a.route.gate;
-    if(v.w && (u<v.x-110||u>v.x+v.w+110)) return;
+    if(v.w && (u<v.x-(a.route.guardian?310:110)||u>v.x+v.w+110)) return;
     ctx.save();ctx.lineJoin=ctx.lineCap="round";
     if(completed()) {
       for(let d=-1;d<=1;d++) star(u-v.x+24*d,h-v.y-27+13*abs(d),9+3*sin(tickCount/16+d));
     } else arch(u-v.x,h-v.y,tickCount,a.route.moon,a.hold/26,true);
+    a.route.guardian?.(u-v.x,h-v.y);
     ctx.restore();
   }
   function enter(a) {
@@ -109,7 +110,7 @@ const Trails=(()=>{
     const s=a.room={art,r,decks,t:0,x:120,y:r.swim?335:decks[0].y,vx:0,vy:0,dir:1,
       floor:r.swim?null:decks[0],last:0,buffer:0,grace:0,up:keys.up,low:0,
       camera:0,marks:new Set(),spark:[],bumps:0,back:0,boost:r.boost,landing:0,
-      end:r.swim?r.end:decks.at(-1).x+52};
+      end:r.end ?? decks.at(-1).x+52};
     r.start?.(s);
     playEffect("art/cloud/twinkle.mp3");
   }
@@ -230,7 +231,8 @@ const Trails=(()=>{
     const [u,h]=a.route.gate;
     const near=abs(x()-u)<55 && abs(feet()-h)<(a.route.swim?105:14);
     const wait=keys.down && !keys.left && !keys.right && !keys.up;
-    a.hold=near && wait && !a.locked && a.route.ready()?a.hold+1:0;
+    const open=near && wait && !a.locked && a.route.ready() && (!a.route.open || a.route.open());
+    a.hold=open?a.hold+1:0;
     if(a.hold<26) return false;
     enter(a);
     return true;

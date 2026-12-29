@@ -123,10 +123,53 @@ const Lunar = (() => {
       s.rolling=s.flip=0;
       s.tilt=0;
     }
+    // In the first field both prongs stop short of the ceiling. The
+    // second discharges into a collector between the two X-ray curtains.
+    if(base) for(const e of s.staff) {
+      const room=inverted.findIndex(([l,r])=>e.home>l && e.home<r);
+      if(room<0 || e.role!=="scientist") continue;
+      const belt=room===1;
+      e.magnet={period:belt?252:192,warning:belt?152:78,arcs:[],
+        tips:belt?[[e.home,ceiling+6]]:[[e.home-92,210],[e.home+92,210]]};
+    }
     Pneumatics.begin(s,x());
     jumpHeld = keys.up;
     updateWorld(s);
     if (!retry) story(s);
+  }
+
+  // The winding line is the live wire. Its shape is stable across
+  // redraws, pauses and changes in the browser's refresh rate.
+  function induction(s,e) {
+    const m=e.magnet;
+    m.age=(s.time+e.phase)%m.period;
+    m.live=m.age<27;
+    m.charge=clamp(1-(m.period-m.age)/m.warning,0,1);
+    m.arcs.length=0;
+    if(!m.live) return;
+    if(!m.age && Math.abs(x()-e.home)<620 && !s.scene) sound("pop");
+    for(const [u,v] of m.tips) {
+      const n=Math.ceil((e.y-v)/16);
+      const points=[];
+      for(let i=0;i<=n;i++) {
+        const f=i/n;
+        const jag=i && i<n ? 13*Math.sin(i*17+u+Math.floor(m.age/3)*4) : 0;
+        points.push([lerp(e.x-13*e.dir,u,f)+jag,lerp(e.y-6,v,f)]);
+      }
+      m.arcs.push(points);
+    }
+  }
+  function hitsArc(points,px) {
+    // Clip each bolt segment to the player's actual vertical span.
+    const top=bodyTop()-3, bottom=bodyBottom()+3, half=player.hidden?31:24;
+    for(let i=1;i<points.length;i++) {
+      const [x0,y0]=points[i-1],[x1,y1]=points[i];
+      if(top>y0 || bottom<y1) continue;
+      const a=lerp(x0,x1,Math.max(0,(y0-bottom)/(y0-y1)));
+      const b=lerp(x0,x1,Math.min(1,(y0-top)/(y0-y1)));
+      if(px+half>Math.min(a,b) && px-half<Math.max(a,b)) return true;
+    }
+    return false;
   }
 
   // Beam endpoints are shared by the art and detection, including on the ceiling.
@@ -159,6 +202,7 @@ const Lunar = (() => {
       const warden = e.role === "warden";
       const hop = e.role === "rookie" ? Math.max(0, Math.sin(a * 3)) : 0;
       e.y = e.ground - (warden ? 41 * Math.sin(2 * a) : hop * (s.base ? 61 : 169));
+      if(e.magnet) induction(s,e);
       e.pose = hop > .15 || (warden && Math.sin(a * 2) < -.14);
       if (warden) {
         const lens = e.x + e.dir * 43;
@@ -450,6 +494,10 @@ const Lunar = (() => {
     const px = x(), py = player.y + 28;
     for (const e of s.staff) {
       if (touches(e.role,e.x,e.y)) return finish("netted");
+      if(e.magnet?.live && e.magnet.arcs.some(arc=>hitsArc(arc,px))) {
+        burst(px,py,"#82ffff",18);
+        return finish("zapped");
+      }
       // A look in Momo's direction changes the pose, never the light meter.
       const dx = (px - e.x) * e.dir;
       e.sees = !player.hidden && Math.abs(py - e.y + 46) < 68 && dx > -45 &&

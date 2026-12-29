@@ -70,8 +70,48 @@ async function check(){
     });
     await page.locator("#modal-button").press("Enter");
     await page.waitForFunction(()=>running && levelId==="ruby",null,{polling:50});
+    await page.evaluate(async()=>{
+      await startLevel("ice");
+      const crew=shared.glacier.crew;
+      if(crew.length!==3)throw Error("Missing launch patrol");
+      await Promise.all(crew.flatMap(e=>[...e.left,...e.right].map(frame=>frame.decode())));
+      for(const e of crew) for(const speed of [0,3]){
+        const cx=e.x+e.w/2,ground=e.y+e.h;
+        Stride.advance(e,speed);
+        // Both poses are inside the old broad box. Only the second
+        // overlaps a hat or coat, even with a full crown.
+        Object.assign(player,{action:"stand",col:0,x:cx+47*e.facing-player.w/2,
+          y:ground-player.h-(e.kind===ENEMIES.rookie?79:91)});
+        if(IceRun.contact(e)) throw Error("Caught the empty corner of "+e.kind.sprite);
+        Object.assign(player,{x:cx-player.w/2,y:ground-player.h});
+        if(!IceRun.contact(e))throw Error("Missed the coat of "+e.kind.sprite);
+      }
+      // Isolate the boot timing from the ceiling lasers and ducts.
+      for(const [home,px,py] of [[5540,5448,216],[9455,9455,92]]){
+        await startLevel("moonBase");
+        const s=shared.lunar, e=s.staff.find(p=>p.home===home);
+        const m=e.magnet;
+        Object.assign(s,{scene:null,fade:0,zoom:1,camera:px-388});
+        Pneumatics.begin(s,px);
+        for(const lock of s.locks)if(lock.gate<px)lock.charge=36;
+        for(const key in keys)keys[key]=key==="down" && py===92;
+        function sample(age,y) {
+          Object.assign(player,{x:px-player.w/2,y,downwardForce:0,lifted:true,roll:1});
+          s.time=m.period+age-e.phase-1;
+          tick();draw();
+        }
+        sample(m.period-6,py);
+        if(endState || m.live || m.charge<.8)throw Error("Unsafe warning at "+home);
+        if(py>92){
+          sample(5,92);
+          if(endState || !m.live)throw Error("Field reached the safe ceiling");
+        }
+        sample(8,py);
+        if(!m.live || endState!=="zapped")throw Error("Missed boot strike at "+home+" ("+endState+")");
+      }
+    });
     if(errors.length) throw Error(errors.join("\n"));
-    console.log("Both winches, the ore rake, the lookout, Earth Warden and retry passed.");
+    console.log("Both winches, the ore rake, the lookout, Earth Warden, retry, launch guards and both boot discharges passed.");
   } finally {await browser.close();}
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});

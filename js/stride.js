@@ -73,7 +73,7 @@ const Stride = (() => {
 
   const ink = "#1d1020";
   const turn = Math.PI * 2;
-  function segment(x, y, u, v, size, color) {
+  function segment(ctx,x, y, u, v, size, color) {
     ctx.beginPath();
     ctx.moveTo(x,y);
     ctx.lineTo(u,v);
@@ -83,22 +83,34 @@ const Stride = (() => {
   }
   const shoe = new Path2D("M-8 -15H7L9 -10Q20 -12 21 -3L20 0H-9Q-10 -9 -8 -15Z");
   const tread = new Path2D("M-9 -4Q4 -2 21 -5L21 -1Q14 1 -9 0Z");
-  function boot(r) {
+  function boot(ctx,r,magnet) {
     ctx.lineWidth=1.9;
     ctx.strokeStyle=ink;
     ctx.fillStyle=r.boot;
     ctx.fill(shoe); ctx.stroke(shoe);
     ctx.fillStyle=r.sole;
     ctx.fill(tread); ctx.stroke(tread);
-    segment(-6,-12,6,-12,3,r.sole);
-    segment(-6,-6,-6,-10,1.8,"#ffa95191");
-    segment(7,-7,8,-10,1.8,"#ffd2a9cc");
-    segment(-5,-14,5,-14,1.6,"#ffcc8f");
-    segment(11,-9,16,-8,1.6,"#ffe6ba");
-    for (let x=-5;x<=16;x+=6) segment(x,-.6,x,-2,1.2,ink);
+    segment(ctx,-6,-12,6,-12,3,r.sole);
+    segment(ctx,-6,-6,-6,-10,1.8,"#ffa95191");
+    segment(ctx,7,-7,8,-10,1.8,"#ffd2a9cc");
+    segment(ctx,-5,-14,5,-14,1.6,"#ffcc8f");
+    segment(ctx,11,-9,16,-8,1.6,"#ffe6ba");
+    for (let x=-5;x<=16;x+=6) segment(ctx,x,-.6,x,-2,1.2,ink);
+    if(magnet) {
+      // The magnetic sole moves with the ankle, even mid-stride.
+      segment(ctx,-10,-5,22,-5,12,"#120f31");
+      segment(ctx,-10,-6,22,-6,8,"#514677");
+      segment(ctx,-10,-4,22,-4,3,magnet.live?"#fff":magnet.charge>.5?"#ffbf39":"#69ffff");
+      for(const x of [-10,18]) {
+        segment(ctx,x,-6,x,-16,9,ink);
+        segment(ctx,x,-6,x,-16,6,x<0?"#ff495d":"#259dff");
+        segment(ctx,x,-15,x,-16,6,"#fcf9cb");
+      }
+      segment(ctx,2,-12,8,-12,4,"#f9cf5b");
+    }
   }
 
-  function leg(r, phase, length, bob, near, run) {
+  function leg(ctx,r, phase, length, bob, near, run, magnet) {
     const [x,y] = r.hip, size = r.width;
     // During contact, horizontal foot velocity exactly cancels the torso's
     // movement. On the return stroke roll off the toe and lead with the knee.
@@ -118,27 +130,30 @@ const Stride = (() => {
     const bend = (top+ankle)/2 - lift*size*.17;
     ctx.save();
     const palette=near ? r : r.shadow;
-    segment(hip,top,knee,bend,size+4,ink);
-    segment(knee,bend,footX,ankle,size*.78+4,ink);
-    segment(knee,bend,footX,ankle,size*.78,palette.shin);
-    segment(hip,top,knee,bend,size,palette.pants);
-    segment(hip+size*.25,top,knee+size*.25,bend,size*.16,"#ffffff35");
+    segment(ctx,hip,top,knee,bend,size+4,ink);
+    segment(ctx,knee,bend,footX,ankle,size*.78+4,ink);
+    segment(ctx,knee,bend,footX,ankle,size*.78,palette.shin);
+    segment(ctx,hip,top,knee,bend,size,palette.pants);
+    segment(ctx,hip+size*.25,top,knee+size*.25,bend,size*.16,"#ffffff35");
     if (r.cuff) {
       ctx.save();
       ctx.translate(knee,bend);
       ctx.rotate(Math.atan2(hip-knee,bend-top));
-      segment(-size*.45,0,size*.45,0,size*.39,ink);
-      segment(-size*.44,0,size*.44,0,size*.22,palette.shin);
+      segment(ctx,-size*.45,0,size*.45,0,size*.39,ink);
+      segment(ctx,-size*.44,0,size*.44,0,size*.22,palette.shin);
       ctx.restore();
     }
     ctx.translate(footX,footY);
     ctx.rotate(Math.min(pitch,lift*toeLimit));
     ctx.scale(scale,scale);
-    boot(palette);
+    boot(ctx,palette,magnet);
     ctx.restore();
   }
 
-  function draw(name, image, cx, ground, w, h, dir, distance, run=false, crop=null) {
+  function draw(name, image, cx, ground, w, h, dir, distance, run=false, crop=null, target=ctx, magnet=null) {
+    paint(target,name,image,cx,ground,w,h,dir,distance,run,crop,magnet);
+  }
+  function paint(ctx,name,image,cx,ground,w,h,dir,distance,run,crop,magnet) {
     const r = rigs[name];
     const stride = run ? .84 : .59;
     const cycles = distance/(w*stride*r.h/r.w);
@@ -154,35 +169,39 @@ const Stride = (() => {
       ctx.fillStyle="#513851";
       ctx.beginPath();ctx.ellipse(xOfCoat,193,49,18,0,0,turn);ctx.fill();
     }
-    leg(r,phase,r.h*stride,bob,false,run);
-    leg(r,(phase+.5)%1,r.h*stride,bob,true,run);
+    leg(ctx,r,phase,r.h*stride,bob,false,run,magnet);
+    leg(ctx,r,(phase+.5)%1,r.h*stride,bob,true,run,magnet);
     // Lava Cave supplies its own hand-animated panic gesture.
     if (!image) { ctx.restore(); return; }
     const [x,y] = r.hip;
     ctx.translate(x,y+bob);
-    ctx.rotate((run ? .047 : .008)+Math.sin(phase*turn)*.032);
+    if(magnet?.live) {
+      ctx.translate(0,-7-6*Math.sin(magnet.age*2));
+      ctx.rotate(.109*Math.sin(magnet.age*1.8));
+      ctx.scale(1,1.07);
+    } else ctx.rotate((run ? .047 : .008)+Math.sin(phase*turn)*.032);
     ctx.translate(-x,-y);
     ctx.clip(r.clip);
     if (crop) ctx.drawImage(image,...crop,0,0,r.w,r.h);
     else ctx.drawImage(image,0,0,r.w,r.h);
     if (name==="explorer") {
       // Paint the scowl inside the visor so it follows the head bob.
-      segment(118,49,140,58,6,ink);
-      segment(153,56,162,49,5,ink);
+      segment(ctx,118,49,140,58,6,ink);
+      segment(ctx,153,56,162,49,5,ink);
       ctx.fillStyle="#853622";
       ctx.beginPath();ctx.ellipse(146,90,15,10,0,0,turn);ctx.fill();
-      segment(138,92,145,87,7,ink);
-      segment(145,87,156,88,7,ink);
-      segment(144,88,155,88,2.5,"#fff2be");
-      segment(126,10,133,10,12,"#ff3535");
-      segment(127,8,131,8,4,"#ffedb3");
+      segment(ctx,138,92,145,87,7,ink);
+      segment(ctx,145,87,156,88,7,ink);
+      segment(ctx,144,88,155,88,2.5,"#fff2be");
+      segment(ctx,126,10,133,10,12,"#ff3535");
+      segment(ctx,127,8,131,8,4,"#ffedb3");
     }
     ctx.restore();
   }
 
   // The authored wake, wind-up, throw, stumble and airborne poses still own
   // those actions. Moving on a lift alone doesn't count as walking.
-  function guard(b,cx,y,w,h) {
+  function guard(b,cx,y,w,h,target=ctx) {
     if (!b.stepSpeed || b.downwardForce || b.ledge || b.ledgeRest) return false;
     let name=b.kind.sprite, index=0;
     if (name==="rookie") {
@@ -195,7 +214,7 @@ const Stride = (() => {
       index=3;
     } else if (name!=="caveWarden") return false;
     if (!b.right[index]?.naturalWidth) return false;
-    draw(name,b.right[index],cx,y,w,h,b.facing,b.travel,name==="sleeper" || name==="dash");
+    draw(name,b.right[index],cx,y,w,h,b.facing,b.travel,name==="sleeper" || name==="dash",null,target);
     return true;
   }
   return {advance,draw,guard};
